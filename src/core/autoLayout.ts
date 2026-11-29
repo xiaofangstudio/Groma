@@ -56,6 +56,14 @@ function layoutChildren(nodes: Record<string, SceneNode>, parent: SceneNode): bo
   const hugHeight = layout.hugHeight ?? (!horizontal ? layout.hug : false);
   const hugMain = horizontal ? hugWidth : hugHeight;
   const hugCross = horizontal ? hugHeight : hugWidth;
+  const minWidth = layout.minWidth !== undefined ? Math.max(0, layout.minWidth) : undefined;
+  const maxWidth = layout.maxWidth !== undefined ? Math.max(0, layout.maxWidth) : undefined;
+  const minHeight = layout.minHeight !== undefined ? Math.max(0, layout.minHeight) : undefined;
+  const maxHeight = layout.maxHeight !== undefined ? Math.max(0, layout.maxHeight) : undefined;
+  const clampWidth = (value: number) =>
+    Math.max(minWidth ?? 1, Math.min(maxWidth ?? Number.POSITIVE_INFINITY, value));
+  const clampHeight = (value: number) =>
+    Math.max(minHeight ?? 1, Math.min(maxHeight ?? Number.POSITIVE_INFINITY, value));
   let changed = false;
 
   const mainSizeOf = (child: SceneNode) => {
@@ -76,12 +84,171 @@ function layoutChildren(nodes: Record<string, SceneNode>, parent: SceneNode): bo
     (horizontal ? naturalMain : naturalCross) + layout.padding.left + layout.padding.right;
   const naturalHeight =
     (horizontal ? naturalCross : naturalMain) + layout.padding.top + layout.padding.bottom;
-  const width = hugWidth ? Math.max(1, round(naturalWidth)) : parent.w;
-  const height = hugHeight ? Math.max(1, round(naturalHeight)) : parent.h;
+  const width = round(clampWidth(hugWidth ? Math.max(1, naturalWidth) : parent.w));
+  const height = round(clampHeight(hugHeight ? Math.max(1, naturalHeight) : parent.h));
   const innerW = Math.max(0, width - layout.padding.left - layout.padding.right);
   const innerH = Math.max(0, height - layout.padding.top - layout.padding.bottom);
   const innerMain = horizontal ? innerW : innerH;
   const innerCross = horizontal ? innerH : innerW;
+
+  // 网格：固定列数，行高取该行最高子层；支持逐列宽与子层跨列。
+  if (layout.mode === 'grid') {
+    const cols = Math.max(1, Math.min(32, Math.floor(layout.gridColumns ?? 3)));
+    const configured = Array.from({ length: cols }, (_, index) => {
+      const value = layout.gridColumnWidths?.[index];
+      return typeof value === 'number' && Number.isFinite(value) && value > 0 ? round(value) : 0;
+    });
+
+    const placements: Array<{ child: SceneNode; row: number; col: number; span: number }> = [];
+    let row = 0;
+    let col = 0;
+    for (const child of children) {
+      const span = Math.max(1, Math.min(cols, Math.floor(child.layoutColumnSpan ?? 1)));
+      if (col + span > cols) {
+        row += 1;
+        col = 0;
+      }
+      placements.push({ child, row, col, span });
+      col += span;
+      if (col >= cols) {
+        row += 1;
+        col = 0;
+      }
+    }
+
+    const fixedTotal = configured.reduce((sum, value) => sum + value, 0);
+    const flexibleCount = configured.filter((value) => value <= 0).length;
+    // 弹性列的 Hug 宽度只参考真正落在弹性列里的子层，避免固定列子层回流后
+    // 把自己的列宽又抬成弹性列宽度，形成第二轮膨胀。
+    const flexibleChildren = placements.filter((placement) =>
+      Array.from({ length: placement.span }, (_, at) => configured[placement.col + at] ?? 0).every((value) => value <= 0),
+    );
+    const widest = Math.max(1, ...flexibleChildren.map((placement) => placement.child.w));
+    const naturalWidth = round(
+      fixedTotal + widest * flexibleCount + gap * Math.max(0, cols - 1) + layout.padding.left + layout.padding.right,
+    );
+    const width = round(clampWidth(hugWidth ? Math.max(1, naturalWidth) : parent.w));
+    const gridInnerW = Math.max(0, width - layout.padding.left - layout.padding.right);
+    const available = Math.max(0, gridInnerW - gap * Math.max(0, cols - 1));
+    const flexWidth = flexibleCount > 0 ? Math.max(1, (available - fixedTotal) / flexibleCount) : 0;
+    const columnWidths = configured.map((value) => (value > 0 ? value : round(flexWidth)));
+
+    const columnOffsets: number[] = [];
+    let offset = 0;
+    for (const columnWidth of columnWidths) {
+      columnOffsets.push(offset);
+      offset += columnWidth + gap;
+    }
+
+    const rows = row + (col > 0 ? 1 : 0);
+    const rowHeights: number[] = Array.from({ length: rows }, () => 1);
+    for (const placement of placements) {
+      rowHeights[placement.row] = Math.max(rowHeights[placement.row], Math.max(1, round(placement.child.h)));
+    }
+    const contentH = rowHeights.reduce((sum, value) => sum + value, 0) + gap * Math.max(0, rows - 1);
+    const height = round(
+      clampHeight(hugHeight ? Math.max(1, contentH + layout.padding.top + layout.padding.bottom) : parent.h),
+    );
+    let yCursor = layout.padding.top;
+    let changed = false;
+    for (let rowIndex = 0; rowIndex < rows; rowIndex += 1) {
+      const rowH = rowHeights[rowIndex];
+      for (const placement of placements.filter((item) => item.row === rowIndex)) {
+        const { child, col: at, span } = placement;
+        const alignSelf = child.layoutAlignSelf ?? layout.align;
+        const crossFree = Math.max(0, rowH - child.h);
+        const crossOffset = alignSelf === 'center' ? crossFree / 2 : alignSelf === 'end' ? crossFree : 0;
+        const spanWidth =
+          columnWidths.slice(at, at + span).reduce((sum, value) => sum + value, 0) + gap * Math.max(0, span - 1);
+        const next: SceneNode = {
+          ...child,
+          x: round(layout.padding.left + columnOffsets[at]),
+          y: round(yCursor + crossOffset),
+          w: round(spanWidth),
+          h: alignSelf === 'stretch' ? round(rowH) : Math.max(1, round(child.h)),
+        };
+        if (next.x !== child.x || next.y !== child.y || next.w !== child.w || next.h !== child.h) {
+          nodes[child.id] = next;
+          changed = true;
+        }
+      }
+      yCursor += rowH + gap;
+    }
+    if (width !== parent.w || height !== parent.h) {
+      nodes[parent.id] = { ...(nodes[parent.id] ?? parent), w: Math.max(1, round(width)), h: Math.max(1, round(height)) };
+      changed = true;
+    }
+    return changed;
+  }
+
+  // 横向换行：按固定内宽分行，行高取该行最高子层；容器高度可在 Hug 时包住所有行。
+  if (layout.wrap && horizontal && !hugWidth && innerW > 0) {
+    const lines: SceneNode[][] = [];
+    const widths = new Map<string, number>();
+    let line: SceneNode[] = [];
+    let lineWidth = 0;
+    for (const child of children) {
+      const childW = Math.max(1, child.layoutGrow ? child.layoutBaseW ?? child.w : child.w);
+      if (line.length > 0 && lineWidth + gap + childW > innerW + 0.01) {
+        lines.push(line);
+        line = [];
+        lineWidth = 0;
+      }
+      line.push(child);
+      widths.set(child.id, childW);
+      lineWidth += (line.length > 1 ? gap : 0) + childW;
+    }
+    if (line.length > 0) lines.push(line);
+
+    const lineHeights = lines.map((items) => Math.max(1, round(Math.max(...items.map((child) => child.h)))));
+    const contentHeight = lineHeights.reduce((sum, value) => sum + value, 0) + gap * Math.max(0, lines.length - 1);
+    const wrappedHeight = round(
+      clampHeight(
+        hugHeight || !parent.h
+          ? Math.max(1, contentHeight + layout.padding.top + layout.padding.bottom)
+          : parent.h,
+      ),
+    );
+    const wrappedInnerH = Math.max(0, wrappedHeight - layout.padding.top - layout.padding.bottom);
+    let yCursor = layout.padding.top;
+    let changed = false;
+    lines.forEach((items, lineIndex) => {
+      const lineWidthNow = items.reduce((sum, child) => sum + (widths.get(child.id) ?? child.w), 0) + gap * Math.max(0, items.length - 1);
+      const free = Math.max(0, innerW - lineWidthNow);
+      let gapStep = gap;
+      let offset = 0;
+      if (layout.justify === 'center') offset = free / 2;
+      else if (layout.justify === 'end') offset = free;
+      else if (layout.justify === 'space-between' && items.length > 1) gapStep = gap + free / (items.length - 1);
+      const lineHeight = lineHeights[lineIndex];
+      let cursor = layout.padding.left + offset;
+      for (const child of items) {
+        const childW = widths.get(child.id) ?? child.w;
+        const childH = Math.max(1, round(child.h));
+        const alignSelf = child.layoutAlignSelf ?? layout.align;
+        const crossFree = Math.max(0, lineHeight - childH);
+        const crossOffset = alignSelf === 'center' ? crossFree / 2 : alignSelf === 'end' ? crossFree : 0;
+        const next: SceneNode = {
+          ...child,
+          w: Math.max(1, round(childW)),
+          h: childH,
+          x: round(cursor),
+          y: round(yCursor + crossOffset),
+        };
+        if (next.x !== child.x || next.y !== child.y || next.w !== child.w || next.h !== child.h) {
+          nodes[child.id] = next;
+          changed = true;
+        }
+        cursor += childW + gapStep;
+      }
+      yCursor += lineHeight + gap;
+    });
+    if (wrappedHeight !== parent.h || wrappedInnerH < 0) {
+      nodes[parent.id] = { ...(nodes[parent.id] ?? parent), h: Math.max(1, round(wrappedHeight)) };
+      changed = true;
+    }
+    return changed;
+  }
 
   const fillers = children.filter((child) => child.layoutGrow && !hugMain);
   const fixed = children.filter((child) => !child.layoutGrow || hugMain);

@@ -1,14 +1,15 @@
 import type { GromaDoc, Paint, SceneNode } from '../core/types';
 import { fillStack } from '../core/fills';
 import { absoluteRect } from '../core/geometry';
-import { nodePathContours, penPathData } from '../core/pen';
-import { nodeWorldRings } from '../core/boolean';
+import { nodePathContours, penPathData, roundedContourPathData } from '../core/pen';
+import { booleanRectShape, nodeWorldRings } from '../core/boolean';
 import { maskIndexForParent, maskTypeOf } from '../core/mask';
 import { imageCropOf, isFullImageCrop } from '../core/image';
 import { imageFillBox } from '../core/imageFill';
 import { activeEffects } from '../core/effects';
 import { getAssetDataUrl } from '../io/images';
-import { cornerPathData, cornerRadiiOf } from '../core/corners';
+import { cornerPathData, cornerRadiiOf, type CornerRadii } from '../core/corners';
+import { alignedEllipseBox, alignedStrokeBox, strokeAlignOf } from '../core/strokeGeometry';
 
 export interface SvgExport {
   svg: string;
@@ -102,6 +103,30 @@ function rectMarkup(node: SceneNode, x: number, y: number, w: number, h: number,
   const uniform = radii.every((radius) => Math.abs(radius - radii[0]) < 1e-6);
   if (uniform) return `<rect ${rectAttrs(x, y, w, h, radii[0])}${attrs ? ` ${attrs}` : ''} />`;
   return `<path d="${cornerPathData(x, y, w, h, radii, n)}"${attrs ? ` ${attrs}` : ''} />`;
+}
+
+function radiiMarkup(x: number, y: number, w: number, h: number, radii: CornerRadii, attrs: string): string {
+  return `<path d="${cornerPathData(x, y, w, h, radii, n)}"${attrs ? ` ${attrs}` : ''} />`;
+}
+
+/** 非居中描边单独输出一层；SVG 没有 stroke-align，按整体轮廓内缩/外扩。 */
+function alignedRectStroke(node: SceneNode, x: number, y: number, w: number, h: number): string {
+  const stroke = node.strokes?.[0];
+  if (!stroke || stroke.width <= 0 || stroke.opacity <= 0 || strokeAlignOf(stroke) === 'center') return '';
+  const box = alignedStrokeBox(node, x, y, w, h, 1, stroke);
+  return radiiMarkup(box.x, box.y, box.w, box.h, box.radii, `fill="none"${strokeAttrs(node)}`);
+}
+
+function alignedEllipseStroke(node: SceneNode, x: number, y: number, w: number, h: number): string {
+  const stroke = node.strokes?.[0];
+  if (!stroke || stroke.width <= 0 || stroke.opacity <= 0 || strokeAlignOf(stroke) === 'center') return '';
+  const box = alignedEllipseBox(w, h, 1, stroke);
+  return `<ellipse cx="${n(x + w / 2)}" cy="${n(y + h / 2)}" rx="${n(box.w / 2)}" ry="${n(box.h / 2)}" fill="none"${strokeAttrs(node)} />`;
+}
+
+function hasAlignedStroke(node: SceneNode): boolean {
+  const stroke = node.strokes?.[0];
+  return Boolean(stroke && stroke.width > 0 && stroke.opacity > 0 && strokeAlignOf(stroke) !== 'center');
 }
 
 /** 在给定局部框内输出图片填充；clipBody 与 boxW/boxH 使用同一坐标系。 */
@@ -236,10 +261,16 @@ function emitNode(
       if (node.imageFill) {
         const body = imageFillMarkup(doc, node, defs, r.w, r.h, rectMarkup(node, 0, 0, r.w, r.h));
         if (body) {
-          return `<g transform="translate(${n(x)} ${n(y)})">${body}${rectMarkup(node, 0, 0, r.w, r.h, `fill="none"${strokeAttrs(node)}`)}</g>`;
+          const stroke = hasAlignedStroke(node)
+            ? alignedRectStroke(node, 0, 0, r.w, r.h)
+            : rectMarkup(node, 0, 0, r.w, r.h, `fill="none"${strokeAttrs(node)}`);
+          return `<g transform="translate(${n(x)} ${n(y)})">${body}${stroke}</g>`;
         }
       }
-      return paintStack(node, defs, (attrs) => rectMarkup(node, x, y, r.w, r.h, attrs));
+      return (
+        paintStack(node, defs, (attrs) => rectMarkup(node, x, y, r.w, r.h, attrs), !hasAlignedStroke(node)) +
+        alignedRectStroke(node, x, y, r.w, r.h)
+      );
     }
     if (node.type === 'ellipse') {
       if (node.imageFill) {
@@ -252,13 +283,19 @@ function emitNode(
           `<ellipse cx="${n(r.w / 2)}" cy="${n(r.h / 2)}" rx="${n(r.w / 2)}" ry="${n(r.h / 2)}" />`,
         );
         if (body) {
-          return `<g transform="translate(${n(x)} ${n(y)})">${body}<ellipse cx="${n(r.w / 2)}" cy="${n(r.h / 2)}" rx="${n(r.w / 2)}" ry="${n(r.h / 2)}" fill="none"${strokeAttrs(node)} /></g>`;
+          const stroke = hasAlignedStroke(node)
+            ? alignedEllipseStroke(node, 0, 0, r.w, r.h)
+            : `<ellipse cx="${n(r.w / 2)}" cy="${n(r.h / 2)}" rx="${n(r.w / 2)}" ry="${n(r.h / 2)}" fill="none"${strokeAttrs(node)} />`;
+          return `<g transform="translate(${n(x)} ${n(y)})">${body}${stroke}</g>`;
         }
       }
-      return paintStack(
-        node,
-        defs,
-        (attrs) => `<ellipse cx="${n(x + r.w / 2)}" cy="${n(y + r.h / 2)}" rx="${n(r.w / 2)}" ry="${n(r.h / 2)}" ${attrs} />`,
+      return (
+        paintStack(
+          node,
+          defs,
+          (attrs) => `<ellipse cx="${n(x + r.w / 2)}" cy="${n(y + r.h / 2)}" rx="${n(r.w / 2)}" ry="${n(r.h / 2)}" ${attrs} />`,
+          !hasAlignedStroke(node),
+        ) + alignedEllipseStroke(node, x, y, r.w, r.h)
       );
     }
     if (node.type === 'path' || node.type === 'boolean') {
@@ -267,18 +304,34 @@ function emitNode(
       const sourceH = Math.max(0.01, node.pathH ?? r.h);
       const sx = r.w / sourceW;
       const sy = r.h / sourceH;
-      const transform = `translate(${n(x)} ${n(y)})${sx !== 1 || sy !== 1 ? ` scale(${n(sx)} ${n(sy)})` : ''}`;
+      const rot = node.rotation ? ` rotate(${n(node.rotation)})` : '';
+      const scale = sx !== 1 || sy !== 1 ? ` scale(${n(sx)} ${n(sy)})` : '';
+      const transform = node.rotation
+        ? `translate(${n(x + r.w / 2)} ${n(y + r.h / 2)})${rot} translate(${n(-r.w / 2)} ${n(-r.h / 2)})${scale}`
+        : `translate(${n(x)} ${n(y)})${scale}`;
       const head =
         node.shapeKind === 'arrow' && node.arrowHeadData && node.strokes?.[0] && node.strokes[0].opacity > 0 && node.strokes[0].width > 0
           ? `<path d="${esc(node.arrowHeadData)}" transform="${transform}" fill="${esc(node.strokes[0].color)}" fill-opacity="${n(node.strokes[0].opacity)}" />`
           : '';
       if (node.pathContours?.length) {
         const contours = nodePathContours(node);
-        const closedData = contours
-          .filter((contour) => contour.closed && contour.anchors.length >= 3)
-          .map((contour) => penPathData(contour.anchors, true))
-          .filter(Boolean)
-          .join(' ');
+        const radius = node.type === 'boolean' ? node.cornerRadius ?? 0 : 0;
+        const rectBoolean = booleanRectShape(node);
+        const closedData = rectBoolean
+          ? cornerPathData(
+              0,
+              0,
+              sourceW,
+              sourceH,
+              [radius, radius, radius, radius].map((value) =>
+                Math.min(Math.max(0, value), Math.min(sourceW, sourceH) / 2),
+              ) as [number, number, number, number],
+            )
+          : contours
+              .filter((contour) => contour.closed && contour.anchors.length >= 3)
+              .map((contour) => roundedContourPathData(contour.anchors, true, radius))
+              .filter(Boolean)
+              .join(' ');
         const openData = contours
           .filter((contour) => !contour.closed)
           .map((contour) => penPathData(contour.anchors, false))
@@ -375,21 +428,37 @@ function emitNode(
       const frameFills = fill
         ? paintStack(node, defs, (attrs) => rectMarkup(node, x, y, r.w, r.h, attrs), false)
         : '';
+      const frameStroke = hasAlignedStroke(node)
+        ? alignedRectStroke(node, x, y, r.w, r.h)
+        : rectMarkup(node, x, y, r.w, r.h, `fill="none"${strokeAttrs(node)}`);
       const frameBorder = !hideChrome
         ? rectMarkup(node, x, y, r.w, r.h, 'fill="none" stroke="#221C00" stroke-opacity="0.12"')
         : '';
       if (node.clipContent && node.type === 'frame' && childSvg) {
         clipIndex.value += 1;
         const clipId = `groma-clip-${clipIndex.value}`;
-        return `${frameFills}${frameBorder}<clipPath id="${clipId}">${rectMarkup(node, x, y, r.w, r.h)}</clipPath><g clip-path="url(#${clipId})">${childSvg}</g>`;
+        return `${frameFills}${frameStroke}${frameBorder}<clipPath id="${clipId}">${rectMarkup(node, x, y, r.w, r.h)}</clipPath><g clip-path="url(#${clipId})">${childSvg}</g>`;
       }
-      return `${frameFills}${frameBorder}${childSvg}`;
+      return `${frameFills}${frameStroke}${frameBorder}${childSvg}`;
     }
     return childSvg;
   })();
 
   const effectId = node.type === 'page' || node.type === 'slice' ? null : effectsFilterId(node, defs);
-  const rendered = effectId ? `<g filter="url(#${effectId})">${body}</g>` : body;
+  const needsOuterRotation =
+    Boolean(node.rotation) &&
+    node.type !== 'path' &&
+    node.type !== 'boolean' &&
+    node.type !== 'group' &&
+    node.type !== 'page';
+  const rotatedBody = needsOuterRotation
+    ? `<g transform="rotate(${n(node.rotation)} ${n(x + r.w / 2)} ${n(y + r.h / 2)})">${body}</g>`
+    : body;
+  const blendedBody =
+    node.blendMode && node.blendMode !== 'normal' && node.blendMode !== 'pass-through'
+      ? `<g style="mix-blend-mode:${node.blendMode}">${rotatedBody}</g>`
+      : rotatedBody;
+  const rendered = effectId ? `<g filter="url(#${effectId})">${blendedBody}</g>` : blendedBody;
   return opacity ? `<g${opacity}>${rendered}</g>` : rendered;
 }
 

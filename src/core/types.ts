@@ -46,6 +46,27 @@ export type StrokeCap = 'butt' | 'round' | 'square';
 export type StrokeJoin = 'miter' | 'round' | 'bevel';
 
 /** 导入的矢量描边；右侧检查器可编辑颜色、透明度、宽度、虚线、端点与转角。 */
+export type BlendMode =
+  | 'normal'
+  | 'multiply'
+  | 'screen'
+  | 'overlay'
+  | 'darken'
+  | 'lighten'
+  | 'color-dodge'
+  | 'color-burn'
+  | 'hard-light'
+  | 'soft-light'
+  | 'difference'
+  | 'exclusion'
+  | 'hue'
+  | 'saturation'
+  | 'color'
+  | 'luminosity'
+  | 'pass-through';
+
+export type StrokeAlign = 'inside' | 'center' | 'outside';
+
 export interface Stroke {
   color: string;
   opacity: number;
@@ -53,6 +74,27 @@ export interface Stroke {
   dash: number[];
   cap: StrokeCap;
   join: StrokeJoin;
+  /** 描边相对轮廓的位置；缺省居中，旧工程保持原样。 */
+  align?: StrokeAlign;
+}
+
+export type LayoutGridType = 'columns' | 'rows' | 'grid';
+
+/** 画板布局网格：仅在设计器里作为对齐叠加，不进入导出。 */
+export interface LayoutGrid {
+  id: string;
+  type: LayoutGridType;
+  visible: boolean;
+  color: string;
+  opacity: number;
+  /** 列/行数量；grid 类型忽略。 */
+  count: number;
+  /** 列/行间距。 */
+  gutter: number;
+  /** 外圈留白。 */
+  margin: number;
+  /** grid 类型的格子边长。 */
+  sectionSize: number;
 }
 
 /** 钢笔锚点：x/y 是锚点，in/out 是左右手柄，全部在节点局部坐标。 */
@@ -125,7 +167,7 @@ export interface Constraints {
   vertical: VerticalConstraint;
 }
 
-export type LayoutMode = 'horizontal' | 'vertical';
+export type LayoutMode = 'horizontal' | 'vertical' | 'grid';
 export type LayoutAlign = 'start' | 'center' | 'end' | 'stretch';
 export type LayoutJustify = 'start' | 'center' | 'end' | 'space-between';
 
@@ -136,12 +178,41 @@ export interface AutoLayout {
   padding: { top: number; right: number; bottom: number; left: number };
   align: LayoutAlign;
   justify: LayoutJustify;
+  /** 横向布局在固定宽度下自动换行；缺省关闭。 */
+  wrap?: boolean;
+  /** grid 模式的列数。 */
+  gridColumns?: number;
+  /** grid 模式的逐列宽；缺省列均分剩余宽度，0 或未填表示弹性列。 */
+  gridColumnWidths?: number[];
   /** 旧字段：适应主轴内容；新工程改用 hugWidth / hugHeight。 */
   hug: boolean;
   /** 宽度适应内容；缺省沿用 hug（横向布局时）。 */
   hugWidth?: boolean;
   /** 高度适应内容；缺省沿用 hug（纵向布局时）。 */
   hugHeight?: boolean;
+  /** 自动布局尺寸下限，对应 Figma 的 Min width / Min height。 */
+  minWidth?: number;
+  minHeight?: number;
+  /** 自动布局尺寸上限，对应 Figma 的 Max width / Max height。 */
+  maxWidth?: number;
+  maxHeight?: number;
+}
+
+export type ComponentPropertyType = 'boolean' | 'text' | 'swap' | 'numeric';
+
+/** 数值属性可驱动的字段，对应 Figma 数值变量落在图层上的常见手动手柄。 */
+export type ComponentNumericField = 'opacity' | 'cornerRadius' | 'fontSize' | 'rotation';
+
+/** Figma 式组件属性：挂在主组件上，按图层路径驱动实例中的显隐、文本、嵌套实例或数值。 */
+export interface ComponentProperty {
+  id: string;
+  name: string;
+  type: ComponentPropertyType;
+  /** 相对主组件根的子索引路径，和 instanceOverrides 使用同一套路径。 */
+  path: string;
+  defaultValue: boolean | string | number;
+  /** 仅 numeric 使用；决定数值落到哪个图层字段。 */
+  numericField?: ComponentNumericField;
 }
 
 export type StyleKind = 'fill' | 'stroke' | 'effect' | 'text';
@@ -174,8 +245,14 @@ export type StyleRefs = Partial<Record<StyleKind, string>>;
 export interface PrototypeLink {
   /** 目标画板 id；同文档内生效。 */
   targetId: string;
-  /** 一期只做点击。 */
-  trigger?: 'click';
+  /** 触发方式；缺省点击。 */
+  trigger?: 'click' | 'hover' | 'press';
+  /** 转场；缺省瞬时。 */
+  transition?: 'instant' | 'dissolve' | 'slide' | 'smart';
+  /** 转场时长，毫秒。 */
+  duration?: number;
+  /** 滑动方向。 */
+  direction?: 'left' | 'right' | 'up' | 'down';
 }
 
 export type VariableType = 'color' | 'number' | 'string' | 'boolean';
@@ -229,6 +306,8 @@ export interface InstanceOverride {
   fontWeight?: number;
   fills?: Paint[];
   cornerRadius?: number;
+  /** Instance swap 属性：该路径上的嵌套实例改用这个主组件。 */
+  swapTo?: string;
 }
 
 /** 从本机另一个工程导入的主组件来源；只用于本地更新，不建立在线订阅。 */
@@ -260,6 +339,8 @@ export interface SceneNode {
   h: number;
   rotation: number;
   opacity: number;
+  /** 图层混合模式；缺省正常。 */
+  blendMode?: BlendMode;
   visible: boolean;
   locked: boolean;
   clipContent: boolean;
@@ -267,6 +348,8 @@ export interface SceneNode {
   constraints?: Constraints;
   /** 容器自动布局；缺省无，手动坐标生效。 */
   layout?: AutoLayout;
+  /** 画板布局网格叠加；只影响设计画布，不参与导出。 */
+  layoutGrids?: LayoutGrid[];
   /** 在父自动布局中，主轴填满剩余空间（Fill）。 */
   layoutGrow?: boolean;
   /** 开启主轴 Fill 前的固定宽度；关闭 Fill 或父级改为适应主轴时用于回退。 */
@@ -275,6 +358,8 @@ export interface SceneNode {
   layoutBaseH?: number;
   /** 在父自动布局中，交叉轴对齐覆盖；stretch 即交叉轴 Fill。 */
   layoutAlignSelf?: LayoutAlign;
+  /** 在父 grid 自动布局中横跨的列数，缺省 1。 */
+  layoutColumnSpan?: number;
   /** 该画板是主组件；实例通过 componentOf 指回它。 */
   isComponent?: boolean;
   /** 组件来自本机另一个工程时的来源；导入后仍是本地主组件。 */
@@ -291,6 +376,8 @@ export interface SceneNode {
   /** 实例在主组件里的来源；子层改动只写 instanceOverrides，不脱离。 */
   componentOf?: string;
   instanceOverrides?: Record<string, InstanceOverride>;
+  /** 主组件暴露给实例的属性；仅主组件/变体主组件使用。 */
+  componentProperties?: ComponentProperty[];
   /** 点击热区：触发后跳到同一文档里的目标画板。 */
   prototype?: PrototypeLink;
   /** 已绑定的命名样式；直接改对应属性会解除绑定。 */
@@ -331,6 +418,8 @@ export interface SceneNode {
   /** 形状上的图片填充；存在时优先于 fills 绘制。 */
   imageFill?: ImageFill;
   text?: string;
+  /** 固定框 / 适应宽度 / 适应高度；缺省固定。 */
+  textAutoResize?: 'fixed' | 'width' | 'height';
   fontSize?: number;
   fontWeight?: number;
   fontFamily?: string;

@@ -18,7 +18,7 @@ export function absolutePosition(doc: GromaDoc, nodeId: string): { x: number; y:
 export function absoluteRect(doc: GromaDoc, nodeId: string): Rect {
   const node = doc.nodes[nodeId];
   if (!node) return { x: 0, y: 0, w: 0, h: 0 };
-  if ((node.type === 'group' || node.type === 'boolean') && node.children.length > 0) {
+  if (node.type === 'group' && node.children.length > 0) {
     let minX = Infinity;
     let minY = Infinity;
     let maxX = -Infinity;
@@ -75,33 +75,54 @@ function walkHit(
   if (!node.visible || node.locked) return null;
   const ax = ox + node.x;
   const ay = oy + node.y;
+  let hx = px;
+  let hy = py;
+  if (node.rotation) {
+    // 选中框已经按 rotation 画斜了，命中也要先把点逆旋转回节点自己的坐标。
+    const cx = ax + node.w / 2;
+    const cy = ay + node.h / 2;
+    const rad = (node.rotation * Math.PI) / 180;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+    const dx = px - cx;
+    const dy = py - cy;
+    hx = cx + dx * cos + dy * sin;
+    hy = cy - dx * sin + dy * cos;
+  }
   const maskIndex = maskIndexForParent(doc, node);
   const mask = maskIndex >= 0 ? doc.nodes[node.children[maskIndex]] : undefined;
-  const outsideMask = mask ? !pointInMask(doc, mask, px, py) : false;
+  const outsideMask = mask ? !pointInMask(doc, mask, hx, hy) : false;
   if (node.type === 'group') {
     for (let i = node.children.length - 1; i >= 0; i -= 1) {
       if (i === maskIndex) continue;
       if (mask && i > maskIndex && outsideMask) continue;
       const child = doc.nodes[node.children[i]];
       if (!child) continue;
-      const hit = walkHit(doc, child, ax, ay, px, py);
+      const hit = walkHit(doc, child, ax, ay, hx, hy);
       if (hit) return hit;
     }
-    if (px < ax || py < ay || px > ax + node.w || py > ay + node.h) return null;
+    if (hx < ax || hy < ay || hx > ax + node.w || hy > ay + node.h) return null;
     return node;
   }
-  if (px < ax || py < ay || px > ax + node.w || py > ay + node.h) return null;
-  if (node.type === 'boolean' && !pointInBooleanPath(node, px - ax, py - ay)) return null;
+  if (node.type === 'boolean') {
+    const lx = hx - ax;
+    const ly = hy - ay;
+    if (lx < 0 || ly < 0 || lx > node.w || ly > node.h) return null;
+    if (!pointInBooleanPath(node, lx, ly)) return null;
+    return node;
+  } else if (hx < ax || hy < ay || hx > ax + node.w || hy > ay + node.h) {
+    return null;
+  }
 
   for (let i = node.children.length - 1; i >= 0; i -= 1) {
     if (i === maskIndex) continue;
     if (mask && i > maskIndex && outsideMask) continue;
     const child = doc.nodes[node.children[i]];
     if (!child) continue;
-    const hit = walkHit(doc, child, ax, ay, px, py);
+    const hit = walkHit(doc, child, ax, ay, hx, hy);
     if (hit) return hit;
   }
-  if (mask && !mask.locked && pointInMask(doc, mask, px, py)) return mask;
+  if (mask && !mask.locked && pointInMask(doc, mask, hx, hy)) return mask;
   return node.type === 'page' ? null : node;
 }
 

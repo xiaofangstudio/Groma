@@ -35,6 +35,12 @@ export async function restoreRecentProject(id: string): Promise<void> {
   await invoke('groma_restore_recent_project', { id });
 }
 
+/** 在系统文件管理器中定位工程目录；只打开，不改动文件。 */
+export async function revealProject(id: string): Promise<void> {
+  if (!isDesktop()) return;
+  await invoke('groma_reveal_project', { id });
+}
+
 export async function createProject(name: string): Promise<string> {
   if (!isDesktop()) throw new Error('当前不在桌面端，无法落盘');
   return invoke<string>('groma_create_project', { name });
@@ -82,7 +88,7 @@ export async function readAsset(id: string, file: string): Promise<string> {
   return invoke<string>('groma_read_asset', { id, file });
 }
 
-export type ExportFormat = 'png' | 'jpg' | 'svg' | 'html';
+export type ExportFormat = 'png' | 'jpg' | 'svg' | 'html' | 'pdf';
 
 export async function exportFile(
   id: string,

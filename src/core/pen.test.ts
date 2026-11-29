@@ -13,6 +13,7 @@ import {
   penPathData,
   removePenAnchor,
   removePenVertex,
+  roundedContourPathData,
   syncSharedPenVertex,
   togglePenAnchorType,
 } from './pen';
@@ -270,5 +271,21 @@ describe('钢笔路径几何', () => {
     expect(next).toHaveLength(1);
     expect(next?.[0].anchors.map((anchor) => anchor.vertexId)).toEqual(['a2', 'a3']);
     expect(removePenVertex([{ closed: false, anchors: [{ x: 0, y: 0 }, { x: 10, y: 0 }] }], { contour: 0, index: 1 })).toBeNull();
+  });
+
+  it('统一圆角只收真正的拐点，并用圆弧而不是拉长的二次曲线', () => {
+    const anchors = [
+      { x: 0, y: 0, inX: 0, inY: 0, outX: 0, outY: 0 },
+      { x: 50, y: 0, inX: 50, inY: 0, outX: 50, outY: 0 },
+      { x: 100, y: 0, inX: 100, inY: 0, outX: 100, outY: 0 },
+      { x: 100, y: 100, inX: 100, inY: 100, outX: 100, outY: 100 },
+      { x: 0, y: 100, inX: 0, inY: 100, outX: 0, outY: 100 },
+    ];
+    const rounded = roundedContourPathData(anchors, true, 20);
+    expect(rounded).toContain('M 20 0');
+    expect(rounded).toContain('A 20 20 0 0 1 100 20');
+    expect(rounded.match(/A /g)).toHaveLength(4);
+    expect(rounded).not.toContain('Q');
+    expect(roundedContourPathData(anchors, true, 0)).toBe(penPathData(anchors, true));
   });
 });

@@ -11,6 +11,7 @@ import {
   listProjects,
   loadProject,
   restoreRecentProject,
+  revealProject,
   type ProjectEntry,
 } from './io/project';
 import { hydrateDocImages, importImageAsset, setImageProject } from './io/images';
@@ -247,6 +248,7 @@ export default function App() {
         onImportSvg={onImportSvg}
         onRemoveRecent={onRemoveRecent}
         onRestoreRecent={onRestoreRecent}
+        onRevealProject={revealProject}
         projects={projects}
         loading={loading}
         error={error}

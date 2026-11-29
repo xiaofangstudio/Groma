@@ -69,6 +69,17 @@ export function IconFlowVertical(props: IconProps) {
   );
 }
 
+export function IconGridLayout(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <rect x="2.5" y="2.5" width="4.4" height="4.4" rx="1" />
+      <rect x="9.1" y="2.5" width="4.4" height="4.4" rx="1" />
+      <rect x="2.5" y="9.1" width="4.4" height="4.4" rx="1" />
+      <rect x="9.1" y="9.1" width="4.4" height="4.4" rx="1" />
+    </svg>
+  );
+}
+
 export function IconRefresh(props: IconProps) {
   return (
     <svg {...base(props)}>

@@ -5,6 +5,25 @@ const NODE_TYPE_SET = new Set<string>(NODE_TYPES);
 const HORIZONTAL_CONSTRAINTS = new Set(['left', 'right', 'center', 'leftRight', 'scale']);
 const VERTICAL_CONSTRAINTS = new Set(['top', 'bottom', 'center', 'topBottom', 'scale']);
 const RESERVED_KEYS = new Set(['__proto__', 'prototype', 'constructor']);
+const BLEND_MODES = new Set([
+  'normal',
+  'multiply',
+  'screen',
+  'overlay',
+  'darken',
+  'lighten',
+  'color-dodge',
+  'color-burn',
+  'hard-light',
+  'soft-light',
+  'difference',
+  'exclusion',
+  'hue',
+  'saturation',
+  'color',
+  'luminosity',
+  'pass-through',
+]);
 
 export type DocValidation =
   | { ok: true; doc: GromaDoc }
@@ -59,6 +78,21 @@ function validateStroke(value: unknown): boolean {
   }
   if (value.cap !== undefined && !['butt', 'round', 'square'].includes(String(value.cap))) return false;
   if (value.join !== undefined && !['miter', 'round', 'bevel'].includes(String(value.join))) return false;
+  if (value.align !== undefined && !['inside', 'center', 'outside'].includes(String(value.align))) return false;
+  return true;
+}
+
+function validateLayoutGrid(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  if (typeof value.id !== 'string' || value.id.length === 0) return false;
+  if (!['columns', 'rows', 'grid'].includes(String(value.type))) return false;
+  if (typeof value.visible !== 'boolean') return false;
+  if (typeof value.color !== 'string') return false;
+  if (!isFiniteNumber(value.opacity) || value.opacity < 0 || value.opacity > 1) return false;
+  if (!isFiniteNumber(value.count) || value.count < 1 || value.count > 128) return false;
+  if (!isFiniteNumber(value.gutter) || value.gutter < 0 || value.gutter > 10000) return false;
+  if (!isFiniteNumber(value.margin) || value.margin < 0 || value.margin > 100000) return false;
+  if (!isFiniteNumber(value.sectionSize) || value.sectionSize < 1 || value.sectionSize > 10000) return false;
   return true;
 }
 
@@ -155,7 +189,7 @@ function validateVariableValue(type: string, value: unknown): boolean {
 }
 
 function validateAutoLayout(value: unknown): boolean {  if (!isRecord(value)) return false;
-  if (!['horizontal', 'vertical'].includes(String(value.mode))) return false;
+  if (!['horizontal', 'vertical', 'grid'].includes(String(value.mode))) return false;
   if (!isFiniteNumber(value.gap) || value.gap < 0 || value.gap > 10000) return false;
   if (!isRecord(value.padding)) return false;
   for (const side of ['top', 'right', 'bottom', 'left'] as const) {
@@ -166,8 +200,34 @@ function validateAutoLayout(value: unknown): boolean {  if (!isRecord(value)) re
   if (!['start', 'center', 'end', 'stretch'].includes(String(value.align))) return false;
   if (!['start', 'center', 'end', 'space-between'].includes(String(value.justify))) return false;
   if (typeof value.hug !== 'boolean') return false;
+  if (value.wrap !== undefined && typeof value.wrap !== 'boolean') return false;
+  if (value.gridColumns !== undefined && (!isFiniteNumber(value.gridColumns) || value.gridColumns < 1 || value.gridColumns > 32)) return false;
+  if (value.gridColumnWidths !== undefined) {
+    if (!Array.isArray(value.gridColumnWidths) || value.gridColumnWidths.length > 32) return false;
+    for (const width of value.gridColumnWidths) {
+      if (!isFiniteNumber(width) || width < 0 || width > 100000) return false;
+    }
+  }
   if (value.hugWidth !== undefined && typeof value.hugWidth !== 'boolean') return false;
   if (value.hugHeight !== undefined && typeof value.hugHeight !== 'boolean') return false;
+  for (const field of ['minWidth', 'minHeight', 'maxWidth', 'maxHeight'] as const) {
+    const limit = value[field];
+    if (limit !== undefined && (!isFiniteNumber(limit) || limit < 0 || limit > 100000)) return false;
+  }
+  if (
+    typeof value.minWidth === 'number' &&
+    typeof value.maxWidth === 'number' &&
+    value.minWidth > value.maxWidth
+  ) {
+    return false;
+  }
+  if (
+    typeof value.minHeight === 'number' &&
+    typeof value.maxHeight === 'number' &&
+    value.minHeight > value.maxHeight
+  ) {
+    return false;
+  }
   return true;
 }
 
@@ -193,7 +253,7 @@ function validateInstanceOverrides(value: unknown, key: string, issues: string[]
     return;
   }
   const numeric = new Set(['x', 'y', 'w', 'h', 'rotation', 'opacity', 'fontSize', 'fontWeight', 'cornerRadius']);
-  const allowed = new Set([...numeric, 'visible', 'text', 'fills']);
+  const allowed = new Set([...numeric, 'visible', 'text', 'fills', 'swapTo']);
   for (const [path, override] of Object.entries(value)) {
     if (!/^\d+(\.\d+)*$/.test(path)) {
       issues.push(`节点 ${key} 的实例覆盖路径不合法 ${path}`);
@@ -219,6 +279,9 @@ function validateInstanceOverrides(value: unknown, key: string, issues: string[]
       }
       if (field === 'fills' && (!Array.isArray(fieldValue) || !fieldValue.every(validatePaint))) {
         issues.push(`节点 ${key} 的实例覆盖 ${path}.fills 必须是合法填充数组`);
+      }
+      if (field === 'swapTo' && (typeof fieldValue !== 'string' || fieldValue.length === 0)) {
+        issues.push(`节点 ${key} 的实例覆盖 ${path}.swapTo 必须是主组件 id`);
       }
     }
   }
@@ -248,6 +311,9 @@ function validateNode(node: SceneNode, key: string, assets: Record<string, Image
   if (isFiniteNumber(node.h) && node.h < 0) issues.push(`节点 ${key} 的高度不能为负`);
   if (isFiniteNumber(node.opacity) && (node.opacity < 0 || node.opacity > 1)) {
     issues.push(`节点 ${key} 的透明度必须在 0–1`);
+  }
+  if (node.blendMode !== undefined && !BLEND_MODES.has(String(node.blendMode))) {
+    issues.push(`节点 ${key} 的 blendMode 非法`);
   }
   if (node.cornerRadii !== undefined) {
     if (
@@ -289,6 +355,13 @@ function validateNode(node: SceneNode, key: string, assets: Record<string, Image
       issues.push(`节点 ${key} 的自动布局只支持画板/区块/分组`);
     }
   }
+  if (node.layoutGrids !== undefined) {
+    if (!Array.isArray(node.layoutGrids) || node.layoutGrids.length > 8 || !node.layoutGrids.every(validateLayoutGrid)) {
+      issues.push(`节点 ${key} 的 layoutGrids 必须是最多 8 条合法布局网格`);
+    } else if (node.type !== 'frame' && node.type !== 'section') {
+      issues.push(`节点 ${key} 的布局网格只支持画板/区块`);
+    }
+  }
   if (node.layoutGrow !== undefined && typeof node.layoutGrow !== 'boolean') {
     issues.push(`节点 ${key} 的 layoutGrow 必须是布尔值`);
   }
@@ -303,6 +376,12 @@ function validateNode(node: SceneNode, key: string, assets: Record<string, Image
     !['start', 'center', 'end', 'stretch'].includes(String(node.layoutAlignSelf))
   ) {
     issues.push(`节点 ${key} 的 layoutAlignSelf 必须是 start/center/end/stretch`);
+  }
+  if (
+    node.layoutColumnSpan !== undefined &&
+    (!Number.isInteger(node.layoutColumnSpan) || node.layoutColumnSpan < 1 || node.layoutColumnSpan > 32)
+  ) {
+    issues.push(`节点 ${key} 的 layoutColumnSpan 必须是 1–32 的整数`);
   }
   if (node.isComponent !== undefined) {
     if (typeof node.isComponent !== 'boolean') issues.push(`节点 ${key} 的 isComponent 必须是布尔值`);
@@ -357,6 +436,60 @@ function validateNode(node: SceneNode, key: string, assets: Record<string, Image
     if (!node.componentOf) issues.push(`节点 ${key} 只有组件实例能保存实例覆盖`);
     validateInstanceOverrides(node.instanceOverrides, key, issues);
   }
+  if (node.componentProperties !== undefined) {
+    if (!node.isComponent || node.componentOf) {
+      issues.push(`节点 ${key} 只有主组件能保存组件属性`);
+    }
+    if (!Array.isArray(node.componentProperties) || node.componentProperties.length > 64) {
+      issues.push(`节点 ${key} 的 componentProperties 必须是最多 64 条`);
+    } else {
+      for (const property of node.componentProperties) {
+        if (
+          !property ||
+          typeof property.id !== 'string' ||
+          !property.id ||
+          typeof property.name !== 'string' ||
+          !property.name ||
+          (property.type !== 'boolean' &&
+            property.type !== 'text' &&
+            property.type !== 'swap' &&
+            property.type !== 'numeric') ||
+          typeof property.path !== 'string' ||
+          !/^\d+(\.\d+)*$/.test(property.path)
+        ) {
+          issues.push(`节点 ${key} 的组件属性结构不合法`);
+          break;
+        }
+        if (property.type === 'boolean' && typeof property.defaultValue !== 'boolean') {
+          issues.push(`节点 ${key} 的布尔组件属性默认值必须是布尔值`);
+          break;
+        }
+        if (property.type === 'text' && typeof property.defaultValue !== 'string') {
+          issues.push(`节点 ${key} 的文本组件属性默认值必须是字符串`);
+          break;
+        }
+        if (property.type === 'swap' && typeof property.defaultValue !== 'string') {
+          issues.push(`节点 ${key} 的 Instance swap 默认值必须是主组件 id`);
+          break;
+        }
+        if (property.type === 'numeric') {
+          if (typeof property.defaultValue !== 'number' || !Number.isFinite(property.defaultValue)) {
+            issues.push(`节点 ${key} 的数值组件属性默认值必须是数字`);
+            break;
+          }
+          if (
+            property.numericField !== 'opacity' &&
+            property.numericField !== 'cornerRadius' &&
+            property.numericField !== 'fontSize' &&
+            property.numericField !== 'rotation'
+          ) {
+            issues.push(`节点 ${key} 的数值组件属性字段不合法`);
+            break;
+          }
+        }
+      }
+    }
+  }
   if (node.isVariantSet !== undefined) {
     if (typeof node.isVariantSet !== 'boolean') issues.push(`节点 ${key} 的 isVariantSet 必须是布尔值`);
     if (node.type !== 'frame') issues.push(`节点 ${key} 只有画板能作为变体集`);
@@ -394,8 +527,20 @@ function validateNode(node: SceneNode, key: string, assets: Record<string, Image
       if (typeof node.prototype.targetId !== 'string' || !node.prototype.targetId) {
         issues.push(`节点 ${key} 的原型目标必须是非空画板 id`);
       }
-      if (node.prototype.trigger !== undefined && node.prototype.trigger !== 'click') {
-        issues.push(`节点 ${key} 的原型触发只支持 click`);
+      if (node.prototype.trigger !== undefined && !['click', 'hover', 'press'].includes(String(node.prototype.trigger))) {
+        issues.push(`节点 ${key} 的原型触发只支持 click/hover/press`);
+      }
+      if (
+        node.prototype.transition !== undefined &&
+        !['instant', 'dissolve', 'slide', 'smart'].includes(String(node.prototype.transition))
+      ) {
+        issues.push(`节点 ${key} 的原型转场只支持 instant/dissolve/slide/smart`);
+      }
+      if (node.prototype.duration !== undefined && (!isFiniteNumber(node.prototype.duration) || node.prototype.duration < 0 || node.prototype.duration > 10000)) {
+        issues.push(`节点 ${key} 的原型转场时长必须是 0–10000 毫秒`);
+      }
+      if (node.prototype.direction !== undefined && !['left', 'right', 'up', 'down'].includes(String(node.prototype.direction))) {
+        issues.push(`节点 ${key} 的原型滑动方向非法`);
       }
     }
   }
@@ -499,6 +644,9 @@ function validateNode(node: SceneNode, key: string, assets: Record<string, Image
     }
     if (node.listStyle !== undefined && node.listStyle !== 'none' && node.listStyle !== 'bullet' && node.listStyle !== 'number') {
       issues.push(`文本节点 ${key} 的 listStyle 非法`);
+    }
+    if (node.textAutoResize !== undefined && !['fixed', 'width', 'height'].includes(String(node.textAutoResize))) {
+      issues.push(`文本节点 ${key} 的 textAutoResize 非法`);
     }
   }
   if (node.imageFill !== undefined) {

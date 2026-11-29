@@ -9,7 +9,7 @@ import {
   removePage as removePageFromDoc,
   renamePage as renamePageInDoc,
 } from '../core/pages';
-import type { GromaDoc, Guide, ImageAsset, LibrarySource, NodeType, PathAnchor, Rect, SceneNode, Stroke, Style, StyleKind, VariableType } from '../core/types';
+import type { ComponentNumericField, ComponentProperty, GromaDoc, Guide, ImageAsset, InstanceOverride, LibrarySource, NodeType, PathAnchor, PrototypeLink, Rect, SceneNode, Stroke, Style, StyleKind, VariableType } from '../core/types';
 import { canCreateStyle, styleApplyPatch, styleFromNode, styleName, styleValuesPatch } from '../core/styles';
 import { clampScale, fitRect, zoomAt, type Viewport } from '../core/viewport';
 import type { ProjectUiState } from './project-ui';
@@ -19,10 +19,12 @@ import { absolutePosition, absoluteRect, deepestFrame, selectionBounds, topLevel
 import { shapePath, type ShapeKind } from '../core/shapes';
 import { nodePathContours, penContoursGeometry, type PenAnchor, type PenContour } from '../core/pen';
 import { vectorActionBuild, type BooleanOp, type VectorAction } from '../core/boolean';
-import { isAutoLayoutChild } from '../core/autoLayout';
+import { defaultAutoLayout, isAutoLayoutChild } from '../core/autoLayout';
+import { measureTextBox } from '../core/textFit';
 import { prototypeStart } from '../core/prototype';
 import { pageOfNode } from '../core/variants';
-import { ancestorInstance, instancePath, mergeInstanceOverride, overrideFromPatch } from '../core/instance';
+import { ancestorInstance, instancePath, mergeInstanceOverride, nodeAtPath, overrideFromPatch } from '../core/instance';
+import { componentPropertyOwner } from '../core/componentProperties';
 import { activeModeId, canAliasVariable, canBindVariable, defaultValueForType, materializeNodeVariables, materializeVariables, variableById, type VariableProp } from '../core/variables';
 
 export type Tool = 'move' | 'hand' | 'frame' | 'section' | 'rect' | 'ellipse' | 'text' | 'line' | 'arrow' | 'polygon' | 'star' | 'slice' | 'pen';
@@ -97,6 +99,8 @@ interface EditorState {
   guidesVisible: boolean;
   /** 参考线锁定；锁定后不可拖动或删除。 */
   guidesLocked: boolean;
+  /** Figma 式像素网格；高倍缩放时叠加在画布上，仅辅助对齐。 */
+  pixelGrid: boolean;
   needsFit: boolean;
   past: HistoryEntry[];
   future: HistoryEntry[];
@@ -109,6 +113,8 @@ interface Transaction {
 
 let state: EditorState;
 let transaction: Transaction | null = null;
+/** 数值框横向拖拽：拖动期间连续补丁不进历史，松手后合并成一步撤销。 */
+let scrub: { docBefore: GromaDoc } | null = null;
 let idSeq = 0;
 let styleSeq = 0;
 let variableSeq = 0;
@@ -149,6 +155,7 @@ function freshState(): EditorState {
     rightOpen: true,
     guidesVisible: true,
     guidesLocked: false,
+    pixelGrid: false,
     needsFit: true,
     past: [],
     future: [],
@@ -832,6 +839,51 @@ export const editor = {
     set((s) => ({ ...s, guidesLocked: !s.guidesLocked }));
   },
 
+  /** 视图菜单/状态栏切换像素网格。 */
+  togglePixelGrid() {
+    set((s) => ({ ...s, pixelGrid: !s.pixelGrid }));
+  },
+
+  /** Figma Shift+A：给所选容器开启自动布局；多选时先编组再开启。 */
+  addAutoLayoutSelected() {
+    if (state.selectedIds.length === 0) return;
+    if (topLevelSelection(state.doc, state.selectedIds).length > 1) this.groupSelected();
+    const node = state.selectedIds.length === 1 ? state.doc.nodes[state.selectedIds[0]] : null;
+    if (!node || node.type === 'page' || !['frame', 'group', 'section'].includes(node.type)) return;
+    if (node.layout) return;
+    this.applyPatch(node.id, { layout: defaultAutoLayout() });
+  },
+
+  /** Figma Shift+Alt+A：移除所选容器的自动布局，保留绝对位置。 */
+  removeAutoLayoutSelected() {
+    const changed: SceneNode[] = [];
+    for (const id of state.selectedIds) {
+      const node = state.doc.nodes[id];
+      if (node && node.type !== 'page' && node.layout) changed.push(node);
+    }
+    if (changed.length === 0) return;
+    for (const node of changed) this.applyPatch(node.id, { layout: undefined });
+  },
+
+  /** Shift+G：切换所选画板/区块的布局网格显隐；未选中时切换当前页全部。 */
+  toggleLayoutGrids() {
+    const selected = state.selectedIds
+      .map((id) => state.doc.nodes[id])
+      .filter((node) => node && (node.type === 'frame' || node.type === 'section') && (node.layoutGrids?.length ?? 0) > 0);
+    const targets = selected.length > 0
+      ? selected
+      : Object.values(state.doc.nodes).filter((node) => (node.type === 'frame' || node.type === 'section') && (node.layoutGrids?.length ?? 0) > 0);
+    if (targets.length === 0) return;
+    const visible = targets.some((node) => node.layoutGrids?.some((grid) => grid.visible));
+    editor.beginTransaction(targets.map((node) => node.id));
+    for (const node of targets) {
+      editor.updateSilent(node.id, {
+        layoutGrids: node.layoutGrids?.map((grid) => ({ ...grid, visible: !visible })),
+      });
+    }
+    editor.endTransaction();
+  },
+
   renameDoc(name: string) {
     set((s) => ({ ...s, doc: { ...s.doc, name } }));
   },
@@ -966,6 +1018,9 @@ export const editor = {
       const nextDoc = result.items.length === 0 ? result.doc : liveSyncMasters(result.doc, result.items.map((item) => item.id));
       if (result.items.length === 0) return { ...s, doc: result.doc };
       const synced = nextDoc !== result.doc;
+      if (scrub) {
+        return { ...s, doc: nextDoc };
+      }
       return {
         ...s,
         doc: nextDoc,
@@ -1723,6 +1778,24 @@ export const editor = {
     return created;
   },
 
+  beginScrub() {
+    scrub = { docBefore: state.doc };
+  },
+
+  endScrub() {
+    const before = scrub?.docBefore;
+    scrub = null;
+    if (!before) return;
+    set((s) => {
+      if (s.doc === before) return s;
+      return {
+        ...s,
+        past: [...s.past, { kind: 'doc', beforeDoc: before, afterDoc: s.doc } as HistoryEntry].slice(-200),
+        future: [],
+      };
+    });
+  },
+
   beginTransaction(input: string | string[]) {
     if (transaction) editor.endTransaction();
     const ids = Array.isArray(input) ? input : [input];
@@ -2052,6 +2125,135 @@ export const editor = {
     });
   },
 
+  /** 把主组件内选中的子层暴露成 Boolean/Text/Swap/Numeric 属性。 */
+  addComponentProperty(nodeId: string, type: ComponentProperty['type']) {
+    const owner = componentPropertyOwner(state.doc, nodeId);
+    if (!owner || owner.id === nodeId) return;
+    const target = state.doc.nodes[nodeId];
+    if (!target) return;
+    if (type === 'text' && target.type !== 'text') return;
+    if (type === 'swap' && (!target.componentOf || target.type !== 'frame')) return;
+    const path = instancePath(state.doc, owner.id, nodeId);
+    if (!path) return;
+    const existing = owner.componentProperties ?? [];
+    if (existing.some((property) => property.path === path && property.type === type)) return;
+    const fallbackName =
+      type === 'boolean' ? '显示' : type === 'text' ? '文本' : type === 'swap' ? '图标' : '不透明度';
+    let name = target.name || fallbackName;
+    let suffix = 2;
+    while (existing.some((property) => property.name === name)) {
+      name = `${target.name || fallbackName} ${suffix++}`;
+    }
+    const property: ComponentProperty = {
+      id: `cp_${idSeq++}_${Math.random().toString(36).slice(2, 6)}`,
+      name,
+      type,
+      path,
+      defaultValue:
+        type === 'boolean'
+          ? target.visible !== false
+          : type === 'text'
+            ? target.text ?? ''
+            : type === 'swap'
+              ? target.componentOf ?? ''
+              : target.opacity,
+      ...(type === 'numeric' ? { numericField: 'opacity' as ComponentNumericField } : {}),
+    };
+    this.applyPatch(owner.id, { componentProperties: [...existing, property] });
+  },
+
+  /** 数值属性换绑字段：从透明度切到圆角 / 字号 / 旋转时同步默认值。 */
+  setComponentPropertyNumericField(ownerId: string, propertyId: string, field: ComponentNumericField) {
+    const owner = state.doc.nodes[ownerId];
+    if (!owner?.componentProperties) return;
+    const property = owner.componentProperties.find((item) => item.id === propertyId);
+    if (!property || property.type !== 'numeric') return;
+    const target = nodeAtPath(state.doc, owner.id, property.path);
+    if (!target) return;
+    this.applyPatch(owner.id, {
+      componentProperties: owner.componentProperties.map((item) =>
+        item.id === propertyId
+          ? {
+              ...item,
+              numericField: field,
+              defaultValue:
+                field === 'opacity'
+                  ? target.opacity
+                  : field === 'cornerRadius'
+                    ? target.cornerRadius ?? 0
+                    : field === 'fontSize'
+                      ? target.fontSize ?? 14
+                      : target.rotation,
+            }
+          : item,
+      ),
+    });
+  },
+
+  removeComponentProperty(ownerId: string, propertyId: string) {
+    const owner = state.doc.nodes[ownerId];
+    if (!owner?.componentProperties) return;
+    this.applyPatch(ownerId, {
+      componentProperties: owner.componentProperties.filter((property) => property.id !== propertyId),
+    });
+  },
+
+  /** 实例属性写入 instanceOverrides，保持主组件非破坏性。 */
+  setInstanceProperty(instanceId: string, propertyId: string, value: boolean | string | number) {
+    const instance = state.doc.nodes[instanceId];
+    if (!instance?.componentOf) return;
+    const property = state.doc.nodes[instance.componentOf]?.componentProperties?.find((item) => item.id === propertyId);
+    if (!property) return;
+    const numericField = property.numericField ?? 'opacity';
+    const override: InstanceOverride =
+      property.type === 'boolean'
+        ? { visible: Boolean(value) }
+        : property.type === 'text'
+          ? { text: String(value) }
+          : property.type === 'swap'
+            ? { swapTo: String(value) }
+            : { [numericField]: Number(value) };
+    const nextOverrides = mergeInstanceOverride(instance.instanceOverrides, property.path, override);
+    if (property.type === 'swap') {
+      const targetMasterId = String(value);
+      const target = nodeAtPath(state.doc, instanceId, property.path);
+      if (
+        target &&
+        target.componentOf !== targetMasterId &&
+        state.doc.nodes[targetMasterId]?.isComponent
+      ) {
+        try {
+          const result = applyCommand(state.doc, {
+            type: 'swap-instance',
+            id: target.id,
+            targetId: targetMasterId,
+            makeId: newNodeId,
+          });
+          if (result.node && result.beforeNodes && result.afterNodes) {
+            const entry: HistoryEntry = {
+              kind: 'structure',
+              beforeNodes: result.beforeNodes,
+              afterNodes: result.afterNodes,
+              undoRemove: result.undoRemove ?? [],
+              redoRemove: result.redoRemove ?? [],
+              selectionBefore: [instanceId],
+              selectionAfter: [instanceId],
+            };
+            set((s) => ({
+              ...s,
+              doc: result.doc,
+              past: [...s.past, entry].slice(-200),
+              future: [],
+            }));
+          }
+        } catch {
+          // 替换失败时仍保留属性值，下一次同步再尝试物化
+        }
+      }
+    }
+    this.applyPatch(instanceId, { instanceOverrides: nextOverrides });
+  },
+
   createVariantSetFromSelection() {
     set((s) => {
       const ids = topLevelSelection(s.doc, s.selectedIds);
@@ -2364,14 +2566,63 @@ export const editor = {
     if (master) editor.select(master.id);
   },
 
+  fitText(id: string, mode: 'width' | 'height' | 'both') {
+    set((s) => {
+      const node = s.doc.nodes[id];
+      if (!node || node.type !== 'text' || node.locked) return s;
+      const size = measureTextBox(node);
+      const patch =
+        mode === 'width'
+          ? { w: size.w, textAutoResize: 'width' as const }
+          : mode === 'height'
+            ? { h: size.h, textAutoResize: 'height' as const }
+            : { w: size.w, h: size.h, textAutoResize: 'fixed' as const };
+      const result = applyCommand(s.doc, { type: 'patch', id, patch });
+      if (!result.after) return s;
+      return {
+        ...s,
+        doc: result.doc,
+        past: [...s.past, { kind: 'patch', id, before: node, after: result.after } as HistoryEntry].slice(-200),
+        future: [],
+      };
+    });
+  },
+
   setPrototypeTarget(id: string, targetId: string) {
     set((s) => {
       const node = s.doc.nodes[id];
       const target = targetId ? s.doc.nodes[targetId] : null;
       if (!node || node.locked) return s;
       if (targetId && (!target || target.type !== 'frame')) return s;
-      const patch = { prototype: targetId ? { targetId, trigger: 'click' as const } : undefined };
+      const previous = node.prototype;
+      const patch = {
+        prototype: targetId
+          ? {
+              targetId,
+              ...(previous?.trigger ? { trigger: previous.trigger } : { trigger: 'click' as const }),
+              ...(previous?.transition ? { transition: previous.transition } : {}),
+              ...(previous?.duration !== undefined ? { duration: previous.duration } : {}),
+              ...(previous?.direction ? { direction: previous.direction } : {}),
+            }
+          : undefined,
+      };
       const result = applyCommand(s.doc, { type: 'patch', id, patch });
+      if (!result.after) return s;
+      return {
+        ...s,
+        doc: result.doc,
+        past: [...s.past, { kind: 'patch', id, before: node, after: result.after } as HistoryEntry].slice(-200),
+        future: [],
+      };
+    });
+  },
+
+  setPrototypeOption(id: string, patch: Partial<Omit<PrototypeLink, 'targetId'>>) {
+    set((s) => {
+      const node = s.doc.nodes[id];
+      if (!node?.prototype || node.locked) return s;
+      const next = { ...node.prototype, ...patch };
+      const result = applyCommand(s.doc, { type: 'patch', id, patch: { prototype: next } });
       if (!result.after) return s;
       return {
         ...s,

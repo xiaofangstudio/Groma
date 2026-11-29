@@ -83,10 +83,10 @@ function flattenClosedContour(anchors: PenAnchor[]): Ring {
   return ring;
 }
 
-function rectRing(node: SceneNode, origin: { x: number; y: number }): Ring {
+function rectRing(node: SceneNode, origin: { x: number; y: number }, ignoreCornerRadius = false): Ring {
   const w = Math.max(0.01, node.w);
   const h = Math.max(0.01, node.h);
-  const radius = Math.max(0, Math.min(node.cornerRadius ?? 0, w / 2, h / 2));
+  const radius = ignoreCornerRadius ? 0 : Math.max(0, Math.min(node.cornerRadius ?? 0, w / 2, h / 2));
   if (radius <= 0.01) {
     return [
       [origin.x, origin.y],
@@ -145,9 +145,13 @@ function parametricRing(node: SceneNode, origin: { x: number; y: number }): Ring
   return ring;
 }
 
-export function nodeWorldRings(doc: GromaDoc, node: SceneNode): Ring[] {
+export function nodeWorldRings(
+  doc: GromaDoc,
+  node: SceneNode,
+  options?: { ignoreCornerRadius?: boolean },
+): Ring[] {
   const origin = absolutePosition(doc, node.id);
-  if (node.type === 'rect') return [rectRing(node, origin)];
+  if (node.type === 'rect') return [rectRing(node, origin, options?.ignoreCornerRadius)];
   if (node.type === 'ellipse') return [ellipseRing(node, origin)];
   if (node.type === 'boolean') {
     return pathContoursToWorld(node, origin)
@@ -426,6 +430,7 @@ export function vectorActionBuild(
   ids: string[],
   action: VectorAction,
   nextId: () => string,
+  options?: { ignoreSourceRadii?: boolean },
 ): VectorBuild | { error: string } {
   const readiness = vectorActionEligibility(doc, ids, action);
   if (!readiness.ok) return { error: readiness.reason };
@@ -474,7 +479,7 @@ export function vectorActionBuild(
   }
 
   const geoms = sourceNodes.map((node) => {
-    const rings = nodeWorldRings(doc, node);
+    const rings = nodeWorldRings(doc, node, { ignoreCornerRadius: options?.ignoreSourceRadii });
     const polygons: Polygon[] = rings.map((ring) => [ring]);
     return polygons as MultiPolygon;
   });
@@ -627,7 +632,10 @@ export function booleanGroupBuild(
   id: string,
   name?: string,
 ): BooleanGroupBuild | { error: string } {
-  const build = vectorActionBuild(doc, ids, op, () => id);
+  // 布尔组是一个“虚拟整体”：先按源形状求出交集/并集等结果，圆角只作用于
+  // 结果轮廓，不把源矩形自带的圆角带进运算。否则交集边界上会同时出现
+  // 源对象圆弧和组圆角，看起来像“给运算前的物体加圆角”。
+  const build = vectorActionBuild(doc, ids, op, () => id, { ignoreSourceRadii: true });
   if ('error' in build) return build;
   const path = build.nodes[0];
   const sourcePatches: Record<string, SceneNode> = {};
@@ -664,6 +672,38 @@ export function booleanGroupBuild(
   return { node, sourcePatches, sourceIds: build.sourceIds, parentId: build.parentId };
 }
 
+/** 布尔结果本身就是一个正矩形时，圆角直接按整体矩形处理，不再走多边形角点。 */
+export function booleanRectShape(node: SceneNode): boolean {
+  if (node.type !== 'boolean' || !node.pathContours || node.pathContours.length !== 1) return false;
+  const contour = node.pathContours[0];
+  if (!contour.closed || contour.anchors.length !== 4) return false;
+  const w = Math.max(0.01, node.pathW ?? node.w);
+  const h = Math.max(0.01, node.pathH ?? node.h);
+  const corners = [
+    [0, 0],
+    [w, 0],
+    [w, h],
+    [0, h],
+  ];
+  const matched = new Set<number>();
+  for (const anchor of contour.anchors) {
+    if (
+      Math.abs((anchor.inX ?? anchor.x) - anchor.x) > 0.05 ||
+      Math.abs((anchor.inY ?? anchor.y) - anchor.y) > 0.05 ||
+      Math.abs((anchor.outX ?? anchor.x) - anchor.x) > 0.05 ||
+      Math.abs((anchor.outY ?? anchor.y) - anchor.y) > 0.05
+    ) {
+      return false;
+    }
+    const index = corners.findIndex(
+      ([x, y], i) => !matched.has(i) && Math.abs(anchor.x - x) < 0.5 && Math.abs(anchor.y - y) < 0.5,
+    );
+    if (index < 0) return false;
+    matched.add(index);
+  }
+  return matched.size === 4;
+}
+
 /** 重算一个布尔组的缓存路径；源子层坐标按包围盒原点变化同步补偿，世界位置不变。 */
 export function refreshBooleanNode(
   doc: GromaDoc,
@@ -677,7 +717,10 @@ export function refreshBooleanNode(
   });
   if (visible.length === 0) return null;
   const action: VectorAction = visible.length === 1 ? 'flatten' : (current.booleanOp ?? 'union');
-  const build = vectorActionBuild(doc, visible, action, () => `${id}-cache`);
+  // 多源布尔组重算同样按虚拟整体处理：源矩形圆角不参与合并，统一由组圆角收口。
+  const build = vectorActionBuild(doc, visible, action, () => `${id}-cache`, {
+    ignoreSourceRadii: visible.length > 1,
+  });
   if ('error' in build) return null;
   const path = build.nodes[0];
   // vectorActionBuild 以布尔组自身为父级，path.x/y 是相对布尔组原点的局部包围盒偏移。

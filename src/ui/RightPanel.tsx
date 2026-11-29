@@ -1,10 +1,11 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { editor, useEditor } from '../state/editor';
 import { getAssetDataUrl, getImageProjectId, importImageAsset } from '../io/images';
 import { exportTextFile, loadProject } from '../io/project';
 import { styleTokensCss, styleTokensJson } from '../io/tokens';
-import type { AutoLayout, Constraints, Effect, GromaDoc, LayoutAlign, LayoutJustify, Paint, PaintStop, SceneNode, StrokeCap, StrokeJoin, StyleKind } from '../core/types';
+import type { AutoLayout, BlendMode, ComponentProperty, Constraints, Effect, GromaDoc, LayoutAlign, LayoutGrid, LayoutJustify, Paint, PaintStop, SceneNode, StrokeAlign, StrokeCap, StrokeJoin, StyleKind } from '../core/types';
 import { defaultAutoLayout, supportsAutoLayout } from '../core/autoLayout';
+import { nextLayoutGrid } from '../core/layoutGrid';
 import { STYLE_KIND_LABEL, canCreateStyle, styleMatchesNode } from '../core/styles';
 import { nodeCss } from '../core/css';
 import { copyText } from './clipboard';
@@ -31,6 +32,7 @@ import { framesInPage } from '../core/prototype';
 import { libraryComponents, variantFacets, variantLabel, variantMatchesFacet, variantOptions, variantPropertyNames, variantSetOf } from '../core/variants';
 import { componentSourceState, componentTransferIssues, type ComponentSourceState } from '../core/library';
 import { ancestorInstance, instancePath, overrideLabels } from '../core/instance';
+import { componentPropertyOwner, instancePropertyValue, propertiesForInstance } from '../core/componentProperties';
 import { activeModeId, canBindVariable, VARIABLE_PROP_LABEL, variableBindingProps, variableCollections, type VariableProp } from '../core/variables';
 import { cornerRadiiOf, type CornerRadii } from '../core/corners';
 import { addFill, fillLabel, moveFill, removeFill, toggleFillVisible, updateFill } from '../core/fills';
@@ -49,6 +51,7 @@ import {
   IconDistributeH,  IconDistributeV,
   IconFlowHorizontal,
   IconFlowVertical,
+  IconGridLayout,
   IconRefresh,
   IconEllipse,
   IconEye,
@@ -90,7 +93,12 @@ interface NumFieldProps {
 
 function NumField({ label, value, min = -1e6, max = 1e6, disabled, onCommit }: NumFieldProps) {
   const [draft, setDraft] = useState(fmt(value));
+  const [scrubbing, setScrubbing] = useState(false);
   const skip = useRef(false);
+  const editing = useRef(false);
+  const focusValue = useRef(value);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const drag = useRef<{ startX: number; startValue: number; pointerId: number; started: boolean; ownsScrub: boolean } | null>(null);
 
   useEffect(() => {
     setDraft(fmt(value));
@@ -112,25 +120,102 @@ function NumField({ label, value, min = -1e6, max = 1e6, disabled, onCommit }: N
     if (clamped !== value) onCommit(clamped);
   }
 
+  function startScrub(e: ReactPointerEvent<HTMLLabelElement>) {
+    if (disabled || e.button !== 0) return;
+    drag.current = { startX: e.clientX, startValue: value, pointerId: e.pointerId, started: false, ownsScrub: false };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  }
+
+  function moveScrub(e: ReactPointerEvent<HTMLLabelElement>) {
+    const d = drag.current;
+    if (!d || d.pointerId !== e.pointerId) return;
+    const dx = e.clientX - d.startX;
+    if (!d.started) {
+      if (Math.abs(dx) < 4) return;
+      d.started = true;
+      setScrubbing(true);
+      inputRef.current?.blur();
+      editor.beginScrub();
+      d.ownsScrub = true;
+      document.body.classList.add('is-scrubbing-number');
+    }
+    e.preventDefault();
+    const speed = e.shiftKey ? 10 : e.altKey ? 0.1 : 1;
+    const next = Math.round(Math.min(max, Math.max(min, d.startValue + (dx / 2) * speed)) * 100) / 100;
+    setDraft(fmt(next));
+    if (next !== value) onCommit(next);
+  }
+
+  function endScrub(e: ReactPointerEvent<HTMLLabelElement>) {
+    const d = drag.current;
+    if (!d || d.pointerId !== e.pointerId) return;
+    drag.current = null;
+    if (d.started) {
+      if (d.ownsScrub) {
+        editor.endScrub();
+        d.ownsScrub = false;
+      }
+      setScrubbing(false);
+      document.body.classList.remove('is-scrubbing-number');
+    }
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+  }
+
   return (
-    <label className="field">
+    <label
+      className={`field scrub-field${scrubbing ? ' is-scrubbing' : ''}`}
+      title={disabled ? undefined : '左右拖动调整；↑↓ 微调；Shift ×10，Alt ×0.1'}
+      onPointerDown={startScrub}
+      onPointerMove={moveScrub}
+      onPointerUp={endScrub}
+      onPointerCancel={endScrub}
+    >
       <span className="field-label">{label}</span>
       <input
+        ref={inputRef}
         className="field-input"
         type="text"
         inputMode="decimal"
         value={draft}
         disabled={disabled}
         spellCheck={false}
-        onChange={(e) => setDraft(e.target.value)}
-        onFocus={(e) => e.currentTarget.select()}
-        onBlur={(e) => commit(e.currentTarget.value)}
+        onChange={(e) => {
+          const raw = e.target.value;
+          setDraft(raw);
+          if (!editing.current) return;
+          const n = Number(raw.replace(',', '.'));
+          if (!raw.trim() || raw === '-' || raw === '.' || raw === '-.') return;
+          if (Number.isFinite(n) && n >= min && n <= max && n !== value) onCommit(n);
+        }}
+        onFocus={(e) => {
+          if (disabled) return;
+          editing.current = true;
+          focusValue.current = value;
+          editor.beginScrub();
+          e.currentTarget.select();
+        }}
+        onBlur={(e) => {
+          commit(e.currentTarget.value);
+          if (editing.current) {
+            editing.current = false;
+            editor.endScrub();
+          }
+        }}
         onKeyDown={(e) => {
           if (e.key === 'Enter') e.currentTarget.blur();
           if (e.key === 'Escape') {
+            if (editing.current) onCommit(focusValue.current);
             skip.current = true;
-            setDraft(fmt(value));
+            setDraft(fmt(focusValue.current));
             e.currentTarget.blur();
+          }
+          if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+            e.preventDefault();
+            const step = e.shiftKey ? 10 : e.altKey ? 0.1 : 1;
+            const direction = e.key === 'ArrowUp' ? 1 : -1;
+            const next = Math.round(Math.min(max, Math.max(min, value + step * direction)) * 100) / 100;
+            setDraft(fmt(next));
+            if (next !== value) onCommit(next);
           }
         }}
       />
@@ -356,6 +441,38 @@ function SelectField({
         ))}
       </select>
     </label>
+  );
+}
+
+const BLEND_OPTIONS: { value: BlendMode; label: string }[] = [
+  { value: 'normal', label: '正常' },
+  { value: 'multiply', label: '正片叠底' },
+  { value: 'screen', label: '滤色' },
+  { value: 'overlay', label: '叠加' },
+  { value: 'darken', label: '变暗' },
+  { value: 'lighten', label: '变亮' },
+  { value: 'color-dodge', label: '颜色减淡' },
+  { value: 'color-burn', label: '颜色加深' },
+  { value: 'hard-light', label: '强光' },
+  { value: 'soft-light', label: '柔光' },
+  { value: 'difference', label: '差值' },
+  { value: 'exclusion', label: '排除' },
+  { value: 'hue', label: '色相' },
+  { value: 'saturation', label: '饱和度' },
+  { value: 'color', label: '颜色' },
+  { value: 'luminosity', label: '明度' },
+  { value: 'pass-through', label: '穿透' },
+];
+
+function BlendField({ node }: { node: SceneNode }) {
+  return (
+    <SelectField
+      label="混合"
+      value={node.blendMode ?? 'normal'}
+      disabled={node.locked}
+      options={BLEND_OPTIONS}
+      onChange={(value) => editor.applyPatch(node.id, { blendMode: value === 'normal' ? undefined : (value as BlendMode) })}
+    />
   );
 }
 
@@ -1137,7 +1254,7 @@ function CornerRadiusEditor({ node, radius = true, title }: { node: SceneNode; r
         )}
       </div>
       <div className="field-grid">
-        {radius && (independent ? (
+        {radius && independent ? (
           (['左上', '右上', '右下', '左下'] as const).map((label, index) => (
             <NumField
               key={label}
@@ -1158,7 +1275,7 @@ function CornerRadiusEditor({ node, radius = true, title }: { node: SceneNode; r
             disabled={node.locked}
             onCommit={(value) => editor.applyPatch(node.id, { cornerRadius: value, cornerRadii: undefined })}
           />
-        ))}
+        )}
         <NumField
           label="透明"
           value={Math.round(node.opacity * 100)}
@@ -1353,6 +1470,25 @@ function LayoutChildSection({ node }: { node: SceneNode }) {
         <h3 className="ins-title">布局尺寸</h3>
         <span className="type-chip">自动布局子层</span>
       </div>
+      {parent.layout.mode === 'grid' ? (
+        <>
+          <div className="field-grid">
+            <NumField
+              label="跨列"
+              value={node.layoutColumnSpan ?? 1}
+              min={1}
+              max={Math.max(1, Math.min(32, Math.floor(parent.layout.gridColumns ?? 3)))}
+              disabled={node.locked}
+              onCommit={(n) => {
+                const span = Math.max(1, Math.min(32, Math.floor(n)));
+                editor.applyPatch(node.id, { layoutColumnSpan: span > 1 ? span : undefined });
+              }}
+            />
+          </div>
+          <p className="ins-note">跨列按父网格的实际列宽合并；行高由该行最高子层决定，交叉轴可选拉伸。</p>
+        </>
+      ) : (
+        <>
       <div className="auto-layout-checks">
         <label className="auto-layout-check">
           <input
@@ -1413,6 +1549,263 @@ function LayoutChildSection({ node }: { node: SceneNode }) {
         </label>
       </div>
       <p className="ins-note">Fill 吃掉父级剩余空间；父级“适应主轴”时，主轴 Fill 不生效。</p>
+        </>
+      )}
+    </section>
+  );
+}
+
+function ComponentTextInput({ value, disabled, onCommit }: { value: string; disabled?: boolean; onCommit: (text: string) => void }) {
+  const [draft, setDraft] = useState(value);
+  useEffect(() => setDraft(value), [value]);
+  const commit = () => {
+    if (draft !== value) onCommit(draft);
+  };
+  return (
+    <input
+      className="component-prop-input"
+      value={draft}
+      disabled={disabled}
+      spellCheck={false}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          event.currentTarget.blur();
+        }
+        if (event.key === 'Escape') {
+          setDraft(value);
+          event.currentTarget.blur();
+        }
+      }}
+    />
+  );
+}
+
+function ComponentNumberInput({
+  value,
+  disabled,
+  min,
+  max,
+  onCommit,
+}: {
+  value: number;
+  disabled?: boolean;
+  min?: number;
+  max?: number;
+  onCommit: (value: number) => void;
+}) {
+  const [draft, setDraft] = useState(String(value));
+  useEffect(() => setDraft(String(value)), [value]);
+  const commit = () => {
+    const parsed = Number(draft);
+    if (!Number.isFinite(parsed) || parsed === value) {
+      setDraft(String(value));
+      return;
+    }
+    const clamped = Math.max(min ?? -100000, Math.min(max ?? 100000, parsed));
+    setDraft(String(clamped));
+    onCommit(clamped);
+  };
+  return (
+    <input
+      className="component-prop-input component-prop-number"
+      type="number"
+      value={draft}
+      disabled={disabled}
+      min={min}
+      max={max}
+      step={1}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          event.currentTarget.blur();
+        }
+        if (event.key === 'Escape') {
+          setDraft(String(value));
+          event.currentTarget.blur();
+        }
+      }}
+    />
+  );
+}
+
+function ComponentSwapInput({
+  value,
+  instanceId,
+  propertyId,
+}: {
+  value: string;
+  instanceId: string;
+  propertyId: string;
+}) {
+  const s = useEditor();
+  const components = Object.values(s.doc.nodes).filter(
+    (candidate) => candidate.type === 'frame' && candidate.isComponent && !candidate.isVariantSet && !candidate.variantSetId,
+  );
+  return (
+    <select
+      className="component-prop-input component-prop-select"
+      value={value}
+      onChange={(event) => editor.setInstanceProperty(instanceId, propertyId, event.target.value)}
+    >
+      <option value="">选择主组件</option>
+      {components.map((candidate) => (
+        <option key={candidate.id} value={candidate.id}>
+          {candidate.name}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+function ComponentPropertySection({ node }: { node: SceneNode }) {
+  const s = useEditor();
+  const owner = componentPropertyOwner(s.doc, node.id);
+  const instanceProperties = node.componentOf ? propertiesForInstance(s.doc, node) : [];
+  const path = owner && owner.id !== node.id ? instancePath(s.doc, owner.id, node.id) : null;
+  const localProperties = path
+    ? (owner?.componentProperties ?? []).filter((property) => property.path === path)
+    : [];
+
+  if (node.componentOf) {
+    if (instanceProperties.length === 0) return null;
+    return (
+      <section className="ins-section component-property-section">
+        <div className="ins-title-row">
+          <h3 className="ins-title">组件属性</h3>
+          <span className="style-count">{instanceProperties.length} 项</span>
+        </div>
+        {instanceProperties.map((property) => {
+          const value = instancePropertyValue(node, property);
+          if (property.type === 'boolean') {
+            return (
+              <label key={property.id} className="component-prop-row">
+                <span>{property.name}</span>
+                <input
+                  type="checkbox"
+                  checked={Boolean(value)}
+                  onChange={(event) => editor.setInstanceProperty(node.id, property.id, event.target.checked)}
+                />
+              </label>
+            );
+          }
+          if (property.type === 'swap') {
+            return (
+              <div key={property.id} className="component-prop-text">
+                <span>{property.name}</span>
+                <ComponentSwapInput value={String(value)} instanceId={node.id} propertyId={property.id} />
+              </div>
+            );
+          }
+          if (property.type === 'numeric') {
+            return (
+              <div key={property.id} className="component-prop-text">
+                <span>{property.name}</span>
+                <ComponentNumberInput
+                  value={Number(value)}
+                  min={property.numericField === 'opacity' ? 0 : undefined}
+                  max={property.numericField === 'opacity' ? 1 : undefined}
+                  onCommit={(next) => editor.setInstanceProperty(node.id, property.id, next)}
+                />
+              </div>
+            );
+          }
+          return (
+            <div key={property.id} className="component-prop-text">
+              <span>{property.name}</span>
+              <ComponentTextInput
+                value={String(value)}
+                onCommit={(text) => editor.setInstanceProperty(node.id, property.id, text)}
+              />
+            </div>
+          );
+        })}
+        <p className="ins-note">属性只改当前实例，不改主组件；Instance swap 会保留位置并换用目标主组件。</p>
+      </section>
+    );
+  }
+
+  if (!owner || owner.id === node.id || !path) return null;
+  const hasBoolean = localProperties.some((property) => property.type === 'boolean');
+  const hasText = localProperties.some((property) => property.type === 'text');
+  const hasSwap = localProperties.some((property) => property.type === 'swap');
+  const hasNumeric = localProperties.some((property) => property.type === 'numeric');
+  const typeLabel: Record<ComponentProperty['type'], string> = {
+    boolean: '显示 / 隐藏',
+    text: '文本',
+    swap: 'Instance swap',
+    numeric: '数值',
+  };
+
+  return (
+    <section className="ins-section component-property-section">
+      <div className="ins-title-row">
+        <h3 className="ins-title">组件属性</h3>
+        <span className="style-count">{localProperties.length ? `${localProperties.length} 项` : '未暴露'}</span>
+      </div>
+      {localProperties.map((property: ComponentProperty) => (
+        <div key={property.id} className="component-prop-existing">
+          <span>{typeLabel[property.type]} · {property.name}</span>
+          {property.type === 'numeric' ? (
+            <select
+              className="component-prop-field"
+              value={property.numericField ?? 'opacity'}
+              onChange={(event) =>
+                editor.setComponentPropertyNumericField(
+                  owner.id,
+                  property.id,
+                  event.target.value as 'opacity' | 'cornerRadius' | 'fontSize' | 'rotation',
+                )
+              }
+            >
+              <option value="opacity">不透明度</option>
+              <option value="cornerRadius">圆角</option>
+              <option value="fontSize">字号</option>
+              <option value="rotation">旋转</option>
+            </select>
+          ) : null}
+          <button
+            type="button"
+            className="auto-layout-icon-btn"
+            title="移除组件属性"
+            aria-label="移除组件属性"
+            onClick={() => editor.removeComponentProperty(owner.id, property.id)}
+          >
+            <IconClose size={13} />
+          </button>
+        </div>
+      ))}
+      <div className="component-prop-add">
+        {!hasBoolean ? (
+          <button type="button" className="wide-action" onClick={() => editor.addComponentProperty(node.id, 'boolean')}>
+            <IconEye size={14} />
+            <span>设为显隐属性</span>
+          </button>
+        ) : null}
+        {node.type === 'text' && !hasText ? (
+          <button type="button" className="wide-action" onClick={() => editor.addComponentProperty(node.id, 'text')}>
+            <span className="component-prop-t">T</span>
+            <span>设为文本属性</span>
+          </button>
+        ) : null}
+        {node.componentOf && !hasSwap ? (
+          <button type="button" className="wide-action" onClick={() => editor.addComponentProperty(node.id, 'swap')}>
+            <IconComponent size={14} />
+            <span>设为 Instance swap</span>
+          </button>
+        ) : null}
+        {!hasNumeric ? (
+          <button type="button" className="wide-action" onClick={() => editor.addComponentProperty(node.id, 'numeric')}>
+            <span className="component-prop-t">#</span>
+            <span>设为数值属性</span>
+          </button>
+        ) : null}
+      </div>
+      <p className="ins-note">在主组件里暴露后，所有实例右侧会出现同名开关、输入框、下拉或数值框。</p>
     </section>
   );
 }
@@ -1483,6 +1876,7 @@ function AutoLayoutSection({ node }: { node: SceneNode }) {
             {([
               ['horizontal', '横向'],
               ['vertical', '纵向'],
+              ['grid', '网格'],
             ] as const).map(([mode, label]) => (
               <button
                 key={mode}
@@ -1491,14 +1885,61 @@ function AutoLayoutSection({ node }: { node: SceneNode }) {
                 disabled={disabled}
                 onClick={() => update({ mode })}
               >
-                {mode === 'horizontal' ? <IconFlowHorizontal size={14} /> : <IconFlowVertical size={14} />}
+                {mode === 'horizontal' ? (
+                  <IconFlowHorizontal size={14} />
+                ) : mode === 'vertical' ? (
+                  <IconFlowVertical size={14} />
+                ) : (
+                  <IconGridLayout size={14} />
+                )}
                 <span>{label}</span>
               </button>
             ))}
           </div>
           <div className="field-grid auto-layout-numbers">
             <NumField label="间距" value={layout.gap} min={0} max={10000} disabled={disabled} onCommit={(n) => update({ gap: n })} />
+            {layout.mode === 'grid' ? (
+              <NumField
+                label="列数"
+                value={layout.gridColumns ?? 3}
+                min={1}
+                max={32}
+                disabled={disabled}
+                onCommit={(n) => {
+                  const cols = Math.max(1, Math.min(32, Math.floor(n)));
+                  update({
+                    gridColumns: cols,
+                    ...(layout.gridColumnWidths
+                      ? { gridColumnWidths: layout.gridColumnWidths.slice(0, cols) }
+                      : {}),
+                  });
+                }}
+              />
+            ) : null}
           </div>
+          {layout.mode === 'grid' ? (
+            <div className="auto-layout-grid-widths">
+              <div className="auto-layout-limit-head">逐列宽 <span>0 = 弹性</span></div>
+              <div className="field-grid auto-layout-grid-width-grid">
+                {Array.from({ length: Math.max(1, Math.min(32, Math.floor(layout.gridColumns ?? 3))) }, (_, index) => (
+                  <NumField
+                    key={index}
+                    label={`列${index + 1}`}
+                    value={layout.gridColumnWidths?.[index] ?? 0}
+                    min={0}
+                    max={100000}
+                    disabled={disabled}
+                    onCommit={(n) => {
+                      const cols = Math.max(1, Math.min(32, Math.floor(layout.gridColumns ?? 3)));
+                      const widths = Array.from({ length: cols }, (_, at) => layout.gridColumnWidths?.[at] ?? 0);
+                      widths[index] = n > 0 ? n : 0;
+                      update({ gridColumnWidths: widths });
+                    }}
+                  />
+                ))}
+              </div>
+            </div>
+          ) : null}
           <div className="auto-layout-padding">
             <span className="auto-layout-padding-label">内边距</span>
             <div className="field-grid">
@@ -1543,13 +1984,135 @@ function AutoLayoutSection({ node }: { node: SceneNode }) {
               <input type="checkbox" checked={hugHeight} disabled={disabled} onChange={(e) => updateHug('height', e.target.checked)} />
               <span>适应高度</span>
             </label>
+            <label className="auto-layout-check">
+              <input
+                type="checkbox"
+                checked={Boolean(layout.wrap)}
+                disabled={disabled || layout.mode !== 'horizontal'}
+                onChange={(e) => update({ wrap: e.target.checked })}
+              />
+              <span>换行</span>
+            </label>
           </div>
-          <p className="ins-note">子层顺序按图层从下到上；拖动子层不改坐标，改尺寸会立即重排。</p>
+          <div className="auto-layout-limit-head">尺寸约束 <span>0 = 不限制</span></div>
+          <div className="field-grid auto-layout-numbers">
+            <NumField label="最小宽" value={layout.minWidth ?? 0} min={0} max={100000} disabled={disabled} onCommit={(n) => update({ minWidth: n > 0 ? n : undefined })} />
+            <NumField label="最大宽" value={layout.maxWidth ?? 0} min={0} max={100000} disabled={disabled} onCommit={(n) => update({ maxWidth: n > 0 ? n : undefined })} />
+            <NumField label="最小高" value={layout.minHeight ?? 0} min={0} max={100000} disabled={disabled} onCommit={(n) => update({ minHeight: n > 0 ? n : undefined })} />
+            <NumField label="最大高" value={layout.maxHeight ?? 0} min={0} max={100000} disabled={disabled} onCommit={(n) => update({ maxHeight: n > 0 ? n : undefined })} />
+          </div>
+          <p className="ins-note">子层顺序按图层从下到上；拖动子层不改坐标，改尺寸会立即重排。换行只在横向固定宽度下生效。</p>
         </>
       )}
     </section>
   );
 }
+
+function LayoutGridSection({ node }: { node: SceneNode }) {
+  if (node.type !== 'frame' && node.type !== 'section') return null;
+  const grids = node.layoutGrids ?? [];
+  const disabled = node.locked;
+  const patch = (id: string, next: Partial<LayoutGrid>) => {
+    editor.applyPatch(node.id, {
+      layoutGrids: grids.map((grid) => (grid.id === id ? { ...grid, ...next } : grid)),
+    });
+  };
+  const add = (type: LayoutGrid['type']) => {
+    editor.applyPatch(node.id, { layoutGrids: [...grids, nextLayoutGrid(node, type)] });
+  };
+  const remove = (id: string) => {
+    editor.applyPatch(node.id, { layoutGrids: grids.filter((grid) => grid.id !== id) });
+  };
+  const labels: Record<LayoutGrid['type'], string> = { columns: '列', rows: '行', grid: '网格' };
+
+  return (
+    <section className="ins-section">
+      <div className="ins-title-row">
+        <h3 className="ins-title">布局网格</h3>
+        <span className="style-count">{grids.length ? `${grids.length} 条` : '无'}</span>
+      </div>
+      <div className="layout-grid-add">
+        {(['columns', 'rows', 'grid'] as const).map((type) => (
+          <button
+            key={type}
+            type="button"
+            className="layout-grid-add-btn"
+            disabled={disabled || grids.length >= 8}
+            onClick={() => add(type)}
+          >
+            + {labels[type]}
+          </button>
+        ))}
+      </div>
+      {grids.length === 0 ? (
+        <p className="ins-note">添加列、行或方形网格，只在设计画布中叠加，不进入导出。</p>
+      ) : null}
+      {grids.map((grid) => (
+        <div key={grid.id} className="layout-grid-card">
+          <div className="layout-grid-head">
+            <label className="auto-layout-check">
+              <input
+                type="checkbox"
+                checked={grid.visible}
+                disabled={disabled}
+                onChange={(event) => patch(grid.id, { visible: event.target.checked })}
+              />
+              <span>{labels[grid.type]}</span>
+            </label>
+            <select
+              className="proto-select layout-grid-type"
+              value={grid.type}
+              disabled={disabled}
+              aria-label="布局网格类型"
+              onChange={(event) => patch(grid.id, { type: event.currentTarget.value as LayoutGrid['type'] })}
+            >
+              <option value="columns">列</option>
+              <option value="rows">行</option>
+              <option value="grid">网格</option>
+            </select>
+            <button
+              type="button"
+              className="layout-grid-remove"
+              title="删除这条网格"
+              aria-label="删除这条网格"
+              disabled={disabled}
+              onClick={() => remove(grid.id)}
+            >
+              ×
+            </button>
+          </div>
+          <ColorField
+            color={grid.color}
+            opacity={grid.opacity}
+            disabled={disabled}
+            onCommit={(hex) => patch(grid.id, { color: hex })}
+            onOpacity={(value) => patch(grid.id, { opacity: value })}
+          />
+          {grid.type === 'grid' ? (
+            <div className="field-grid">
+              <NumField label="格" value={grid.sectionSize} min={1} max={10000} disabled={disabled} onCommit={(n) => patch(grid.id, { sectionSize: n })} />
+              <NumField label="留白" value={grid.margin} min={0} max={100000} disabled={disabled} onCommit={(n) => patch(grid.id, { margin: n })} />
+            </div>
+          ) : (
+            <div className="field-grid layout-grid-numbers">
+              <NumField label={grid.type === 'columns' ? '列数' : '行数'} value={grid.count} min={1} max={128} disabled={disabled} onCommit={(n) => patch(grid.id, { count: n })} />
+              <NumField label="间距" value={grid.gutter} min={0} max={10000} disabled={disabled} onCommit={(n) => patch(grid.id, { gutter: n })} />
+              <NumField label="留白" value={grid.margin} min={0} max={100000} disabled={disabled} onCommit={(n) => patch(grid.id, { margin: n })} />
+            </div>
+          )}
+        </div>
+      ))}
+    </section>
+  );
+}
+
+const TRIGGER_LABEL: Record<'click' | 'hover' | 'press', string> = { click: '点击', hover: '悬停', press: '按下' };
+const TRANSITION_LABEL: Record<'instant' | 'dissolve' | 'slide' | 'smart', string> = {
+  instant: '瞬时',
+  dissolve: '溶解',
+  slide: '滑动',
+  smart: '智能动画',
+};
 
 function PrototypeSection({ node }: { node: SceneNode }) {
   const s = useEditor();
@@ -1562,7 +2125,7 @@ function PrototypeSection({ node }: { node: SceneNode }) {
     <section className="ins-section">
       <div className="ins-title-row">
         <h3 className="ins-title">原型</h3>
-        <span className="style-count">{linked ? '点击' : '无交互'}</span>
+        <span className="style-count">{linked ? TRIGGER_LABEL[node.prototype?.trigger ?? 'click'] : '无交互'}</span>
       </div>
       <label className="proto-target-row">
         <span className="field-label">点击跳转</span>
@@ -1582,6 +2145,62 @@ function PrototypeSection({ node }: { node: SceneNode }) {
           ))}
         </select>
       </label>
+      {linked ? (
+        <>
+          <div className="field-grid">
+            <SelectField
+              label="触发"
+              value={node.prototype?.trigger ?? 'click'}
+              disabled={node.locked}
+              options={[
+                { value: 'click', label: '点击' },
+                { value: 'hover', label: '悬停' },
+                { value: 'press', label: '按下' },
+              ]}
+              onChange={(value) => editor.setPrototypeOption(node.id, { trigger: value as 'click' | 'hover' | 'press' })}
+            />
+            <SelectField
+              label="转场"
+              value={node.prototype?.transition ?? 'instant'}
+              disabled={node.locked}
+              options={[
+                { value: 'instant', label: '瞬时' },
+                { value: 'dissolve', label: '溶解' },
+                { value: 'slide', label: '滑动' },
+                { value: 'smart', label: '智能动画' },
+              ]}
+              onChange={(value) => editor.setPrototypeOption(node.id, { transition: value as 'instant' | 'dissolve' | 'slide' | 'smart' })}
+            />
+          </div>
+          {node.prototype?.transition === 'slide' ? (
+            <SelectField
+              label="方向"
+              value={node.prototype.direction ?? 'left'}
+              disabled={node.locked}
+              options={[
+                { value: 'left', label: '向左' },
+                { value: 'right', label: '向右' },
+                { value: 'up', label: '向上' },
+                { value: 'down', label: '向下' },
+              ]}
+              onChange={(value) => editor.setPrototypeOption(node.id, { direction: value as 'left' | 'right' | 'up' | 'down' })}
+            />
+          ) : null}
+          {node.prototype?.transition && node.prototype.transition !== 'instant' ? (
+            <div className="field-grid">
+              <NumField
+                label="时长ms"
+                value={node.prototype.duration ?? 220}
+                min={0}
+                max={10000}
+                disabled={node.locked}
+                onCommit={(n) => editor.setPrototypeOption(node.id, { duration: n })}
+              />
+              <Row label="效果" value={TRANSITION_LABEL[node.prototype.transition]} />
+            </div>
+          ) : null}
+        </>
+      ) : null}
       <div className="ins-action-row component-actions">
         <button type="button" className="wide-action" disabled={!framesInPage(s.doc, page).length} onClick={() => editor.openPrototype()}>
           <IconPlay size={15} />
@@ -2166,6 +2785,8 @@ function FrameInspector({ node }: { node: SceneNode }) {
         <span className="type-chip">{node.isComponent ? '主组件' : node.componentOf ? '实例' : '画板'}</span>
       </div>
 
+      <ComponentPropertySection node={node} />
+
       <section className="ins-section">
         <h3 className="ins-title">对齐与变换</h3>
         <AlignRow disabled={node.locked} />
@@ -2175,31 +2796,28 @@ function FrameInspector({ node }: { node: SceneNode }) {
           <NumField label="W" value={node.w} min={1} max={100000} disabled={node.locked} onCommit={(n) => editor.applyPatch(node.id, { w: n })} />
           <NumField label="H" value={node.h} min={1} max={100000} disabled={node.locked} onCommit={(n) => editor.applyPatch(node.id, { h: n })} />
           <NumField label="旋转" value={node.rotation} min={-360} max={360} disabled={node.locked} onCommit={(n) => editor.applyPatch(node.id, { rotation: n })} />
-          <NumField
-            label="圆角"
-            value={Math.max(...cornerRadiiOf(node))}
-            min={0}
-            max={Math.max(0, Math.round(Math.min(node.w, node.h) / 2))}
-            disabled={node.locked}
-            onCommit={(n) => editor.applyPatch(node.id, { cornerRadius: n, cornerRadii: undefined })}
-          />
         </div>
       </section>
 
       <ComponentSection key={node.id} node={node} />
       <PrototypeSection node={node} />
 
-      <section className="ins-section">
+      <section className="ins-section corner-radius-section">
         <CornerRadiusEditor node={node} title="圆角与透明度" />
       </section>
 
       <section className="ins-section">
         <h3 className="ins-title">填充</h3>
         <FillEditor node={node} fallbackColor="#FFFFFF" />
-        <Row label="混合" value="正常" />
+      </section>
+
+      <section className="ins-section">
+        <h3 className="ins-title">图层混合</h3>
+        <BlendField node={node} />
       </section>
 
       <AutoLayoutSection node={node} />
+      <LayoutGridSection node={node} />
       <LayoutChildSection node={node} />
       <LayoutChildOrder node={node} />
 
@@ -2288,6 +2906,8 @@ function ShapeInspector({ node }: { node: SceneNode }) {
         <span className="type-chip">{isPen ? '钢笔' : typeLabel(node.type)}</span>
       </div>
 
+      <ComponentPropertySection node={node} />
+
       {node.type === 'boolean' && (
         <section className="ins-section boolean-group-section">
           <h3 className="ins-title">布尔类型</h3>
@@ -2317,22 +2937,19 @@ function ShapeInspector({ node }: { node: SceneNode }) {
           <NumField label="W" value={node.w} min={1} max={100000} disabled={node.locked} onCommit={(n) => editor.applyPatch(node.id, { w: n })} />
           <NumField label="H" value={node.h} min={1} max={100000} disabled={node.locked} onCommit={(n) => editor.applyPatch(node.id, { h: n })} />
           <NumField label="旋转" value={node.rotation} min={-360} max={360} disabled={node.locked} onCommit={(n) => editor.applyPatch(node.id, { rotation: n })} />
-          {isRect && (
-            <NumField
-              label="圆角"
-              value={Math.max(...cornerRadiiOf(node))}
-              min={0}
-              max={Math.max(0, Math.round(Math.min(node.w, node.h) / 2))}
-              disabled={node.locked}
-              onCommit={(n) => editor.applyPatch(node.id, { cornerRadius: n, cornerRadii: undefined })}
-            />
-          )}
         </div>
       </section>
+
+      {(isRect || node.type === 'boolean') && (
+        <section className="ins-section corner-radius-section">
+          <CornerRadiusEditor node={node} radius={node.type !== 'boolean'} title="圆角与透明度" />
+        </section>
+      )}
 
       <PrototypeSection node={node} />
 
       {node.type === 'section' && <AutoLayoutSection node={node} />}
+      {node.type === 'section' && <LayoutGridSection node={node} />}
       <LayoutChildSection node={node} />
       <LayoutChildOrder node={node} />
 
@@ -2391,6 +3008,18 @@ function ShapeInspector({ node }: { node: SceneNode }) {
             disabled={node.locked}
             onCommit={(text) => editor.applyPatch(node.id, { text })}
           />
+          <div className="text-fit-row">
+            <span>尺寸</span>
+            <button type="button" disabled={node.locked} onClick={() => editor.fitText(node.id, 'width')}>
+              适应宽
+            </button>
+            <button type="button" disabled={node.locked} onClick={() => editor.fitText(node.id, 'height')}>
+              适应高
+            </button>
+            <button type="button" disabled={node.locked} onClick={() => editor.fitText(node.id, 'both')}>
+              整体
+            </button>
+          </div>
           <div className="text-meta">
             <LineField
               label="字体"
@@ -2531,6 +3160,11 @@ function ShapeInspector({ node }: { node: SceneNode }) {
       </section>
 
       <section className="ins-section">
+        <h3 className="ins-title">图层混合</h3>
+        <BlendField node={node} />
+      </section>
+
+      <section className="ins-section">
         <h3 className="ins-title">描边</h3>
         {stroke ? (
           <>
@@ -2549,6 +3183,17 @@ function ShapeInspector({ node }: { node: SceneNode }) {
                 max={1000}
                 disabled={node.locked}
                 onCommit={(n) => patchStroke({ width: n })}
+              />
+              <SelectField
+                label="对齐"
+                value={stroke.align ?? 'center'}
+                disabled={node.locked}
+                options={[
+                  { value: 'inside', label: '内' },
+                  { value: 'center', label: '中' },
+                  { value: 'outside', label: '外' },
+                ]}
+                onChange={(value) => patchStroke({ align: value as StrokeAlign })}
               />
               <SelectField
                 label="线型"
@@ -2737,6 +3382,8 @@ function ImageInspector({ node }: { node: SceneNode }) {
         <span className="type-chip">图片</span>
       </div>
 
+      <ComponentPropertySection node={node} />
+
       <section className="ins-section">
         <h3 className="ins-title">对齐与变换</h3>
         <AlignRow disabled={node.locked} />
@@ -2746,18 +3393,19 @@ function ImageInspector({ node }: { node: SceneNode }) {
           <NumField label="W" value={node.w} min={1} max={100000} disabled={node.locked} onCommit={(n) => editor.applyPatch(node.id, { w: n })} />
           <NumField label="H" value={node.h} min={1} max={100000} disabled={node.locked} onCommit={(n) => editor.applyPatch(node.id, { h: n })} />
           <NumField label="旋转" value={node.rotation} min={-360} max={360} disabled={node.locked} onCommit={(n) => editor.applyPatch(node.id, { rotation: n })} />
-          <NumField
-            label="圆角"
-            value={Math.max(...cornerRadiiOf(node))}
-            min={0}
-            max={Math.max(0, Math.round(Math.min(node.w, node.h) / 2))}
-            disabled={node.locked}
-            onCommit={(n) => editor.applyPatch(node.id, { cornerRadius: n, cornerRadii: undefined })}
-          />
         </div>
       </section>
 
+      <section className="ins-section corner-radius-section">
+        <CornerRadiusEditor node={node} title="圆角与透明度" />
+      </section>
+
       <PrototypeSection node={node} />
+
+      <section className="ins-section">
+        <h3 className="ins-title">图层混合</h3>
+        <BlendField node={node} />
+      </section>
 
       <section className="ins-section">
         <h3 className="ins-title">图片</h3>
@@ -3031,6 +3679,8 @@ function GroupInspector({ node }: { node: SceneNode }) {
         <span className="type-chip">分组</span>
       </div>
 
+      <ComponentPropertySection node={node} />
+
       <section className="ins-section">
         <h3 className="ins-title">对齐与变换</h3>
         <AlignRow disabled={node.locked} />
@@ -3055,9 +3705,15 @@ function GroupInspector({ node }: { node: SceneNode }) {
       <PrototypeSection node={node} />
 
       <AutoLayoutSection node={node} />
+      <LayoutGridSection node={node} />
       <LayoutChildSection node={node} />
       <LayoutChildOrder node={node} />
       <EffectsEditor node={node} />
+
+      <section className="ins-section">
+        <h3 className="ins-title">图层混合</h3>
+        <BlendField node={node} />
+      </section>
 
       <section className="ins-section">
         <h3 className="ins-title">整理</h3>

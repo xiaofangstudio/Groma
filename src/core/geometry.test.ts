@@ -84,6 +84,20 @@ describe('geometry', () => {
     expect(hitTest(doc, page, -20, -20)).toBeNull();
   });
 
+  it('旋转后的节点命中按自身坐标逆旋转，不再用未旋转包围盒', () => {
+    const doc = createDoc();
+    const page = doc.pages[0];
+    const root = doc.nodes[page.rootId];
+    const frame = doc.nodes[root.children[0]];
+    const child = { ...makeChild('rect-rot', frame.id, 0, 0, 100, 100), rotation: 45 };
+    doc.nodes[child.id] = child;
+    doc.nodes[frame.id] = { ...frame, children: [child.id] };
+
+    expect(hitTestDeep(doc, page, 50, 50)?.id).toBe(child.id);
+    // 未旋转包围盒的右上角附近，旋转后已经落在菱形外。
+    expect(hitTestDeep(doc, page, 95, 5)?.id).not.toBe(child.id);
+  });
+
   it('新图形会挂到最深一层可用画板', () => {
     const doc = createDoc();
     const page = doc.pages[0];

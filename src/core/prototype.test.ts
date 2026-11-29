@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createDoc } from './doc';
-import { nearestFrame, prototypeHotspots, prototypeStart, topLevelFrames } from './prototype';
+import { nearestFrame, prototypeHotspots, prototypeStart, smartAnimatePairs, topLevelFrames } from './prototype';
 import { validateDoc } from './schema';
 import type { GromaDoc, SceneNode } from './types';
 
@@ -29,7 +29,9 @@ function prototypeDoc(): GromaDoc {
   const doc = createDoc('原型', 900, 600);
   const page = doc.pages[0];
   const root = doc.nodes[page.rootId];
+  const staleIds = root.children.slice();
   root.children = ['frame-a', 'frame-b'];
+  for (const id of staleIds) delete doc.nodes[id];
   doc.nodes['frame-a'] = frame('frame-a', '首页', root.id, 0);
   doc.nodes['frame-b'] = frame('frame-b', '详情', root.id, 460);
   const button: SceneNode = {
@@ -72,6 +74,75 @@ describe('原型一期', () => {
     expect(hotspots[0].rect).toEqual({ x: 40, y: 60, w: 160, h: 52 });
   });
 
+  it('Smart Animate 按深度、类型和名字配对，家长变化时不重复动子层', () => {
+    const doc = prototypeDoc();
+    const cardA: SceneNode = {
+      id: 'card-a',
+      type: 'frame',
+      name: '卡片',
+      parentId: 'frame-a',
+      children: ['label-a'],
+      x: 40,
+      y: 60,
+      w: 160,
+      h: 100,
+      rotation: 0,
+      opacity: 1,
+      visible: true,
+      locked: false,
+      clipContent: false,
+      fills: [],
+      cornerRadius: 12,
+    };
+    const labelA: SceneNode = {
+      ...cardA,
+      id: 'label-a',
+      type: 'text',
+      name: '标题',
+      parentId: 'card-a',
+      children: [],
+      x: 12,
+      y: 12,
+      w: 80,
+      h: 24,
+      text: '打开',
+      fontSize: 16,
+    };
+    const cardB: SceneNode = {
+      ...cardA,
+      id: 'card-b',
+      parentId: 'frame-b',
+      children: ['label-b'],
+      x: 100,
+      y: 120,
+      w: 220,
+      h: 80,
+      opacity: 0.8,
+    };
+    const labelB: SceneNode = {
+      ...labelA,
+      id: 'label-b',
+      parentId: 'card-b',
+      x: 20,
+      y: 16,
+      w: 120,
+    };
+    doc.nodes['card-a'] = cardA;
+    doc.nodes['label-a'] = labelA;
+    doc.nodes['card-b'] = cardB;
+    doc.nodes['label-b'] = labelB;
+    doc.nodes['frame-a'].children.push('card-a');
+    doc.nodes['frame-b'].children.push('card-b');
+
+    const pairs = smartAnimatePairs(doc, 'frame-a', 'frame-b');
+    expect(pairs).toHaveLength(1);
+    expect(pairs[0].name).toBe('卡片');
+    expect(pairs[0].from).toEqual({ x: 40, y: 60, w: 160, h: 100 });
+    expect(pairs[0].to).toEqual({ x: 100, y: 120, w: 220, h: 80 });
+    expect(pairs[0].fromOpacity).toBe(1);
+    expect(pairs[0].toOpacity).toBe(0.8);
+  });
+
   it('schema 拒绝空目标和非法触发', () => {
     const doc = prototypeDoc();
     doc.nodes.button.prototype = { targetId: '' };
@@ -81,9 +152,12 @@ describe('原型一期', () => {
     expect(result.errors.join(' ')).toContain('原型目标');
 
     doc.nodes.button.prototype = { targetId: 'frame-b', trigger: 'hover' as 'click' };
+    expect(validateDoc(doc).ok).toBe(true);
+
+    doc.nodes.button.prototype = { targetId: 'frame-b', trigger: 'drag' as 'click' };
     const result2 = validateDoc(doc);
     expect(result2.ok).toBe(false);
     if (result2.ok) throw new Error('expected invalid trigger');
-    expect(result2.errors.join(' ')).toContain('只支持 click');
+    expect(result2.errors.join(' ')).toContain('click/hover/press');
   });
 });

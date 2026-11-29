@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { RULER, drawEditor, drawRulers, drawSelectionLayer, invalidateOverviewFrameCache, type DrawStats } from '../render/draw';import { screenToWorld, zoomAt, type Viewport } from '../core/viewport';
+import { RULER, drawEditor, drawRulers, drawSelectionLayer, invalidateOverviewFrameCache, supportsCornerRadiusHandle, type DrawStats } from '../render/draw';import { screenToWorld, zoomAt, type Viewport } from '../core/viewport';
 import { hitTestGuide, guideScreenPosition } from '../core/guides';
 import { arrowGeometry } from '../core/arrow';
 import { lineGeometry } from '../core/line';
@@ -29,6 +29,7 @@ import {
 } from '../core/geometry';
 import {
   collectSnapTargets,
+  snapResizeEdge,
   snapResizeRect,
   snapSelectionBounds,
   type HorizontalSnapEdge,
@@ -45,7 +46,7 @@ import { isAutoLayoutChild } from '../core/autoLayout';
 import { linearGradientOffsetAt, linearGradientPoint, moveLinearGradient, setGradientStopOffset, setLinearGradientEndpoint } from '../core/paint';
 import { vectorActionEligibility, type BooleanOp } from '../core/boolean';
 
-type Handle = 'tl' | 'tr' | 'bl' | 'br';
+type Handle = 'tl' | 'tr' | 'bl' | 'br' | 't' | 'r' | 'b' | 'l';
 
 const SNAP_PX = 8;
 
@@ -217,6 +218,15 @@ interface ResizeDrag {
   snapTargets: Rect[];
 }
 
+interface CornerRadiusDrag {
+  pointerId: number;
+  id: string;
+  startRadius: number;
+  startWorld: { x: number; y: number };
+  rotation: number;
+  max: number;
+}
+
 interface CropDrag {
   pointerId: number;
   id: string;
@@ -326,6 +336,7 @@ export function CanvasView() {
   const panRef = useRef<PanDrag | null>(null);
   const moveRef = useRef<MoveDrag | null>(null);
   const resizeRef = useRef<ResizeDrag | null>(null);
+  const cornerRadiusRef = useRef<CornerRadiusDrag | null>(null);
   const cropRef = useRef<CropDrag | null>(null);
   const gradientRef = useRef<GradientDrag | null>(null);
   const rotateRef = useRef<RotateDrag | null>(null);
@@ -365,9 +376,40 @@ export function CanvasView() {
   const [guideDraft, setGuideDraft] = useState<GuideDraft | null>(null);
   const [hoverGuide, setHoverGuide] = useState<number | null>(null);
   const [assetTick, setAssetTick] = useState(0);
+  const [measureHoverId, setMeasureHoverId] = useState<string | null>(null);
+  const lastPointerRef = useRef<{ x: number; y: number } | null>(null);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
 
   const { doc, pageId, viewport, selectedIds, viewSize } = s;
+
+  useEffect(() => {
+    const onAltDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Alt') return;
+      const state = getState();
+      const point = lastPointerRef.current;
+      if (state.selectedIds.length !== 1 || !point) {
+        setMeasureHoverId(null);
+        return;
+      }
+      const world = screenToWorld(state.viewport, point.x, point.y);
+      const currentPage = state.doc.pages.find((item) => item.id === state.pageId) ?? state.doc.pages[0];
+      const hit = hitTestDeep(state.doc, currentPage, world.x, world.y);
+      setMeasureHoverId(hit && hit.id !== state.selectedIds[0] ? hit.id : null);
+    };
+    const onAltUp = (event: KeyboardEvent) => {
+      if (event.key === 'Alt') setMeasureHoverId(null);
+    };
+    const onBlur = () => setMeasureHoverId(null);
+    window.addEventListener('keydown', onAltDown);
+    window.addEventListener('keyup', onAltUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onAltDown);
+      window.removeEventListener('keyup', onAltUp);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, []);
+
   const page = doc.pages.find((p) => p.id === pageId) ?? doc.pages[0];
   const ctxNode = selectedIds.length === 1 ? doc.nodes[selectedIds[0]] : null;
   const ctxTop = topLevelSelection(doc, selectedIds);
@@ -519,7 +561,13 @@ export function CanvasView() {
     canvas.style.height = `${height}px`;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    drawSelectionLayer(ctx, current.doc, current.selectedIds, v, { w: width, h: height, dpr });
+    drawSelectionLayer(ctx, current.doc, current.selectedIds, v, { w: width, h: height, dpr }, {
+      pixelGrid: current.pixelGrid,
+      measure:
+        current.selectedIds.length === 1 && measureHoverId && measureHoverId !== current.selectedIds[0]
+          ? { fromId: current.selectedIds[0], toId: measureHoverId }
+          : undefined,
+    });
   }
 
   function captureContentCache(): { canvas: HTMLCanvasElement; pageBg: string } | null {
@@ -739,7 +787,7 @@ export function CanvasView() {
     if (!canvas || viewSize.w === 0 || viewSize.h === 0) return;
     const dpr = pickDpr();
     paintSelection(viewport, dpr);
-  }, [doc, viewport, selectedIds, viewSize.w, viewSize.h]);
+  }, [doc, viewport, selectedIds, viewSize.w, viewSize.h, s.pixelGrid, measureHoverId]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -987,6 +1035,10 @@ export function CanvasView() {
       ['tr', cx + (r.w * v.scale) / 2, cy - (r.h * v.scale) / 2],
       ['bl', cx - (r.w * v.scale) / 2, cy + (r.h * v.scale) / 2],
       ['br', cx + (r.w * v.scale) / 2, cy + (r.h * v.scale) / 2],
+      ['t', cx, cy - (r.h * v.scale) / 2],
+      ['r', cx + (r.w * v.scale) / 2, cy],
+      ['b', cx, cy + (r.h * v.scale) / 2],
+      ['l', cx - (r.w * v.scale) / 2, cy],
     ];
     for (const [name, hx, hy] of corners) {
       if (Math.abs(lx - hx) <= 7 && Math.abs(ly - hy) <= 7) return name;
@@ -1018,6 +1070,31 @@ export function CanvasView() {
     const geometry = rotationGeometry();
     if (!geometry) return null;
     return Math.hypot(point.x - geometry.handle.x, point.y - geometry.handle.y) <= 9 ? geometry : null;
+  }
+
+  /** 画布左上角圆角手柄：拖动它等于在右栏改“圆角”。 */
+  function cornerRadiusHandleAt(point: { x: number; y: number }) {
+    const current = getState();
+    if (current.tool !== 'move' || current.selectedIds.length !== 1) return null;
+    const node = current.doc.nodes[current.selectedIds[0]];
+    if (!node || node.locked || !supportsCornerRadiusHandle(node)) return null;
+    const r = absoluteRect(current.doc, node.id);
+    const v = current.viewport;
+    const inset = Math.min(11, (r.w * v.scale) / 3, (r.h * v.scale) / 3);
+    const local = { x: inset / Math.max(v.scale, 0.01), y: inset / Math.max(v.scale, 0.01) };
+    const screen = pointToViewport(r, node.rotation ?? 0, v, local);
+    if (Math.hypot(point.x - screen.x, point.y - screen.y) > 9) return null;
+    const startRadius = node.cornerRadii?.length
+      ? Math.max(...node.cornerRadii)
+      : node.cornerRadius ?? 0;
+    return {
+      id: node.id,
+      node,
+      abs: r,
+      rotation: node.rotation ?? 0,
+      startRadius,
+      max: Math.max(0, Math.min(r.w, r.h) / 2),
+    };
   }
 
   function cropHitAt(current: ReturnType<typeof getState>, worldX: number, worldY: number): Handle | 'move' | null {
@@ -1482,6 +1559,23 @@ export function CanvasView() {
         e.currentTarget.setPointerCapture(e.pointerId);
         return;
       }
+      const radiusHit = cornerRadiusHandleAt(p);
+      if (radiusHit) {
+        e.preventDefault();
+        cornerRadiusRef.current = {
+          pointerId: e.pointerId,
+          id: radiusHit.id,
+          startRadius: radiusHit.startRadius,
+          startWorld: world,
+          rotation: radiusHit.rotation,
+          max: radiusHit.max,
+        };
+        setHoverGuideIndex(null);
+        editor.beginTransaction(radiusHit.id);
+        setInteracting(true);
+        e.currentTarget.setPointerCapture(e.pointerId);
+        return;
+      }
       const gradientHit = gradientHandleAt(p);
       if (gradientHit) {
         e.preventDefault();
@@ -1700,6 +1794,21 @@ export function CanvasView() {
 
   function onPointerMove(e: React.PointerEvent<HTMLCanvasElement>) {
     const current = getState();
+    const cornerDrag = cornerRadiusRef.current;
+    if (cornerDrag && cornerDrag.pointerId === e.pointerId) {
+      const p = contentPoint(e);
+      const world = screenToWorld(current.viewport, p.x, p.y);
+      const angle = (cornerDrag.rotation * Math.PI) / 180;
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      const dx = world.x - cornerDrag.startWorld.x;
+      const dy = world.y - cornerDrag.startWorld.y;
+      // 往形状内部（右下）拖增大，往外拖减小；按节点自身旋转换到局部轴。
+      const inward = (dx * cos + dy * sin + (-dx * sin + dy * cos)) / 2;
+      const next = Math.max(0, Math.min(cornerDrag.max, Math.round(cornerDrag.startRadius + inward)));
+      editor.updateSilent(cornerDrag.id, { cornerRadius: next, cornerRadii: undefined });
+      return;
+    }
     const cropDrag = cropRef.current;
     if (cropDrag && cropDrag.pointerId === e.pointerId) {
       const p = contentPoint(e);
@@ -1887,13 +1996,26 @@ export function CanvasView() {
 
     const p = contentPoint(e);
     if (p.x < 0 || p.y < 0) {
+      lastPointerRef.current = null;
       setHoverGuideIndex(null);
       setCursor(null);
+      setMeasureHoverId(null);
       return;
     }
+    lastPointerRef.current = { x: p.x, y: p.y };
     const world = screenToWorld(current.viewport, p.x, p.y);
     setHoverGuideIndex(guideAt(p, current)?.index ?? null);
     setCursor({ x: Math.round(world.x), y: Math.round(world.y) });
+    if (e.altKey && current.selectedIds.length === 1) {
+      const measurePage = current.doc.pages.find((pg) => pg.id === current.pageId) ?? current.doc.pages[0];
+      const hit = hitTestDeep(current.doc, measurePage, world.x, world.y);
+      setMeasureHoverId((previous) => {
+        const next = hit && hit.id !== current.selectedIds[0] ? hit.id : null;
+        return previous === next ? previous : next;
+      });
+    } else {
+      setMeasureHoverId(null);
+    }
 
     const marq = marqueeRef.current;
     if (marq && marq.pointerId === e.pointerId) {
@@ -1956,37 +2078,111 @@ export function CanvasView() {
 
     const resize = resizeRef.current;
     if (resize && resize.pointerId === e.pointerId) {
+      const horizontal = resize.handle.includes('l') || resize.handle.includes('r');
+      const vertical = resize.handle.includes('t') || resize.handle.includes('b');
+      const rotation = current.doc.nodes[resize.id]?.rotation ?? 0;
       let { x, y, w, h } = resize.abs;
-      if (resize.handle.includes('l')) {
-        const nx = Math.min(world.x, x + w - 1);
-        w = x + w - nx;
-        x = nx;
-      } else {
-        w = Math.max(1, world.x - x);
+      if (rotation !== 0) {
+        const angle = (rotation * Math.PI) / 180;
+        const cos = Math.cos(angle);
+        const sin = Math.sin(angle);
+        const oldW = resize.abs.w;
+        const oldH = resize.abs.h;
+        const cx = resize.abs.x + oldW / 2;
+        const cy = resize.abs.y + oldH / 2;
+        const dx = world.x - cx;
+        const dy = world.y - cy;
+        // 指针换算回节点未旋转的局部坐标，再按局部轴改宽高。
+        const localX = dx * cos + dy * sin + oldW / 2;
+        const localY = -dx * sin + dy * cos + oldH / 2;
+        let w = oldW;
+        let h = oldH;
+        if (horizontal) w = Math.max(1, resize.handle.includes('l') ? oldW - localX : localX);
+        if (vertical) h = Math.max(1, resize.handle.includes('t') ? oldH - localY : localY);
+        if (e.shiftKey && oldW > 0 && oldH > 0) {
+          const ratio = oldW / oldH;
+          const widthChange = Math.abs(w / oldW - 1);
+          const heightChange = Math.abs(h / oldH - 1);
+          if (widthChange >= heightChange) h = Math.max(1, w / ratio);
+          else w = Math.max(1, h * ratio);
+        }
+        // 固定对边/对角，圆心按局部增量平移，避免旋转后拉伸把另一条边也带走。
+        const fixedX = resize.handle.includes('l') ? oldW / 2 : resize.handle.includes('r') ? -oldW / 2 : 0;
+        const fixedY = resize.handle.includes('t') ? oldH / 2 : resize.handle.includes('b') ? -oldH / 2 : 0;
+        const fixedWorld = {
+          x: cx + fixedX * cos - fixedY * sin,
+          y: cy + fixedX * sin + fixedY * cos,
+        };
+        const nextFixedX = resize.handle.includes('l') ? w / 2 : resize.handle.includes('r') ? -w / 2 : 0;
+        const nextFixedY = resize.handle.includes('t') ? h / 2 : resize.handle.includes('b') ? -h / 2 : 0;
+        const nextCenter = {
+          x: fixedWorld.x - (nextFixedX * cos - nextFixedY * sin),
+          y: fixedWorld.y - (nextFixedX * sin + nextFixedY * cos),
+        };
+        x = nextCenter.x - w / 2;
+        y = nextCenter.y - h / 2;
+        editor.updateSilent(resize.id, {
+          x: Math.round(x - resize.parentAbs.x),
+          y: Math.round(y - resize.parentAbs.y),
+          w: Math.round(w),
+          h: Math.round(h),
+        });
+        return;
       }
-      if (resize.handle.includes('t')) {
-        const ny = Math.min(world.y, y + h - 1);
-        h = y + h - ny;
-        y = ny;
-      } else {
-        h = Math.max(1, world.y - y);
+      if (horizontal) {
+        if (resize.handle.includes('l')) {
+          const nx = Math.min(world.x, x + w - 1);
+          w = x + w - nx;
+          x = nx;
+        } else {
+          w = Math.max(1, world.x - x);
+        }
+      }
+      if (vertical) {
+        if (resize.handle.includes('t')) {
+          const ny = Math.min(world.y, y + h - 1);
+          h = y + h - ny;
+          y = ny;
+        } else {
+          h = Math.max(1, world.y - y);
+        }
       }
 
-      const horizontalEdge: HorizontalSnapEdge = resize.handle.includes('l') ? 'left' : 'right';
-      const verticalEdge: VerticalSnapEdge = resize.handle.includes('t') ? 'top' : 'bottom';
-      const snap = snapResizeRect(
-        { x, y, w, h },
-        horizontalEdge,
-        verticalEdge,
-        resize.snapTargets,
-        SNAP_PX / current.viewport.scale,
-        e.altKey,
-        pageGuides(current),
-      );
-      x = snap.rect.x;
-      y = snap.rect.y;
-      w = snap.rect.w;
-      h = snap.rect.h;
+      if (horizontal && vertical) {
+        const horizontalEdge: HorizontalSnapEdge = resize.handle.includes('l') ? 'left' : 'right';
+        const verticalEdge: VerticalSnapEdge = resize.handle.includes('t') ? 'top' : 'bottom';
+        const snap = snapResizeRect(
+          { x, y, w, h },
+          horizontalEdge,
+          verticalEdge,
+          resize.snapTargets,
+          SNAP_PX / current.viewport.scale,
+          e.altKey,
+          pageGuides(current),
+        );
+        x = snap.rect.x;
+        y = snap.rect.y;
+        w = snap.rect.w;
+        h = snap.rect.h;
+        showSnapGuides(snap.guides);
+      } else {
+        const edge = horizontal
+          ? resize.handle.includes('l') ? 'left' : 'right'
+          : resize.handle.includes('t') ? 'top' : 'bottom';
+        const snap = snapResizeEdge(
+          { x, y, w, h },
+          edge,
+          resize.snapTargets,
+          SNAP_PX / current.viewport.scale,
+          e.altKey,
+          pageGuides(current),
+        );
+        x = snap.rect.x;
+        y = snap.rect.y;
+        w = snap.rect.w;
+        h = snap.rect.h;
+        showSnapGuides(snap.guides);
+      }
       if (e.shiftKey && resize.abs.w > 0 && resize.abs.h > 0) {
         const ratio = resize.abs.w / resize.abs.h;
         const widthChange = Math.abs(w / resize.abs.w - 1);
@@ -1996,7 +2192,6 @@ export function CanvasView() {
         if (resize.handle.includes('l')) x = resize.abs.x + resize.abs.w - w;
         if (resize.handle.includes('t')) y = resize.abs.y + resize.abs.h - h;
       }
-      showSnapGuides(snap.guides);
       editor.updateSilent(resize.id, {
         x: Math.round(x - resize.parentAbs.x),
         y: Math.round(y - resize.parentAbs.y),
@@ -2031,6 +2226,15 @@ export function CanvasView() {
   }
 
   function finish(e: React.PointerEvent<HTMLCanvasElement>) {
+    if (cornerRadiusRef.current?.pointerId === e.pointerId) {
+      cornerRadiusRef.current = null;
+      editor.endTransaction();
+      setInteracting(false);
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+      return;
+    }
     if (rotateRef.current?.pointerId === e.pointerId) {
       rotateRef.current = null;
       editor.endTransaction();
@@ -2246,6 +2450,11 @@ export function CanvasView() {
   }
 
   function cancel(e: React.PointerEvent<HTMLCanvasElement>) {
+    if (cornerRadiusRef.current) {
+      cornerRadiusRef.current = null;
+      editor.cancelTransaction();
+      setInteracting(false);
+    }
     if (rotateRef.current) {
       rotateRef.current = null;
       editor.cancelTransaction();
@@ -2379,8 +2588,10 @@ export function CanvasView() {
         onPointerUp={finish}
         onPointerCancel={cancel}
         onPointerLeave={() => {
+          lastPointerRef.current = null;
           setHoverGuideIndex(null);
           setCursor(null);
+          setMeasureHoverId(null);
           if (penRef.current) setPenHover(null);
         }}
         onDoubleClick={onDoubleClick}
@@ -2390,7 +2601,7 @@ export function CanvasView() {
         ref={selectionCanvasRef}
         className="canvas-selection"
         aria-hidden="true"
-        style={{ display: selectedIds.length > 0 ? 'block' : 'none' }}
+        style={{ display: s.pixelGrid || selectedIds.length > 0 ? 'block' : 'none' }}
       />
       {contextMenu && (
         <div

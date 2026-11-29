@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { editor, getState } from './editor';
-import { absolutePosition, hitTest } from '../core/geometry';
+import { absolutePosition, absoluteRect, hitTest } from '../core/geometry';
 
 function rootId(): string {
   const s = getState();
@@ -87,6 +87,7 @@ describe('editor 命令与历史', () => {
     expect(group.y).toBe(120);
     expect(group.w).toBe(220);
     expect(group.h).toBe(200);
+    expect(absoluteRect(getState().doc, groupId)).toEqual({ x: 120, y: 120, w: 220, h: 200 });
     expect(getState().doc.nodes[a].x).toBe(0);
     expect(getState().doc.nodes[a].y).toBe(0);
     expect(getState().doc.nodes[b].x).toBe(120);
@@ -97,6 +98,30 @@ describe('editor 命令与历史', () => {
     expect(moved.x).toBe(100);
     expect(getState().doc.nodes[a].x).toBe(0);
     expect(getState().doc.nodes[b].x).toBe(140);
+  });
+
+  it('数值框横向拖拽的连续补丁只产生一步撤销', () => {
+    const id = editor.addNode({ type: 'rect', parentId: rootId(), x: 20, y: 10, w: 100, h: 80 });
+    const pastBefore = getState().past.length;
+    editor.beginScrub();
+    editor.applyPatch(id, { x: 24 });
+    editor.applyPatch(id, { x: 31 });
+    editor.applyPatch(id, { x: 48 });
+    editor.endScrub();
+    expect(getState().doc.nodes[id].x).toBe(48);
+    expect(getState().past.length).toBe(pastBefore + 1);
+    editor.undo();
+    expect(getState().doc.nodes[id].x).toBe(20);
+    expect(getState().past.length).toBe(pastBefore);
+  });
+
+  it('开始数值拖拽但没有改动时不写历史', () => {
+    const id = editor.addNode({ type: 'rect', parentId: rootId(), x: 20, y: 10, w: 100, h: 80 });
+    const pastBefore = getState().past.length;
+    editor.beginScrub();
+    editor.endScrub();
+    expect(getState().doc.nodes[id].x).toBe(20);
+    expect(getState().past.length).toBe(pastBefore);
   });
 
   it('缩放布尔组会同步缩放全部子形状，并可撤销', () => {
@@ -172,6 +197,19 @@ describe('editor 命令与历史', () => {
     expect(copy.pathContours?.length).toBe(2);
     editor.undo();
     expect(getState().doc.nodes[copyId]).toBeUndefined();
+  });
+
+  it('旋转后的布尔组按旋转后的形状命中', () => {
+    const a = editor.addNode({ type: 'rect', parentId: rootId(), x: 0, y: 0, w: 100, h: 100 });
+    const b = editor.addNode({ type: 'rect', parentId: rootId(), x: 70, y: 70, w: 60, h: 60 });
+    editor.select(a);
+    editor.select(b, true);
+    expect(editor.booleanSelected('union')).toBe(true);
+    const groupId = getState().selectedId!;
+    editor.applyPatch(groupId, { rotation: 45 });
+    const page = getState().doc.pages[0];
+    expect(hitTest(getState().doc, page, 50, 50)?.id).toBe(groupId);
+    expect(hitTest(getState().doc, page, -30, 50)?.id).not.toBe(groupId);
   });
 
   it('三对象布尔合并为一个可展开布尔组，一步撤销恢复全部源对象', () => {
@@ -1249,5 +1287,99 @@ describe('editor 命令与历史', () => {
     editor.undo();
     expect(getState().pageId).toBe(page2);
     expect(getState().viewport).toEqual({ x: 33, y: 44, scale: 2.5 });
+  });
+
+  it('Shift+G 切换布局网格显隐，并一步撤销', () => {
+    const frame = editor.addNode({ type: 'frame', parentId: rootId(), x: 40, y: 40, w: 400, h: 300 });
+    editor.applyPatch(frame, {
+      layoutGrids: [{
+        id: 'grid-1', type: 'columns', visible: true, color: '#F24E1E',
+        opacity: 0.2, count: 4, gutter: 16, margin: 24, sectionSize: 8,
+      }],
+    });
+    editor.select(frame);
+    editor.toggleLayoutGrids();
+    expect(getState().doc.nodes[frame].layoutGrids?.[0]?.visible).toBe(false);
+    editor.undo();
+    expect(getState().doc.nodes[frame].layoutGrids?.[0]?.visible).toBe(true);
+  });
+
+  it('Shift+A 给选中画板开启自动布局，Shift+Alt+A 移除并可撤销', () => {
+    const frame = editor.addNode({ type: 'frame', parentId: rootId(), x: 40, y: 40, w: 320, h: 200 });
+    editor.addNode({ type: 'rect', parentId: frame, x: 10, y: 10, w: 80, h: 40 });
+    editor.addNode({ type: 'rect', parentId: frame, x: 120, y: 10, w: 80, h: 40 });
+    editor.select(frame);
+    editor.addAutoLayoutSelected();
+    expect(getState().doc.nodes[frame].layout?.mode).toBe('horizontal');
+    editor.removeAutoLayoutSelected();
+    expect(getState().doc.nodes[frame].layout).toBeUndefined();
+    editor.undo();
+    expect(getState().doc.nodes[frame].layout?.mode).toBe('horizontal');
+  });
+
+  it('主组件暴露布尔/文本属性后，实例可独立切换并一步撤销', () => {
+    const master = editor.addNode({ type: 'frame', parentId: rootId(), x: 40, y: 40, w: 180, h: 56 });
+    const icon = editor.addNode({ type: 'rect', parentId: master, x: 12, y: 12, w: 24, h: 24 });
+    const label = editor.addNode({ type: 'text', parentId: master, x: 44, y: 16, w: 100, h: 24 });
+    editor.applyPatch(label, { text: '保存' });
+    editor.select(master);
+    editor.createComponent();
+    editor.select(icon);
+    editor.addComponentProperty(icon, 'boolean');
+    editor.select(label);
+    editor.addComponentProperty(label, 'text');
+    const properties = getState().doc.nodes[master].componentProperties ?? [];
+    expect(properties).toHaveLength(2);
+    const booleanProperty = properties.find((property) => property.type === 'boolean')!;
+    const textProperty = properties.find((property) => property.type === 'text')!;
+
+    editor.select(master);
+    editor.createComponentInstance();
+    const instance = getState().selectedId!;
+    const instanceIcon = getState().doc.nodes[instance].children[0];
+    const instanceLabel = getState().doc.nodes[instance].children[1];
+    expect(instanceIcon).toBeTruthy();
+    expect(instanceLabel).toBeTruthy();
+
+    editor.setInstanceProperty(instance, booleanProperty.id, false);
+    expect(getState().doc.nodes[instanceIcon].visible).toBe(false);
+    expect(getState().doc.nodes[icon].visible).toBe(true);
+
+    editor.setInstanceProperty(instance, textProperty.id, '已保存');
+    expect(getState().doc.nodes[instanceLabel].text).toBe('已保存');
+    expect(getState().doc.nodes[label].text).toBe('保存');
+
+    editor.undo();
+    expect(getState().doc.nodes[instanceLabel].text).toBe('保存');
+    editor.undo();
+    expect(getState().doc.nodes[instanceIcon].visible).toBe(true);
+  });
+
+  it('数值组件属性驱动实例字段，并可换绑圆角', () => {
+    const master = editor.addNode({ type: 'frame', parentId: rootId(), x: 40, y: 40, w: 180, h: 56 });
+    const shape = editor.addNode({ type: 'rect', parentId: master, x: 12, y: 12, w: 40, h: 40 });
+    editor.select(master);
+    editor.createComponent();
+    editor.select(shape);
+    editor.addComponentProperty(shape, 'numeric');
+    const property = getState().doc.nodes[master].componentProperties?.find((item) => item.type === 'numeric');
+    expect(property?.numericField).toBe('opacity');
+    expect(property?.defaultValue).toBe(1);
+
+    editor.select(master);
+    editor.createComponentInstance();
+    const instance = getState().selectedId!;
+    const instanceShape = getState().doc.nodes[instance].children[0];
+    editor.setInstanceProperty(instance, property!.id, 0.35);
+    expect(getState().doc.nodes[instanceShape].opacity).toBe(0.35);
+    expect(getState().doc.nodes[shape].opacity).toBe(1);
+    editor.undo();
+    expect(getState().doc.nodes[instanceShape].opacity).toBe(1);
+
+    editor.setComponentPropertyNumericField(master, property!.id, 'cornerRadius');
+    editor.setInstanceProperty(instance, property!.id, 18);
+    const cornerShape = getState().doc.nodes[getState().doc.nodes[instance].children[0]];
+    expect(cornerShape.cornerRadius).toBe(18);
+    expect(getState().doc.nodes[shape].cornerRadius).toBe(0);
   });
 });

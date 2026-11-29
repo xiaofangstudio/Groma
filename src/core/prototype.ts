@@ -50,6 +50,94 @@ export function nearestFrame(doc: GromaDoc, nodeId: string | null): SceneNode | 
   return null;
 }
 
+export interface SmartAnimatePair {
+  key: string;
+  name: string;
+  type: SceneNode['type'];
+  /** 源画板本地坐标。 */
+  from: Rect;
+  /** 目标画板本地坐标。 */
+  to: Rect;
+  fromOpacity: number;
+  toOpacity: number;
+}
+
+function smartKey(node: SceneNode, depth: number, seen: Map<string, number>): string {
+  const base = `${depth}:${node.type}:${node.name}`;
+  const count = (seen.get(base) ?? 0) + 1;
+  seen.set(base, count);
+  return `${base}#${count}`;
+}
+
+function smartCandidates(
+  doc: GromaDoc,
+  frameId: string,
+): Array<{ key: string; node: SceneNode; depth: number; rect: Rect; parentKey: string | null }> {
+  const frame = doc.nodes[frameId];
+  if (!frame || frame.type !== 'frame') return [];
+  const frameRect = absoluteRect(doc, frameId);
+  const out: Array<{ key: string; node: SceneNode; depth: number; rect: Rect; parentKey: string | null }> = [];
+  const seen = new Map<string, number>();
+  const visit = (id: string, depth: number, parentKey: string | null) => {
+    const node = doc.nodes[id];
+    if (!node || !node.visible) return;
+    const key = smartKey(node, depth, seen);
+    const abs = absoluteRect(doc, id);
+    out.push({
+      key,
+      node,
+      depth,
+      rect: { x: abs.x - frameRect.x, y: abs.y - frameRect.y, w: abs.w, h: abs.h },
+      parentKey,
+    });
+    for (const childId of node.children) visit(childId, depth + 1, key);
+  };
+  for (const childId of frame.children) visit(childId, 0, null);
+  return out;
+}
+
+/**
+ * Smart Animate 的图层匹配：按「深度 + 类型 + 名字 + 同名序号」配对，
+ * 只保留确实发生位置、尺寸、旋转或透明度变化的最浅层，父层动就不重复动子层。
+ */
+export function smartAnimatePairs(doc: GromaDoc, fromFrameId: string, toFrameId: string): SmartAnimatePair[] {
+  if (fromFrameId === toFrameId) return [];
+  const from = smartCandidates(doc, fromFrameId);
+  const to = smartCandidates(doc, toFrameId);
+  const toByKey = new Map(to.map((item) => [item.key, item]));
+  const matched = new Map<string, SmartAnimatePair>();
+  const covered = new Set<string>();
+  for (const item of [...from].sort((a, b) => a.depth - b.depth)) {
+    if (item.parentKey && covered.has(item.parentKey)) {
+      covered.add(item.key);
+      continue;
+    }
+    const target = toByKey.get(item.key);
+    if (!target) continue;
+    const changed =
+      Math.abs(item.rect.x - target.rect.x) > 0.5 ||
+      Math.abs(item.rect.y - target.rect.y) > 0.5 ||
+      Math.abs(item.rect.w - target.rect.w) > 0.5 ||
+      Math.abs(item.rect.h - target.rect.h) > 0.5 ||
+      Math.abs(item.node.opacity - target.node.opacity) > 0.01 ||
+      Math.abs(item.node.rotation - target.node.rotation) > 0.5;
+    if (!changed) continue;
+    if (item.rect.w < 2 || item.rect.h < 2 || target.rect.w < 2 || target.rect.h < 2) continue;
+    covered.add(item.key);
+    matched.set(item.key, {
+      key: item.key,
+      name: item.node.name,
+      type: item.node.type,
+      from: item.rect,
+      to: target.rect,
+      fromOpacity: item.node.opacity,
+      toOpacity: target.node.opacity,
+    });
+  }
+  return [...matched.values()];
+}
+
+
 export function prototypeStart(doc: GromaDoc, page: Page, selectedId: string | null): SceneNode | null {
   const selected = nearestFrame(doc, selectedId);
   if (selected && framesInPage(doc, page).some((frame) => frame.id === selected.id)) return selected;

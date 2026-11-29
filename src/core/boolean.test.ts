@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { booleanEligibility, booleanPathNode, vectorActionBuild, vectorActionEligibility } from './boolean';
+import { booleanEligibility, booleanGroupBuild, booleanPathNode, booleanRectShape, vectorActionBuild, vectorActionEligibility } from './boolean';
 import { createDoc } from './doc';
 import type { GromaDoc, SceneNode } from './types';
 
@@ -85,6 +85,21 @@ describe('布尔路径', () => {
     if (!('node' in exclude)) return;
     expect(area(exclude.node.pathContours ?? [])).toBeCloseTo(10000, 0);
     expect(exclude.node.name.startsWith('排除 ')).toBe(true);
+  });
+
+  it('布尔组把交集结果当成虚拟整体，源矩形圆角不参与运算', () => {
+    const { doc, a, b } = docWithRects();
+    doc.nodes.a = { ...doc.nodes.a, cornerRadius: 20 };
+    doc.nodes.b = { ...doc.nodes.b, cornerRadius: 20 };
+    const build = booleanGroupBuild(doc, [a, b], 'intersect', 'bool-group');
+    expect('error' in build).toBe(false);
+    if ('error' in build) return;
+    expect(build.node.pathContours?.length).toBe(1);
+    // 两个 100×100 在 x=50 相交，结果应是 50×100 的四个直角；
+    // 若源圆角被带进交集，轮廓会多出圆弧采样点。
+    expect(build.node.pathContours?.[0].anchors.length).toBe(4);
+    expect(area(build.node.pathContours ?? [])).toBeCloseTo(5000, 0);
+    expect(booleanRectShape(build.node)).toBe(true);
   });
 
   it('差集按图层 z-order 取底层减上层，不听选择顺序', () => {

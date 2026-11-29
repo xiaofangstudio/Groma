@@ -1,8 +1,31 @@
 import { useEffect, useMemo, useState } from 'react';
-import { prototypeHotspots } from '../core/prototype';
+import type { CSSProperties } from 'react';
+import { prototypeHotspots, smartAnimatePairs } from '../core/prototype';
+import type { PrototypeLink, SceneNode } from '../core/types';
 import { preloadDocImages } from '../io/images';
 import { renderFramePng } from '../render/draw';
 import { editor, useEditor } from '../state/editor';
+
+type Motion = {
+  kind: 'instant' | 'dissolve' | 'slide' | 'smart';
+  direction: 'left' | 'right' | 'up' | 'down';
+  duration: number;
+  key: number;
+  fromImage?: string;
+  pairs?: ReturnType<typeof smartAnimatePairs>;
+};
+
+function frameScale(frame: SceneNode): number {
+  return Math.min(2, Math.max(0.5, 1600 / Math.max(frame.w, frame.h)));
+}
+
+function percent(value: number, total: number): string {
+  return total > 0 ? `${(value / total) * 100}%` : '0%';
+}
+
+function backgroundPosition(offset: number, free: number): string {
+  return free > 0 ? `${(offset / free) * 100}%` : '0%';
+}
 
 export function PrototypePlayer() {
   const s = useEditor();
@@ -10,6 +33,7 @@ export function PrototypePlayer() {
   const [currentId, setCurrentId] = useState(startId);
   const [history, setHistory] = useState<string[]>([]);
   const [tick, setTick] = useState(0);
+  const [motion, setMotion] = useState<Motion | null>(null);
 
   useEffect(() => setCurrentId(startId), [startId]);
   useEffect(() => {
@@ -36,19 +60,34 @@ export function PrototypePlayer() {
   const frame = currentId ? s.doc.nodes[currentId] : null;
   const image = useMemo(() => {
     if (!frame || frame.type !== 'frame') return null;
-    const scale = Math.min(2, Math.max(0.5, 1600 / Math.max(frame.w, frame.h)));
-    return renderFramePng(s.doc, frame.id, scale, false);
+    return renderFramePng(s.doc, frame.id, frameScale(frame), false);
   }, [frame, s.doc, tick]);
   const hotspots = useMemo(() => (frame ? prototypeHotspots(s.doc, frame.id) : []), [frame, s.doc]);
 
   if (!frame || frame.type !== 'frame') return null;
 
-  const navigate = (targetId: string) => {
-    const target = s.doc.nodes[targetId];
+  const navigate = (link: PrototypeLink) => {
+    const target = s.doc.nodes[link.targetId];
     if (!target || target.type !== 'frame' || target.id === frame.id) return;
+    const kind = link.transition ?? 'instant';
+    const fromRaster = kind === 'smart' ? renderFramePng(s.doc, frame.id, frameScale(frame), false) : null;
+    setMotion({
+      kind,
+      direction: link.direction ?? 'left',
+      duration: Math.max(0, Math.min(10000, link.duration ?? 240)),
+      key: Date.now(),
+      fromImage: fromRaster?.dataUrl,
+      pairs: kind === 'smart' ? smartAnimatePairs(s.doc, frame.id, target.id) : undefined,
+    });
     setHistory((items) => [...items, frame.id]);
     setCurrentId(target.id);
   };
+
+  const motionClass =
+    motion && motion.kind !== 'instant' && motion.kind !== 'smart'
+      ? ` is-${motion.kind}${motion.kind === 'slide' ? ` is-${motion.direction}` : ''}`
+      : '';
+  const smart = motion?.kind === 'smart' ? motion : null;
 
   return (
     <div className="proto-backdrop" role="dialog" aria-modal="true" aria-label="原型演示">
@@ -77,20 +116,68 @@ export function PrototypePlayer() {
         </div>
         <div className="proto-stage">
           <div
-            className={`proto-frame${frame.h > frame.w ? ' is-device' : ''}`}
+            key={`${frame.id}-${motion?.key ?? 0}`}
+            className={`proto-frame${frame.h > frame.w ? ' is-device' : ''}${motionClass}`}
             style={{
               aspectRatio: `${frame.w} / ${frame.h}`,
               width: `min(92vw, 1400px, ${(84 * frame.w) / frame.h}vh)`,
+              animationDuration: motion && motion.kind !== 'instant' ? `${motion.duration}ms` : undefined,
             }}
           >
             {image ? (
-              <img src={image.dataUrl} alt={frame.name} draggable={false} />
+              <img className="proto-base-frame" src={image.dataUrl} alt={frame.name} draggable={false} />
             ) : (
               <div className="proto-error">画板渲染失败</div>
             )}
+            {smart?.fromImage ? (
+              <img
+                className="proto-base-frame proto-smart-source"
+                src={smart.fromImage}
+                alt=""
+                draggable={false}
+                style={{ animationDuration: `${smart.duration}ms` }}
+              />
+            ) : null}
+            {smart && image
+              ? (smart.pairs ?? []).map((pair) => {
+                  const dx = pair.from.x - pair.to.x;
+                  const dy = pair.from.y - pair.to.y;
+                  const sx = pair.from.w / Math.max(1, pair.to.w);
+                  const sy = pair.from.h / Math.max(1, pair.to.h);
+                  return (
+                    <div
+                      key={pair.key}
+                      className="proto-smart-layer"
+                      title={pair.name}
+                      style={
+                        {
+                          left: percent(pair.to.x, frame.w),
+                          top: percent(pair.to.y, frame.h),
+                          width: percent(pair.to.w, frame.w),
+                          height: percent(pair.to.h, frame.h),
+                          backgroundImage: `url(${image.dataUrl})`,
+                          backgroundSize: `${(frame.w / Math.max(1, pair.to.w)) * 100}% ${(frame.h / Math.max(1, pair.to.h)) * 100}%`,
+                          backgroundPosition: `${backgroundPosition(pair.to.x, frame.w - pair.to.w)} ${backgroundPosition(pair.to.y, frame.h - pair.to.h)}`,
+                          animationDuration: `${smart.duration}ms`,
+                          '--smart-dx': `${(dx / Math.max(1, pair.to.w)) * 100}%`,
+                          '--smart-dy': `${(dy / Math.max(1, pair.to.h)) * 100}%`,
+                          '--smart-sx': String(sx),
+                          '--smart-sy': String(sy),
+                          '--smart-opacity': String(pair.fromOpacity),
+                        } as CSSProperties & Record<string, string>
+                      }
+                    />
+                  );
+                })
+              : null}
             {hotspots.map(({ node, targetId, rect }) => {
               const target = s.doc.nodes[targetId];
               const ok = Boolean(target?.type === 'frame');
+              const link = node.prototype;
+              const trigger = link?.trigger ?? 'click';
+              const fire = () => {
+                if (link && ok) navigate(link);
+              };
               return (
                 <button
                   key={node.id}
@@ -99,7 +186,15 @@ export function PrototypePlayer() {
                   title={ok ? `跳转到 ${target.name}` : '目标画板已失效'}
                   aria-label={ok ? `跳转到 ${target.name}` : '目标画板已失效'}
                   disabled={!ok}
-                  onClick={() => navigate(targetId)}
+                  onClick={() => {
+                    if (trigger === 'click') fire();
+                  }}
+                  onPointerEnter={() => {
+                    if (trigger === 'hover') fire();
+                  }}
+                  onPointerDown={() => {
+                    if (trigger === 'press') fire();
+                  }}
                   style={{
                     left: `${(rect.x / frame.w) * 100}%`,
                     top: `${(rect.y / frame.h) * 100}%`,
@@ -111,7 +206,7 @@ export function PrototypePlayer() {
             })}
           </div>
         </div>
-        <div className="proto-hint">点击黄色虚线热区跳转 · Esc 退出 · 返回键逐步回退</div>
+        <div className="proto-hint">点击 / 悬停 / 按下热区触发 · 支持溶解、滑动与智能动画 · Esc 退出</div>
       </div>
     </div>
   );

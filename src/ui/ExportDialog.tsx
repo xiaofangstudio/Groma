@@ -5,6 +5,7 @@ import { preloadDocImages } from '../io/images';
 import { renderFrameJpg, renderFramePng, renderNodePng, renderSliceJpg, renderSlicePng } from '../render/draw';
 import { renderFrameSvg, renderNodeSvg, renderSliceSvg } from '../render/svg';
 import { renderFrameHtml, renderNodeHtml } from '../render/html';
+import { renderNodePdf } from '../render/pdf';
 import type { GromaDoc, Page, SceneNode } from '../core/types';
 
 function pickTarget(doc: GromaDoc, page: Page, selectedId: string | null): SceneNode | null {
@@ -55,7 +56,7 @@ export function ExportDialog({ onClose, onDone }: Props) {
   const running = useRef(false);
 
   useEffect(() => {
-    if (format === 'jpg') setTransparent(false);
+    if (format === 'jpg' || format === 'pdf') setTransparent(false);
   }, [format]);
 
   useEffect(() => {
@@ -75,10 +76,12 @@ export function ExportDialog({ onClose, onDone }: Props) {
       ? '无损位图，支持透明背景'
       : format === 'jpg'
         ? '体积更小，自动填白底'
-        : format === 'html'
-          ? '可独立打开的网页，文字可选可编辑'
-          : '矢量输出，固定 1×';
-  const outputScale = format === 'svg' || format === 'html' ? 1 : scale;
+        : format === 'pdf'
+          ? '单页 PDF，按设计尺寸嵌入高清页面'
+          : format === 'html'
+            ? '可独立打开的网页，文字可选可编辑'
+            : '矢量输出，固定 1×';
+  const outputScale = format === 'svg' || format === 'html' || format === 'pdf' ? 1 : scale;
   const outputSummary =
     targets.length > 1
       ? `${format.toUpperCase()} · ${outputScale}× · ${targets.length} 个文件`
@@ -111,6 +114,10 @@ export function ExportDialog({ onClose, onDone }: Props) {
             : renderNodeHtml(s.doc, target.id, transparent);
           if (!rendered) throw new Error(`${target.name} 渲染失败`);
           paths.push(await exportFile(s.projectId, target.name, 'html', rendered.html));
+        } else if (format === 'pdf') {
+          const rendered = await renderNodePdf(s.doc, target.id, 2);
+          if (!rendered) throw new Error(`${target.name} 渲染失败`);
+          paths.push(await exportFile(s.projectId, target.name, 'pdf', rendered.dataUrl));
         } else if (format === 'svg') {
           const rendered = sliced
             ? renderSliceSvg(s.doc, target.id, transparent, 1)
@@ -162,7 +169,7 @@ export function ExportDialog({ onClose, onDone }: Props) {
           <div className="export-section">
             <div className="export-label">格式</div>
             <div className="export-seg" role="group" aria-label="导出格式">
-              {(['png', 'jpg', 'svg', 'html'] as const).map((f) => (
+              {(['png', 'jpg', 'svg', 'html', 'pdf'] as const).map((f) => (
                 <button
                   key={f}
                   className={`export-seg-btn${format === f ? ' is-on' : ''}`}
@@ -201,12 +208,12 @@ export function ExportDialog({ onClose, onDone }: Props) {
             </div>
           )}
 
-          {format !== 'svg' && format !== 'html' && (
+          {format !== 'svg' && format !== 'html' && format !== 'pdf' && (
             <div className="export-section">
               <div className="export-label">倍数</div>
               <div className="export-scale-row">
                 <div className="export-seg export-seg-scale" role="group" aria-label="导出倍数">
-                  {[1, 2].map((n) => (
+                  {[1, 2, 3].map((n) => (
                     <button
                       key={n}
                       className={`export-seg-btn${scale === n ? ' is-on' : ''}`}
@@ -225,17 +232,17 @@ export function ExportDialog({ onClose, onDone }: Props) {
             </div>
           )}
 
-          <label className={`export-toggle${format === 'jpg' ? ' is-disabled' : ''}`}>
+          <label className={`export-toggle${format === 'jpg' || format === 'pdf' ? ' is-disabled' : ''}`}>
             <span className="export-toggle-copy">
               <strong>透明背景</strong>
-              <em>{format === 'jpg' ? 'JPG 不支持透明，自动填白' : '保留画板上的透明区域'}</em>
+              <em>{format === 'jpg' ? 'JPG 不支持透明，自动填白' : format === 'pdf' ? 'PDF 页面固定白底' : '保留画板上的透明区域'}</em>
             </span>
             <span className="export-toggle-control">
               <input
                 type="checkbox"
                 checked={transparent}
                 onChange={(e) => setTransparent(e.target.checked)}
-                disabled={busy || format === 'jpg'}
+                disabled={busy || format === 'jpg' || format === 'pdf'}
               />
               <span className="export-switch" aria-hidden="true" />
             </span>

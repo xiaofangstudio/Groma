@@ -41,6 +41,52 @@ describe('场景校验', () => {
     expect(firstError(badGap)).toContain('layout');
   });
 
+  it('接受布局网格并拒绝超过 8 条或非法参数', () => {
+    const doc = brokenDoc();
+    const root = doc.nodes[doc.pages[0].rootId];
+    const node = doc.nodes[root.children[0]];
+    node.layoutGrids = [
+      { id: 'g1', type: 'columns', visible: true, color: '#FF3B30', opacity: 0.12, count: 12, gutter: 20, margin: 24, sectionSize: 8 },
+      { id: 'g2', type: 'grid', visible: false, color: '#0F766E', opacity: 0.08, count: 1, gutter: 0, margin: 0, sectionSize: 8 },
+    ];
+    expect(validateDoc(doc).ok).toBe(true);
+
+    const tooMany = structuredClone(doc);
+    tooMany.nodes[root.children[0]].layoutGrids = Array.from({ length: 9 }, (_, index) => ({
+      ...doc.nodes[root.children[0]].layoutGrids![0],
+      id: `g${index}`,
+    }));
+    expect(firstError(tooMany)).toContain('layoutGrids');
+
+    const badCount = structuredClone(doc);
+    badCount.nodes[root.children[0]].layoutGrids![0].count = 0;
+    expect(firstError(badCount)).toContain('layoutGrids');
+  });
+
+  it('接受描边内中外对齐并拒绝非法值', () => {
+    const doc = brokenDoc();
+    const root = doc.nodes[doc.pages[0].rootId];
+    const node = doc.nodes[root.children[0]];
+    node.strokes = [{ color: '#221C00', opacity: 1, width: 2, dash: [], cap: 'butt', join: 'miter', align: 'inside' }];
+    expect(validateDoc(doc).ok).toBe(true);
+
+    const bad = structuredClone(doc);
+    bad.nodes[root.children[0]].strokes![0].align = 'middle' as 'center';
+    expect(firstError(bad)).toContain('描边');
+  });
+
+  it('接受图层混合模式并拒绝未知模式', () => {
+    const doc = brokenDoc();
+    const root = doc.nodes[doc.pages[0].rootId];
+    const childId = root.children[0];
+    doc.nodes[childId].blendMode = 'multiply';
+    expect(validateDoc(doc).ok).toBe(true);
+
+    const bad = brokenDoc();
+    bad.nodes[bad.nodes[bad.pages[0].rootId].children[0]].blendMode = 'average' as 'multiply';
+    expect(firstError(bad)).toContain('blendMode');
+  });
+
   it('接受页级手动参考线并拒绝非法参考线', () => {
     const doc = brokenDoc();
     doc.pages[0].guides = [
@@ -567,5 +613,70 @@ describe('场景校验', () => {
 
     doc.nodes['mask-x'] = { ...mask, maskType: 'soft' as never };
     expect(firstError(doc)).toContain('maskType');
+  });
+
+  it('校验逐列宽、跨列、Instance swap 与数值组件属性', () => {
+    const doc = brokenDoc();
+    const root = doc.nodes[doc.pages[0].rootId];
+    const frame = doc.nodes[root.children[0]];
+    frame.layout = {
+      mode: 'grid',
+      gap: 12,
+      padding: { top: 16, right: 16, bottom: 16, left: 16 },
+      align: 'start',
+      justify: 'start',
+      hug: false,
+      gridColumns: 3,
+      gridColumnWidths: [120, 0, 80],
+    };
+    frame.layoutColumnSpan = 2;
+    expect(firstError(doc)).toBe('');
+
+    const badWidth = structuredClone(doc);
+    badWidth.nodes[root.children[0]].layout!.gridColumnWidths = [120, -1];
+    expect(firstError(badWidth)).toContain('layout');
+
+    const badSpan = structuredClone(doc);
+    badSpan.nodes[root.children[0]].layoutColumnSpan = 0;
+    expect(firstError(badSpan)).toContain('layoutColumnSpan');
+
+    frame.isComponent = true;
+    frame.componentProperties = [
+      {
+        id: 'swap-prop',
+        name: '图标',
+        type: 'swap',
+        path: '0',
+        defaultValue: 'icon-a',
+      },
+      {
+        id: 'num-prop',
+        name: '不透明度',
+        type: 'numeric',
+        path: '1',
+        defaultValue: 0.6,
+        numericField: 'opacity',
+      },
+    ];
+    expect(firstError(doc)).toBe('');
+
+    const badNumeric = structuredClone(doc);
+    badNumeric.nodes[root.children[0]].componentProperties![1].numericField = 'blur' as 'opacity';
+    expect(firstError(badNumeric)).toContain('数值组件属性字段');
+
+    const swapOverride = structuredClone(doc);
+    const instance: SceneNode = {
+      ...frame,
+      id: 'swap-instance',
+      isComponent: undefined,
+      componentProperties: undefined,
+      componentOf: frame.id,
+      instanceOverrides: { '0': { swapTo: 'icon-a' } },
+    };
+    swapOverride.nodes['swap-instance'] = instance;
+    swapOverride.nodes[root.id].children.push('swap-instance');
+    expect(firstError(swapOverride)).toBe('');
+    swapOverride.nodes['swap-instance'].instanceOverrides = { '0': { swapTo: '' } };
+    expect(firstError(swapOverride)).toContain('swapTo');
   });
 });

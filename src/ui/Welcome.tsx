@@ -9,6 +9,7 @@ import {
   IconPage,
   IconPlus,
   IconRect,
+  IconSearch,
   IconText,
   IconTrash,
 } from './icons';
@@ -27,6 +28,7 @@ interface Props {
   onImportSvg: (file: File) => Promise<void>;
   onRemoveRecent: (id: string) => Promise<void>;
   onRestoreRecent: (id: string) => Promise<void>;
+  onRevealProject: (id: string) => Promise<void>;
   projects: ProjectEntry[];
   loading: boolean;
   error: string | null;
@@ -113,6 +115,7 @@ export function Welcome({
   onImportSvg,
   onRemoveRecent,
   onRestoreRecent,
+  onRevealProject,
   projects,
   loading,
   error,
@@ -126,12 +129,18 @@ export function Welcome({
   const [removed, setRemoved] = useState<ProjectEntry | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
   const importRef = useRef<HTMLInputElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
   const currentWidth = clampSize(widthText, 1440);
   const currentHeight = clampSize(heightText, 900);
   const preview = previewBox(currentWidth, currentHeight);
   const totalBytes = projects.reduce((sum, p) => sum + p.bytes, 0);
+  const normalizedQuery = query.trim().toLocaleLowerCase();
+  const filteredProjects = normalizedQuery
+    ? projects.filter((p) => p.name.toLocaleLowerCase().includes(normalizedQuery))
+    : projects;
 
   const createCurrent = useCallback(() => {
     const width = clampSize(widthText, 1440);
@@ -243,6 +252,21 @@ export function Welcome({
     const timer = window.setTimeout(() => setActionError(null), 5000);
     return () => window.clearTimeout(timer);
   }, [actionError]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLocaleLowerCase() === 'f') {
+        e.preventDefault();
+        searchRef.current?.focus();
+      }
+      if (e.key === 'Escape' && document.activeElement === searchRef.current) {
+        setQuery('');
+        searchRef.current?.blur();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   return (
     <div
@@ -443,18 +467,51 @@ export function Welcome({
               </div>
               {projects.length > 0 && (
                 <span className="home-count">
-                  {projects.length} 个 · {formatBytes(totalBytes)}
+                  {normalizedQuery ? `${filteredProjects.length} / ${projects.length} 个` : `${projects.length} 个`} · {formatBytes(totalBytes)}
                 </span>
               )}
             </div>
+
+            {projects.length > 0 && (
+              <div className="home-search">
+                <IconSearch size={14} />
+                <input
+                  ref={searchRef}
+                  type="search"
+                  value={query}
+                  placeholder="搜索最近工程，Ctrl+F"
+                  aria-label="搜索最近工程"
+                  onChange={(e) => setQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                      setQuery('');
+                      e.currentTarget.blur();
+                    }
+                    if (e.key === 'Enter' && filteredProjects[0]) {
+                      e.preventDefault();
+                      onOpen(filteredProjects[0].id);
+                    }
+                    if (e.key === 'ArrowDown') {
+                      e.preventDefault();
+                      document.querySelector<HTMLElement>('.recent-card')?.focus();
+                    }
+                  }}
+                />
+                {query && (
+                  <button type="button" className="home-search-clear" onClick={() => { setQuery(''); searchRef.current?.focus(); }} aria-label="清空搜索">
+                    ×
+                  </button>
+                )}
+              </div>
+            )}
 
             {error && <div className="home-error">{error}</div>}
 
             {loading ? (
               <div className="shelf-loading">正在读取本地工程…</div>
-            ) : projects.length > 0 ? (
+            ) : filteredProjects.length > 0 ? (
               <div className="shelf-list" id="recent">
-                {projects.map((p, index) => (
+                {filteredProjects.map((p, index) => (
                   <div
                     className={`recent-card${removingId === p.id ? ' is-removing' : ''}`}
                     key={p.id}
@@ -482,7 +539,7 @@ export function Welcome({
                     <span className="recent-meta">
                       <span className="recent-name-row">
                         <span className="recent-name" title={p.name}>{p.name}</span>
-                        {index === 0 && <span className="recent-tag">最近</span>}
+                        {projects[0]?.id === p.id && <span className="recent-tag">最近</span>}
                       </span>
                       <span className="recent-sub">{formatTime(p.updatedAt)} · {formatBytes(p.bytes)}</span>
                     </span>
@@ -535,13 +592,22 @@ export function Welcome({
                   <span className="shelf-empty-frame" />
                   <span className="shelf-empty-line" />
                 </div>
-                <strong>还没有工程</strong>
-                <p>创建第一块画板，它会出现在这里。</p>
-                <div className="shelf-steps">
-                  <span><b>1</b>选尺寸</span>
-                  <span><b>2</b>建画板</span>
-                  <span><b>3</b>开始画</span>
-                </div>
+                {normalizedQuery ? (
+                  <>
+                    <strong>没有匹配的工程</strong>
+                    <p>换个关键词，或清空搜索看全部最近工程。</p>
+                  </>
+                ) : (
+                  <>
+                    <strong>还没有工程</strong>
+                    <p>创建第一块画板，它会出现在这里。</p>
+                    <div className="shelf-steps">
+                      <span><b>1</b>选尺寸</span>
+                      <span><b>2</b>建画板</span>
+                      <span><b>3</b>开始画</span>
+                    </div>
+                  </>
+                )}
               </div>
             )}
 
@@ -587,7 +653,7 @@ export function Welcome({
           aria-label={menu.project ? '最近工程右键菜单' : '欢迎页右键菜单'}
           style={{
             left: Math.max(8, Math.min(menu.x, window.innerWidth - 244)),
-            top: Math.max(8, Math.min(menu.y, window.innerHeight - (menu.project ? 168 : 196))),
+            top: Math.max(8, Math.min(menu.y, window.innerHeight - (menu.project ? 202 : 196))),
           }}
           onContextMenu={(e) => {
             e.preventDefault();
@@ -607,6 +673,19 @@ export function Welcome({
                 }}
               >
                 <span>打开工程</span><kbd>Enter</kbd>
+              </button>
+              <button
+                type="button"
+                className="canvas-context-item"
+                onClick={() => {
+                  const project = menu.project!;
+                  setMenu(null);
+                  void onRevealProject(project.id).catch((err) => {
+                    setActionError(`打开文件夹失败：${err instanceof Error ? err.message : String(err)}`);
+                  });
+                }}
+              >
+                <span>在文件夹中打开</span>
               </button>
               <div className="canvas-context-sep" />
               <button

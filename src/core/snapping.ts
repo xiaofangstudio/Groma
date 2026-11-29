@@ -286,6 +286,56 @@ export function snapResizeRect(
 }
 
 /**
+ * 只拖一条边时只吸附该轴；另一轴完全不动。
+ * 用于四边中点手柄，避免顺带改高度/宽度。
+ */
+export function snapResizeEdge(
+  rect: Rect,
+  edge: 'left' | 'right' | 'top' | 'bottom',
+  targets: Rect[],
+  threshold: number,
+  disabled = false,
+  guides: Guide[] = [],
+): ResizeSnapResult {
+  const out = { ...rect };
+  const guideLines: SnapGuide[] = [];
+  if (disabled || (targets.length === 0 && guides.length === 0)) return { rect: out, guides: guideLines };
+
+  if (edge === 'left') {
+    const right = rect.x + rect.w;
+    const hit = nearestEdgeHit([rect.x], targets, guides, 'x', threshold, (value) => value < right - 1);
+    if (hit) {
+      out.x = hit.value;
+      out.w = Math.max(1, right - out.x);
+      guideLines.push(guideFor('x', hit, out));
+    }
+  } else if (edge === 'right') {
+    const left = rect.x;
+    const hit = nearestEdgeHit([rect.x + rect.w], targets, guides, 'x', threshold, (value) => value > left + 1);
+    if (hit) {
+      out.w = Math.max(1, hit.value - left);
+      guideLines.push(guideFor('x', hit, out));
+    }
+  } else if (edge === 'top') {
+    const bottom = rect.y + rect.h;
+    const hit = nearestEdgeHit([rect.y], targets, guides, 'y', threshold, (value) => value < bottom - 1);
+    if (hit) {
+      out.y = hit.value;
+      out.h = Math.max(1, bottom - out.y);
+      guideLines.push(guideFor('y', hit, out));
+    }
+  } else {
+    const top = rect.y;
+    const hit = nearestEdgeHit([rect.y + rect.h], targets, guides, 'y', threshold, (value) => value > top + 1);
+    if (hit) {
+      out.h = Math.max(1, hit.value - top);
+      guideLines.push(guideFor('y', hit, out));
+    }
+  }
+  return { rect: out, guides: guideLines };
+}
+
+/**
  * 吸附目标：当前页所有可见、未锁定节点，排除选区自身及其子树。
  * 选中子节点时父画板仍是目标；选中画板时不会吸到自己内部子节点。
  */

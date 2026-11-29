@@ -20,6 +20,7 @@ import {
   IconHistory,
   IconImport,
   IconArrow,
+  IconBoolean,
   IconLine,
   IconMinus,
   IconPen,
@@ -454,7 +455,7 @@ export function TopBar() {
                     setBoolMenuOpen((open) => !open);
                   }}
                 >
-                  <span>{booleanReady.ok || selectedBooleanNode ? '布尔' : '矢量'}</span>
+                  <IconBoolean size={15} />
                   <span className="tool-caret" aria-hidden="true" />
                 </button>
                 {renderVectorMenu(VECTOR_ACTIONS, '布尔与矢量运算')}
@@ -508,7 +509,7 @@ export function TopBar() {
             <IconHistory size={14} />
             <span>版本</span>
           </button>
-          <button className="export-btn" title="导出 PNG / JPG / SVG / HTML" onClick={() => setExportOpen(true)}>
+          <button className="export-btn" title="导出 PNG / JPG / SVG / HTML / PDF" onClick={() => setExportOpen(true)}>
             <IconExport size={14} />
             <span>导出</span>
           </button>

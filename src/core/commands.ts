@@ -2,7 +2,7 @@ import type { GromaDoc, LibrarySource, NodeType, SceneNode } from './types';
 import { absolutePosition, topLevelSelection } from './geometry';
 import { applyConstraintsOnResize } from './constraints';
 import { needsAutoLayoutReflow, reflowPageFrom } from './autoLayout';
-import { applyInstanceOverrides, remapOverridesForSwap } from './instance';
+import { applyInstanceOverrides, nodeAtPath, remapOverridesForSwap } from './instance';
 import { booleanGroupBuild, refreshBooleanChain, refreshBooleanNode, type BooleanOp } from './boolean';
 
 /** 只允许改表现属性，结构字段（id/parentId/children/type）不能从这里穿透 */
@@ -177,7 +177,13 @@ function scaleBooleanGroup(
 ): GromaDoc {
   const sx = after.w / Math.max(0.01, before.w);
   const sy = after.h / Math.max(0.01, before.h);
-  const nodes: Record<string, SceneNode> = { ...doc.nodes, [id]: after };
+  const radiusScale = Math.min(sx, sy);
+  const nextAfter: SceneNode = {
+    ...after,
+    cornerRadius:
+      after.cornerRadius !== undefined ? Math.round(after.cornerRadius * radiusScale * 100) / 100 : after.cornerRadius,
+  };
+  const nodes: Record<string, SceneNode> = { ...doc.nodes, [id]: nextAfter };
   scaleContainerChildren(nodes, id, sx, sy);
   return { ...doc, nodes };
 }
@@ -195,6 +201,8 @@ function patchNode(doc: GromaDoc, id: string, patch: NodePatch): CommandResult {
 
   // 自动布局：容器自身或父容器开启时，任何尺寸/内容补丁后都重排同一页。
   const afterBeforeReflow = nextDoc.nodes[id] ?? afterBase;
+  const instanceOverridesChanged = Boolean(afterBase.componentOf && 'instanceOverrides' in patch);
+  if (instanceOverridesChanged) nextDoc = applyInstanceOverrides(nextDoc, id);
   const layoutChanged = needsAutoLayoutReflow(nextDoc, id);
   if (layoutChanged) nextDoc = reflowPageFrom(nextDoc, id);
   const refreshed = refreshBooleanChain(nextDoc, id);
@@ -212,7 +220,7 @@ function patchNode(doc: GromaDoc, id: string, patch: NodePatch): CommandResult {
       afterNodes[changedId] = next;
     }
   }
-  if (layoutChanged) {
+  if (layoutChanged || instanceOverridesChanged) {
     for (const key of Object.keys(doc.nodes)) {
       const prev = doc.nodes[key];
       const next = nextDoc.nodes[key];
@@ -772,6 +780,7 @@ function createComponentInstance(
     componentOf: master.id,
     variantSetId: undefined,
     variantProps: undefined,
+    componentProperties: undefined,
     librarySource: undefined,
   };
   let nextDoc = result.doc;
@@ -812,6 +821,37 @@ function createComponentInstance(
     index: nextIndex,
     subtree: { ...(result.subtree ?? {}), [root.id]: nextRoot },
   };
+}
+
+/**
+ * 同步重建子树后，按实例根上保存的 swapTo 重新物化嵌套实例。
+ * 深路径先换，避免浅路径替换把内层路径洗掉。
+ */
+function applyInstanceSwaps(
+  doc: GromaDoc,
+  instanceId: string,
+  makeId: (type: NodeType) => string,
+): GromaDoc {
+  const overrides = doc.nodes[instanceId]?.instanceOverrides;
+  if (!overrides) return doc;
+  const swaps = Object.entries(overrides)
+    .filter(([, override]) => typeof override.swapTo === 'string' && override.swapTo)
+    .sort(([a], [b]) => b.split('.').length - a.split('.').length);
+  let next = doc;
+  for (const [path, override] of swaps) {
+    const targetMasterId = override.swapTo as string;
+    const node = nodeAtPath(next, instanceId, path);
+    if (!node?.componentOf || node.componentOf === targetMasterId) continue;
+    const master = next.nodes[targetMasterId];
+    if (!master?.isComponent || master.type !== 'frame' || master.isVariantSet) continue;
+    try {
+      const result = swapComponentInstance(next, node.id, targetMasterId, makeId);
+      next = result.doc;
+    } catch {
+      // 单个属性失效不能阻断整棵实例树的同步
+    }
+  }
+  return next;
 }
 
 function syncComponentInstance(
@@ -860,6 +900,7 @@ function syncComponentInstance(
     variantSetId: undefined,
     variantProps: undefined,
     componentOf: master.id,
+    componentProperties: undefined,
     librarySource: undefined,
     instanceOverrides: root.instanceOverrides,
     children: master.children.map((childId) => idMap.get(childId)).filter((childId): childId is string => Boolean(childId)),
@@ -871,6 +912,7 @@ function syncComponentInstance(
   nodes[root.id] = nextRoot;
   let nextDoc: GromaDoc = { ...doc, nodes };
   nextDoc = applyInstanceOverrides(nextDoc, root.id);
+  nextDoc = applyInstanceSwaps(nextDoc, root.id, makeId);
   if (needsAutoLayoutReflow(nextDoc, root.id)) nextDoc = reflowPageFrom(nextDoc, root.id);
 
   const beforeNodes: Record<string, SceneNode> = {};

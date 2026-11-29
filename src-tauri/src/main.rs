@@ -84,10 +84,10 @@ fn read_hidden_projects() -> Vec<String> {
 
 fn write_hidden_projects(ids: &[String]) -> Result<(), String> {
     let path = recent_hidden_path()?;
-    let tmp = path.with_extension("json.tmp");
     let body = serde_json::to_vec_pretty(ids).map_err(|e| format!("整理最近工程记录失败：{e}"))?;
-    fs::write(&tmp, body).map_err(|e| format!("写入最近工程记录失败：{e}"))?;
-    fs::rename(&tmp, &path).map_err(|e| format!("保存最近工程记录失败：{e}"))
+    // Windows 上 fs::rename 不能稳定覆盖已存在的目标；直接写这份很小的索引文件，
+    // 避免第二次移除时卡在“文件已存在”，表现为按钮变灰但工程没消失。
+    fs::write(&path, body).map_err(|e| format!("保存最近工程记录失败：{e}"))
 }
 
 fn hide_recent_project(id: &str) -> Result<(), String> {
@@ -106,6 +106,36 @@ fn show_recent_project(id: &str) -> Result<(), String> {
     }
     let next: Vec<String> = ids.into_iter().filter(|x| x != id).collect();
     write_hidden_projects(&next)
+}
+
+#[tauri::command]
+fn groma_reveal_project(id: String) -> Result<(), String> {
+    let path = project_dir(&id)?;
+    if !path.exists() {
+        return Err("工程目录不存在".to_string());
+    }
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("explorer")
+            .arg(&path)
+            .spawn()
+            .map_err(|e| format!("无法打开资源管理器：{e}"))?;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(&path)
+            .spawn()
+            .map_err(|e| format!("无法打开 Finder：{e}"))?;
+    }
+    #[cfg(target_os = "linux")]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(&path)
+            .spawn()
+            .map_err(|e| format!("无法打开文件管理器：{e}"))?;
+    }
+    Ok(())
 }
 
 fn sanitize_name(name: &str) -> String {
@@ -463,6 +493,7 @@ fn groma_export_file(
         "jpg" | "jpeg" => "jpg",
         "svg" => "svg",
         "html" => "html",
+        "pdf" => "pdf",
         "css" => "css",
         "json" => "json",
         _ => return Err("不支持的导出格式".to_string()),
@@ -475,8 +506,10 @@ fn groma_export_file(
     } else {
         let prefix = if ext == "png" {
             "data:image/png;base64,"
-        } else {
+        } else if ext == "jpg" {
             "data:image/jpeg;base64,"
+        } else {
+            "data:application/pdf;base64,"
         };
         let encoded = payload
             .strip_prefix(prefix)
@@ -937,6 +970,7 @@ fn main() {
             groma_list_projects,
             groma_hide_recent_project,
             groma_restore_recent_project,
+            groma_reveal_project,
             groma_rename_project,
             groma_export_png,
             groma_export_file,

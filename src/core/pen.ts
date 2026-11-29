@@ -482,8 +482,111 @@ export function nodePathContours(node: SceneNode): PathContour[] {
 }
 
 /** 把节点局部轮廓还原成世界坐标；节点被缩放时按 w/pathW、h/pathH 映射。 */
-export function pathContoursToWorld(node: SceneNode, origin: { x: number; y: number }): PenContour[] {
-  const sx = node.w / Math.max(0.01, node.pathW ?? node.w);
+const fmtPathNumber = (value: number) => String(Math.round(value * 100) / 100);
+
+/** 给折线轮廓生成带统一圆角的 SVG path；曲线锚点仍走原 penPathData。 */
+/**
+ * 给布尔结果轮廓加统一圆角。
+ *
+ * 关键点：这里处理的是「运算之后的一个整体」，不是把结果里的每条边、
+ * 每个采样点都当成一个角。先丢掉重复点和共线点，只在方向真正转折的
+ * 凸角处切线；切线长度按夹角计算，圆弧半径也跟着夹角走，避免把长边
+ * 中间的共线点误收成一段段“被拉长的圆”。
+ */
+export function roundedContourPathData(anchors: PenAnchor[], closed: boolean, radius: number): string {
+  if (!closed || anchors.length < 3 || radius <= 0) {
+    return penPathData(anchors, closed);
+  }
+  const points: Array<{ x: number; y: number }> = [];
+  for (const anchor of anchors) {
+    const point = { x: anchor.x, y: anchor.y };
+    const last = points[points.length - 1];
+    if (last && Math.hypot(last.x - point.x, last.y - point.y) < 0.01) continue;
+    points.push(point);
+  }
+  if (points.length > 1) {
+    const first = points[0];
+    const last = points[points.length - 1];
+    if (Math.hypot(first.x - last.x, first.y - last.y) < 0.01) points.pop();
+  }
+  if (points.length < 3) return penPathData(anchors, closed);
+
+  let signedArea = 0;
+  for (let i = 0; i < points.length; i += 1) {
+    const current = points[i];
+    const next = points[(i + 1) % points.length];
+    signedArea += current.x * next.y - next.x * current.y;
+  }
+  const orientation = signedArea >= 0 ? 1 : -1;
+  const round = Math.max(0, radius);
+  const before: Array<{ x: number; y: number }> = [];
+  const after: Array<{ x: number; y: number }> = [];
+  const arcRadii: number[] = [];
+  for (let i = 0; i < points.length; i += 1) {
+    const prev = points[(i - 1 + points.length) % points.length];
+    const curr = points[i];
+    const next = points[(i + 1) % points.length];
+    const inX = curr.x - prev.x;
+    const inY = curr.y - prev.y;
+    const outX = next.x - curr.x;
+    const outY = next.y - curr.y;
+    const lenIn = Math.hypot(inX, inY);
+    const lenOut = Math.hypot(outX, outY);
+    if (lenIn < 0.01 || lenOut < 0.01) {
+      before.push(curr);
+      after.push(curr);
+      arcRadii.push(0);
+      continue;
+    }
+    const uinX = inX / lenIn;
+    const uinY = inY / lenIn;
+    const uoutX = outX / lenOut;
+    const uoutY = outY / lenOut;
+    const turn = uinX * uoutY - uinY * uoutX;
+    const dot = uinX * uoutX + uinY * uoutY;
+    const turnAngle = Math.atan2(Math.abs(turn), dot);
+    const convex = turn * orientation > 0;
+
+    // 近似直线上的采样点不收圆：否则长边会被切成一段段假圆弧。
+    if (!convex || turnAngle < 0.02 || round <= 0.01) {
+      before.push(curr);
+      after.push(curr);
+      arcRadii.push(0);
+      continue;
+    }
+
+    const tangent = Math.tan((Math.PI - turnAngle) / 2);
+    let trim = tangent > 1e-4 ? round / tangent : lenIn / 2;
+    trim = Math.min(trim, lenIn / 2, lenOut / 2);
+    const arcRadius = trim * tangent;
+    before.push({ x: curr.x - uinX * trim, y: curr.y - uinY * trim });
+    after.push({ x: curr.x + uoutX * trim, y: curr.y + uoutY * trim });
+    arcRadii.push(arcRadius > 0.01 ? arcRadius : 0);
+  }
+
+  const parts = [`M ${fmtPathNumber(after[0].x)} ${fmtPathNumber(after[0].y)}`];
+  const appendCorner = (i: number) => {
+    const arcRadius = arcRadii[i];
+    if (arcRadius > 0.01) {
+      const sweep = orientation >= 0 ? 1 : 0;
+      parts.push(
+        `A ${fmtPathNumber(arcRadius)} ${fmtPathNumber(arcRadius)} 0 0 ${sweep} ${fmtPathNumber(after[i].x)} ${fmtPathNumber(after[i].y)}`,
+      );
+    } else {
+      parts.push(`L ${fmtPathNumber(after[i].x)} ${fmtPathNumber(after[i].y)}`);
+    }
+  };
+  for (let i = 1; i < points.length; i += 1) {
+    parts.push(`L ${fmtPathNumber(before[i].x)} ${fmtPathNumber(before[i].y)}`);
+    appendCorner(i);
+  }
+  parts.push(`L ${fmtPathNumber(before[0].x)} ${fmtPathNumber(before[0].y)}`);
+  appendCorner(0);
+  parts.push('Z');
+  return parts.join(' ');
+}
+
+export function pathContoursToWorld(node: SceneNode, origin: { x: number; y: number }): PenContour[] {  const sx = node.w / Math.max(0.01, node.pathW ?? node.w);
   const sy = node.h / Math.max(0.01, node.pathH ?? node.h);
   return nodePathContours(node).map((contour) => ({
     closed: contour.closed,

@@ -82,6 +82,7 @@ export function overrideLabels(override: InstanceOverride | undefined): string[]
     fontWeight: '字重',
     fills: '填充',
     cornerRadius: '圆角',
+    swapTo: '实例',
   };
   const seen = new Set<string>();
   for (const key of OVERRIDE_KEYS) {

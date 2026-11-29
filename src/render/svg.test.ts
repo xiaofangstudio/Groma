@@ -44,6 +44,47 @@ describe('SVG 导出', () => {
     expect(result?.svg).toContain('rx="6"');
   });
 
+  it('图层混合模式导出为 mix-blend-mode', () => {
+    const doc = createDoc('SVG 混合', 400, 300);
+    const page = doc.pages[0];
+    const frameId = doc.nodes[page.rootId].children[0];
+    const node = { ...rectNode('rect-blend', frameId), blendMode: 'multiply' as const };
+    doc.nodes[node.id] = node;
+    doc.nodes[frameId].children = [node.id];
+
+    const result = renderFrameSvg(doc, frameId, false, 1);
+    expect(result?.svg).toContain('mix-blend-mode:multiply');
+  });
+
+  it('内描边把描边轮廓缩进半个宽度', () => {
+    const doc = createDoc('SVG 描边对齐', 400, 300);
+    const page = doc.pages[0];
+    const frameId = doc.nodes[page.rootId].children[0];
+    const node = rectNode('rect-stroke', frameId);
+    node.strokes = [{ color: '#000000', opacity: 1, width: 10, dash: [], cap: 'butt', join: 'miter', align: 'inside' }];
+    doc.nodes[node.id] = node;
+    doc.nodes[frameId].children = [node.id];
+
+    const result = renderFrameSvg(doc, frameId, false, 1);
+    expect(result?.svg).toContain('stroke-width="10"');
+    expect(result?.svg).toContain('M 26');
+    expect(result?.svg).toContain('L 94');
+    expect(result?.svg).not.toContain('width="80" height="60" fill="none"');
+  });
+
+  it('旋转形状导出时绕自身中心旋转，画布与 SVG 一致', () => {
+    const doc = createDoc('SVG 旋转', 400, 300);
+    const page = doc.pages[0];
+    const frameId = doc.nodes[page.rootId].children[0];
+    const node = { ...rectNode('rect-rot', frameId), rotation: 45 };
+    doc.nodes[node.id] = node;
+    doc.nodes[frameId].children = [node.id];
+
+    const result = renderFrameSvg(doc, frameId, false, 1);
+    expect(result?.svg).toContain('rotate(45 60 60)');
+    expect(result?.svg).toContain('x="20" y="30" width="80" height="60"');
+  });
+
   it('四角独立圆角导出为 path，四角一致仍保留 rect', () => {
     const doc = createDoc('SVG 四角', 400, 300);
     const page = doc.pages[0];

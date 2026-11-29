@@ -84,6 +84,82 @@ describe('实例覆盖', () => {
     expect(sync.doc.nodes[child].text).toBe('主组件文字');
   });
 
+  it('嵌套实例的 swapTo 覆盖在同步后重新物化到目标主组件', () => {
+    const { doc, master, instance } = instanceDoc();
+    // 把已存在的实例搬进主组件，作为可替换的嵌套实例。
+    let next: GromaDoc = {
+      ...doc,
+      nodes: {
+        ...doc.nodes,
+        [instance]: { ...doc.nodes[instance], parentId: master, x: 12, y: 12 },
+        [master]: { ...doc.nodes[master], children: [instance] },
+      },
+    };
+    const target: SceneNode = {
+      id: 'icon-master',
+      type: 'frame',
+      name: '图标主组件',
+      parentId: doc.nodes[doc.pages[0].rootId].id,
+      children: ['icon-shape'],
+      x: 260,
+      y: 150,
+      w: 48,
+      h: 48,
+      rotation: 0,
+      opacity: 1,
+      visible: true,
+      locked: false,
+      clipContent: false,
+      fills: [],
+      cornerRadius: 0,
+      isComponent: true,
+    };
+    const shape: SceneNode = {
+      ...target,
+      id: 'icon-shape',
+      type: 'ellipse',
+      name: '圆点',
+      parentId: 'icon-master',
+      children: [],
+      x: 0,
+      y: 0,
+      w: 48,
+      h: 48,
+      isComponent: undefined,
+    };
+    const rootId = doc.nodes[doc.pages[0].rootId].id;
+    next = {
+      ...next,
+      nodes: {
+        ...next.nodes,
+        'icon-master': target,
+        'icon-shape': shape,
+        [rootId]: { ...next.nodes[rootId], children: [...next.nodes[rootId].children, 'icon-master'] },
+      },
+    };
+    const outerResult = applyCommand(next, { type: 'create-instance', id: master, makeId });
+    if (!outerResult.node) throw new Error('外层实例创建失败');
+    const outer = outerResult.node.id;
+    const nestedId = outerResult.doc.nodes[outer].children[0];
+    expect(outerResult.doc.nodes[nestedId].componentOf).toBe(master);
+
+    const overridden: GromaDoc = {
+      ...outerResult.doc,
+      nodes: {
+        ...outerResult.doc.nodes,
+        [outer]: {
+          ...outerResult.doc.nodes[outer],
+          instanceOverrides: { '0': { swapTo: 'icon-master' } },
+        },
+      },
+    };
+    const synced = applyCommand(overridden, { type: 'sync-instance', id: outer, makeId });
+    const nestedAfter = synced.doc.nodes[synced.doc.nodes[outer].children[0]];
+    expect(nestedAfter.componentOf).toBe('icon-master');
+    expect(nestedAfter.children.map((id) => synced.doc.nodes[id]?.name)).toEqual(['圆点']);
+    expect(synced.doc.nodes[nestedAfter.children[0]].type).toBe('ellipse');
+  });
+
   it('覆盖按路径应用到正确图层', () => {
     const { doc, instance } = instanceDoc();
     const patched = applyInstanceOverrides({ ...doc, nodes: { ...doc.nodes, [instance]: { ...doc.nodes[instance], instanceOverrides: { '0': { text: 'A', fontSize: 18 } } } } }, instance);

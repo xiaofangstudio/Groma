@@ -1,15 +1,18 @@
 import type { GromaDoc, Page, SceneNode } from '../core/types';
 import { fillStack, isPaintVisible } from '../core/fills';
 import { absoluteRect, selectionBounds } from '../core/geometry';
-import { nodePathContours, penPathData } from '../core/pen';
-import { nodeWorldRings } from '../core/boolean';
+import { nodePathContours, penPathData, roundedContourPathData } from '../core/pen';
+import { booleanRectShape, nodeWorldRings } from '../core/boolean';
 import { maskIndexForParent, maskTypeOf } from '../core/mask';
 import { imageCropOf, imageSourceRect, FULL_IMAGE_CROP } from '../core/image';
 import { imageFillBox } from '../core/imageFill';
+import { layoutGridLines, layoutGridRects } from '../core/layoutGrid';
+import { pixelGridRange } from '../core/pixelGrid';
 import { activeEffects, effectsFilter, effectsPadding, shadowColor } from '../core/effects';
 import type { Viewport } from '../core/viewport';
 import { getAssetImage, requestImageAsset } from '../io/images';
-import { hasCornerRadii, scaledCornerRadii, type CornerRadii } from '../core/corners';
+import { hasCornerRadii, scaledCornerRadii, cornerPathData, type CornerRadii } from '../core/corners';
+import { alignedEllipseBox, alignedStrokeBox } from '../core/strokeGeometry';
 
 export const RULER = 20;
 
@@ -373,6 +376,53 @@ function paintStroke(ctx: CanvasRenderingContext2D, node: SceneNode): boolean {
   return true;
 }
 
+function applyScaledStroke(ctx: CanvasRenderingContext2D, node: SceneNode, scale: number) {
+  const stroke = node.strokes?.[0];
+  if (!stroke || stroke.width <= 0 || stroke.opacity <= 0) return null;
+  ctx.globalAlpha *= stroke.opacity;
+  ctx.strokeStyle = stroke.color;
+  ctx.lineWidth = stroke.width * scale;
+  ctx.lineCap = stroke.cap;
+  ctx.lineJoin = stroke.join;
+  if (stroke.dash.length > 0) ctx.setLineDash(stroke.dash.map((dash) => dash * scale));
+  return stroke;
+}
+
+function strokeRoundedBox(
+  ctx: CanvasRenderingContext2D,
+  node: SceneNode,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  scale: number,
+) {
+  const stroke = applyScaledStroke(ctx, node, scale);
+  if (!stroke) return;
+  const box = alignedStrokeBox(node, x, y, w, h, scale, stroke);
+  roundRectRadii(ctx, box.x, box.y, box.w, box.h, box.radii);
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+function strokeEllipse(
+  ctx: CanvasRenderingContext2D,
+  node: SceneNode,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  scale: number,
+) {
+  const stroke = applyScaledStroke(ctx, node, scale);
+  if (!stroke) return;
+  const box = alignedEllipseBox(w, h, scale, stroke);
+  ctx.beginPath();
+  ctx.ellipse(x + w / 2, y + h / 2, Math.max(0.5, box.w / 2), Math.max(0.5, box.h / 2), 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
 /** 矩形/椭圆上的图片填充；返回 true 表示已画，调用方不要再铺纯色/渐变。 */
 function drawShapeImageFill(
   ctx: CanvasRenderingContext2D,
@@ -453,11 +503,15 @@ function drawSection(
   const h = node.h * v.scale;
   ctx.save();
   ctx.globalAlpha = node.opacity;
+  applyNodeRotation(ctx, node, x, y, w, h);
   if (hasVisibleFill(node)) {
     paintFillStack(ctx, node, () => {
       nodeRoundRect(ctx, node, x, y, w, h, v.scale);
       ctx.fill();
     }, { x, y, scale: v.scale });
+  }
+  if (node.strokes?.length) {
+    strokeRoundedBox(ctx, node, x, y, w, h, v.scale);
   }
   ctx.strokeStyle = 'rgba(76, 70, 60, 0.34)';
   ctx.lineWidth = 1;
@@ -465,6 +519,7 @@ function drawSection(
     nodeRoundRect(ctx, node, x, y, w, h, v.scale);
     ctx.stroke();
   }
+  drawLayoutGrids(ctx, node, x, y, w, h, v, opts);
 
   if (!opts.hideChrome && !opts.effectsLayer && v.scale >= 0.15 && w > 24) {
     ctx.globalAlpha = 1;
@@ -479,6 +534,38 @@ function drawSection(
     drawChildren(ctx, doc, node, ox + node.x, oy + node.y, v, opts, bounds, depth + 1);
   }
   ctx.restore();
+}
+
+/** 设计画布上的布局网格叠加；导出、缩略图与低倍总览都不画。 */
+function drawLayoutGrids(
+  ctx: CanvasRenderingContext2D,
+  node: SceneNode,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  v: Viewport,
+  opts: InternalDrawOptions,
+) {
+  if (!node.layoutGrids?.length || opts.hideChrome || opts.exporting || opts.overview) return;
+  for (const grid of node.layoutGrids) {
+    if (!grid.visible) continue;
+    ctx.save();
+    ctx.globalAlpha *= grid.opacity;
+    ctx.fillStyle = grid.color;
+    if (grid.type === 'grid') {
+      const { xs, ys } = layoutGridLines(node.w, node.h, grid, v.scale);
+      const px = 1 / Math.max(1, v.scale);
+      for (const gx of xs) ctx.fillRect(x + gx * v.scale, y, px, h);
+      for (const gy of ys) ctx.fillRect(x, y + gy * v.scale, w, px);
+      ctx.restore();
+      continue;
+    }
+    for (const band of layoutGridRects(node.w, node.h, grid)) {
+      ctx.fillRect(x + band.x * v.scale, y + band.y * v.scale, band.w * v.scale, band.h * v.scale);
+    }
+    ctx.restore();
+  }
 }
 
 function drawFrame(
@@ -500,6 +587,7 @@ function drawFrame(
 
   ctx.save();
   ctx.globalAlpha = node.opacity;
+  applyNodeRotation(ctx, node, x, y, w, h);
   if (artboard && !opts.interactive && !opts.hideChrome && !opts.overview && !opts.suppressFrameShadow) {
     ctx.shadowColor = 'rgba(34, 28, 0, 0.10)';
     ctx.shadowBlur = 18;
@@ -516,12 +604,17 @@ function drawFrame(
   ctx.shadowBlur = 0;
   ctx.shadowOffsetY = 0;
 
+  if (node.strokes?.length) {
+    strokeRoundedBox(ctx, node, x, y, w, h, v.scale);
+  }
+
   ctx.strokeStyle = artboard ? 'rgba(34, 28, 0, 0.12)' : 'rgba(34, 28, 0, 0.18)';
   ctx.lineWidth = 1;
   if (!opts.hideChrome) {
     nodeRoundRect(ctx, node, x, y, w, h, v.scale);
     ctx.stroke();
   }
+  drawLayoutGrids(ctx, node, x, y, w, h, v, opts);
 
   if (artboard && !opts.interactive && !opts.hideChrome && !opts.effectsLayer && !opts.overview && v.scale > 0.05) {
     ctx.globalAlpha = 1;
@@ -541,6 +634,23 @@ function drawFrame(
   ctx.restore();
 }
 
+/** 以屏幕包围盒中心旋转节点自身，子层由调用方决定是否一起包进来。 */
+function applyNodeRotation(
+  ctx: CanvasRenderingContext2D,
+  node: SceneNode,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+) {
+  if (!node.rotation) return;
+  const cx = x + w / 2;
+  const cy = y + h / 2;
+  ctx.translate(cx, cy);
+  ctx.rotate((node.rotation * Math.PI) / 180);
+  ctx.translate(-cx, -cy);
+}
+
 function drawShape(
   ctx: CanvasRenderingContext2D,
   doc: GromaDoc,
@@ -556,6 +666,7 @@ function drawShape(
 
   ctx.save();
   ctx.globalAlpha = node.opacity;
+  applyNodeRotation(ctx, node, x, y, w, h);
 
   if (node.type === 'ellipse') {
     if (!drawShapeImageFill(ctx, doc, node, x, y, w, h, v)) {
@@ -600,6 +711,15 @@ function drawShape(
       }, { x, y, scale: v.scale });
     }
   }
+  if (node.type === 'ellipse') {
+    ctx.save();
+    strokeEllipse(ctx, node, x, y, w, h, v.scale);
+    ctx.restore();
+  } else if (node.type === 'rect') {
+    ctx.save();
+    strokeRoundedBox(ctx, node, x, y, w, h, v.scale);
+    ctx.restore();
+  }
   ctx.restore();
 }
 
@@ -614,6 +734,8 @@ function drawVectorPath(
   if (!node.pathData) return;
   const x = (ox + node.x) * v.scale + v.x;
   const y = (oy + node.y) * v.scale + v.y;
+  const w = node.w * v.scale;
+  const h = node.h * v.scale;
   const sourceW = Math.max(0.01, node.pathW ?? node.w);
   const sourceH = Math.max(0.01, node.pathH ?? node.h);
   const sx = (node.w / sourceW) * v.scale;
@@ -621,12 +743,32 @@ function drawVectorPath(
 
   ctx.save();
   ctx.globalAlpha = node.opacity;
-  ctx.translate(x, y);
+  ctx.translate(x + w / 2, y + h / 2);
+  if (node.rotation) ctx.rotate((node.rotation * Math.PI) / 180);
+  ctx.translate(-w / 2, -h / 2);
   ctx.scale(sx, sy);
   const contours = node.pathContours?.length ? nodePathContours(node) : [];
   if (contours.length > 0) {
+    // 布尔结果已经是一个标准矩形时，直接按“一个整体矩形”加圆角；
+    // 不再把四条直边上的锚点逐个当角处理。
+    if (booleanRectShape(node)) {
+      const radius = Math.min(Math.max(0, node.cornerRadius ?? 0), Math.max(0.01, Math.min(sourceW, sourceH) / 2));
+      const path = new Path2D(cornerPathData(0, 0, sourceW, sourceH, [radius, radius, radius, radius]));
+      if ((hasVisibleFill(node) || node.imageFill) && !drawPathImageFill(ctx, doc, node, sourceW, sourceH, path, node.fillRule ?? 'nonzero')) {
+        paintFillStack(ctx, node, () => {
+          ctx.fill(path, node.fillRule ?? 'nonzero');
+        });
+      }
+      if (paintStroke(ctx, node)) ctx.stroke(path);
+      ctx.restore();
+      return;
+    }
+    const radius = node.type === 'boolean' ? node.cornerRadius ?? 0 : 0;
     const closed = contours.filter((contour) => contour.closed && contour.anchors.length >= 3);
-    const closedData = closed.map((contour) => penPathData(contour.anchors, true)).filter(Boolean).join(' ');
+    const closedData = closed
+      .map((contour) => roundedContourPathData(contour.anchors, true, radius))
+      .filter(Boolean)
+      .join(' ');
     const allData = contours.map((contour) => penPathData(contour.anchors, contour.closed)).filter(Boolean).join(' ');
     if ((hasVisibleFill(node) || node.imageFill) && closedData) {
       const path = new Path2D(closedData);
@@ -686,6 +828,7 @@ function drawImageNode(
 
   ctx.save();
   ctx.globalAlpha = node.opacity;
+  applyNodeRotation(ctx, node, x, y, w, h);
   if (hasCornerRadii(node)) {
     nodeRoundRect(ctx, node, x, y, w, h, v.scale);
     ctx.clip();
@@ -716,14 +859,9 @@ function drawImageNode(
   const stroke = node.strokes?.[0];
   if (stroke && stroke.width > 0 && stroke.opacity > 0) {
     ctx.save();
-    ctx.globalAlpha = node.opacity * stroke.opacity;
-    ctx.strokeStyle = stroke.color;
-    ctx.lineWidth = stroke.width * v.scale;
-    ctx.lineCap = stroke.cap;
-    ctx.lineJoin = stroke.join;
-    if (stroke.dash.length > 0) ctx.setLineDash(stroke.dash.map((dash) => dash * v.scale));
-    roundRectRadii(ctx, x, y, w, h, scaledCornerRadii(node, v.scale, w, h));
-    ctx.stroke();
+    ctx.globalAlpha = node.opacity;
+    applyNodeRotation(ctx, node, x, y, w, h);
+    strokeRoundedBox(ctx, node, x, y, w, h, v.scale);
     ctx.restore();
   }
 }
@@ -1198,6 +1336,11 @@ function drawOverviewFrameBitmap(
   return true;
 }
 
+function canvasBlend(mode: SceneNode['blendMode']): GlobalCompositeOperation | null {
+  if (!mode || mode === 'normal' || mode === 'pass-through') return null;
+  return mode as GlobalCompositeOperation;
+}
+
 function drawNode(
   ctx: CanvasRenderingContext2D,
   doc: GromaDoc,
@@ -1252,14 +1395,180 @@ function drawNode(
   }
   opts.stats.nodesDrawn += 1;
   const effects = node.type === 'page' || node.type === 'slice' ? [] : activeEffects(node);
+  const blend = canvasBlend(node.blendMode);
+  if (blend) ctx.save();
+  if (blend) ctx.globalCompositeOperation = blend;
   if (effects.length > 0) {
     drawNodeWithEffects(ctx, doc, node, ox, oy, v, opts, bounds, depth, effects);
-    return;
+  } else {
+    drawNodeCore(ctx, doc, node, ox, oy, v, opts, bounds, depth);
   }
-  drawNodeCore(ctx, doc, node, ox, oy, v, opts, bounds, depth);
+  if (blend) ctx.restore();
 }
 
-function drawSelection(ctx: CanvasRenderingContext2D, doc: GromaDoc, selectedIds: string[], v: Viewport) {
+/** 支持画布圆角手柄的节点类型；布尔组也算圆角形状。 */
+export function supportsCornerRadiusHandle(node: SceneNode): boolean {
+  return node.type === 'frame' || node.type === 'rect' || node.type === 'image' || node.type === 'boolean';
+}
+
+function formatCanvasMeasure(value: number): string {
+  const rounded = Math.round(value * 10) / 10;
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+}
+
+function roundedBadge(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  cx: number,
+  top: number,
+  background: string,
+) {
+  ctx.save();
+  ctx.font = '600 11px Inter, "Segoe UI", sans-serif';
+  const textWidth = typeof ctx.measureText === 'function' ? ctx.measureText(text).width : text.length * 6.2;
+  const width = Math.max(34, Math.ceil(textWidth + 12));
+  const height = 20;
+  const x = Math.round(cx - width / 2);
+  const y = Math.round(top);
+  ctx.fillStyle = background;
+  if (typeof ctx.beginPath === 'function' && typeof ctx.roundRect === 'function') {
+    ctx.beginPath();
+    ctx.roundRect(x, y, width, height, 4);
+    ctx.fill();
+  } else {
+    ctx.fillRect(x, y, width, height);
+  }
+  ctx.fillStyle = '#FFFFFF';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, x + width / 2, y + height / 2 + 0.5);
+  ctx.restore();
+}
+
+/** Figma 式像素网格：只在足够高的缩放级别绘制，避免低倍时糊成一片。 */
+export function drawPixelGrid(ctx: CanvasRenderingContext2D, v: Viewport, w: number, h: number) {
+  if (v.scale < 6) return;
+  const { startX, endX, startY, endY } = pixelGridRange(v, w, h);
+  ctx.save();
+  ctx.lineWidth = 1;
+  for (let wx = startX; wx <= endX; wx += 1) {
+    const sx = Math.round(wx * v.scale + v.x) + 0.5;
+    ctx.strokeStyle = wx % 8 === 0 ? 'rgba(218, 74, 92, 0.28)' : 'rgba(218, 74, 92, 0.12)';
+    ctx.beginPath();
+    ctx.moveTo(sx, 0);
+    ctx.lineTo(sx, h);
+    ctx.stroke();
+  }
+  for (let wy = startY; wy <= endY; wy += 1) {
+    const sy = Math.round(wy * v.scale + v.y) + 0.5;
+    ctx.strokeStyle = wy % 8 === 0 ? 'rgba(218, 74, 92, 0.28)' : 'rgba(218, 74, 92, 0.12)';
+    ctx.beginPath();
+    ctx.moveTo(0, sy);
+    ctx.lineTo(w, sy);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawMeasureOverlay(
+  ctx: CanvasRenderingContext2D,
+  doc: GromaDoc,
+  fromId: string,
+  toId: string,
+  v: Viewport,
+) {
+  if (fromId === toId) return;
+  const from = doc.nodes[fromId];
+  const to = doc.nodes[toId];
+  if (!from || !to || from.type === 'page' || to.type === 'page') return;
+  const a = absoluteRect(doc, fromId);
+  const b = absoluteRect(doc, toId);
+
+  const fromRight = a.x + a.w;
+  const fromBottom = a.y + a.h;
+  const overlapX0 = Math.max(a.x, b.x);
+  const overlapX1 = Math.min(fromRight, b.x + b.w);
+  const overlapY0 = Math.max(a.y, b.y);
+  const overlapY1 = Math.min(fromBottom, b.y + b.h);
+
+  let segment: { x1: number; y1: number; x2: number; y2: number; label: string } | null = null;
+  if (b.x >= fromRight) {
+    segment = {
+      x1: fromRight,
+      y1: (overlapY0 + overlapY1) / 2,
+      x2: b.x,
+      y2: (overlapY0 + overlapY1) / 2,
+      label: formatCanvasMeasure(b.x - fromRight),
+    };
+  } else if (b.x + b.w <= a.x) {
+    segment = {
+      x1: b.x + b.w,
+      y1: (overlapY0 + overlapY1) / 2,
+      x2: a.x,
+      y2: (overlapY0 + overlapY1) / 2,
+      label: formatCanvasMeasure(a.x - (b.x + b.w)),
+    };
+  } else if (b.y >= fromBottom) {
+    segment = {
+      x1: (overlapX0 + overlapX1) / 2,
+      y1: fromBottom,
+      x2: (overlapX0 + overlapX1) / 2,
+      y2: b.y,
+      label: formatCanvasMeasure(b.y - fromBottom),
+    };
+  } else if (b.y + b.h <= a.y) {
+    segment = {
+      x1: (overlapX0 + overlapX1) / 2,
+      y1: b.y + b.h,
+      x2: (overlapX0 + overlapX1) / 2,
+      y2: a.y,
+      label: formatCanvasMeasure(a.y - (b.y + b.h)),
+    };
+  }
+  if (!segment) return;
+
+  const x1 = segment.x1 * v.scale + v.x;
+  const y1 = segment.y1 * v.scale + v.y;
+  const x2 = segment.x2 * v.scale + v.x;
+  const y2 = segment.y2 * v.scale + v.y;
+  ctx.save();
+  ctx.strokeStyle = '#E5484D';
+  ctx.fillStyle = '#E5484D';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.stroke();
+  const tick = 3.5;
+  ctx.beginPath();
+  if (Math.abs(x2 - x1) >= Math.abs(y2 - y1)) {
+    ctx.moveTo(x1, y1 - tick);
+    ctx.lineTo(x1, y1 + tick);
+    ctx.moveTo(x2, y2 - tick);
+    ctx.lineTo(x2, y2 + tick);
+  } else {
+    ctx.moveTo(x1 - tick, y1);
+    ctx.lineTo(x1 + tick, y1);
+    ctx.moveTo(x2 - tick, y2);
+    ctx.lineTo(x2 + tick, y2);
+  }
+  ctx.stroke();
+  roundedBadge(ctx, segment.label, (x1 + x2) / 2, (y1 + y2) / 2 - 24, '#D92D20');
+  ctx.restore();
+}
+
+interface SelectionLayerOptions {
+  pixelGrid?: boolean;
+  measure?: { fromId: string; toId: string };
+}
+
+function drawSelection(
+  ctx: CanvasRenderingContext2D,
+  doc: GromaDoc,
+  selectedIds: string[],
+  v: Viewport,
+  options?: SelectionLayerOptions,
+) {
   const nodes = selectedIds.map((id) => doc.nodes[id]).filter((node): node is SceneNode => Boolean(node && node.type !== 'page'));
   if (nodes.length === 0) return;
 
@@ -1294,6 +1603,10 @@ function drawSelection(ctx: CanvasRenderingContext2D, doc: GromaDoc, selectedIds
       [w / 2, -h / 2],
       [-w / 2, h / 2],
       [w / 2, h / 2],
+      [0, -h / 2],
+      [w / 2, 0],
+      [0, h / 2],
+      [-w / 2, 0],
     ];
     ctx.save();
     ctx.translate(cx, cy);
@@ -1304,6 +1617,22 @@ function drawSelection(ctx: CanvasRenderingContext2D, doc: GromaDoc, selectedIds
       ctx.lineWidth = 1;
       ctx.fillRect(hx - hs / 2, hy - hs / 2, hs, hs);
       ctx.strokeRect(hx - hs / 2, hy - hs / 2, hs, hs);
+    }
+    // 左上角圆角手柄：白底黄环小圆点，拖它直接改圆角。
+    if (supportsCornerRadiusHandle(nodes[0])) {
+      const inset = Math.min(11, w / 3, h / 3);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.strokeStyle = '#F2B705';
+      ctx.lineWidth = 1.4;
+      if (typeof ctx.arc === 'function') {
+        ctx.beginPath();
+        ctx.arc(-w / 2 + inset, -h / 2 + inset, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        ctx.fillRect(-w / 2 + inset - 4, -h / 2 + inset - 4, 8, 8);
+        ctx.strokeRect(-w / 2 + inset - 4, -h / 2 + inset - 4, 8, 8);
+      }
     }
     ctx.restore();
   } else {
@@ -1320,6 +1649,17 @@ function drawSelection(ctx: CanvasRenderingContext2D, doc: GromaDoc, selectedIds
       );
     }
   }
+  if (nodes.length === 1) {
+    const r = absoluteRect(doc, nodes[0].id);
+    roundedBadge(
+      ctx,
+      `${formatCanvasMeasure(r.w)} × ${formatCanvasMeasure(r.h)}`,
+      (r.x + r.w / 2) * v.scale + v.x,
+      (r.y + r.h) * v.scale + v.y + 7,
+      '#2A2410',
+    );
+  }
+  if (options?.measure) drawMeasureOverlay(ctx, doc, options.measure.fromId, options.measure.toId, v);
   ctx.restore();
 }
 
@@ -1330,6 +1670,7 @@ export function drawSelectionLayer(
   selectedIds: string[],
   v: Viewport,
   view: ViewSize,
+  options?: SelectionLayerOptions,
 ) {
   const { w, h, dpr } = view;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -1340,7 +1681,8 @@ export function drawSelectionLayer(
   ctx.rect(RULER, RULER, Math.max(0, w - RULER), Math.max(0, h - RULER));
   ctx.clip();
   ctx.translate(RULER, RULER);
-  drawSelection(ctx, doc, selectedIds, v);
+  if (options?.pixelGrid) drawPixelGrid(ctx, v, Math.max(0, w - RULER), Math.max(0, h - RULER));
+  drawSelection(ctx, doc, selectedIds, v, options);
   ctx.restore();
 }
 

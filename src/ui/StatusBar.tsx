@@ -1,7 +1,7 @@
 import { editor, useEditor } from '../state/editor';
 import { useCursor } from '../state/cursor';
 import { countArtboards } from '../core/doc';
-import { IconEye, IconEyeOff, IconLock, IconUnlock } from './icons';
+import { IconEye, IconEyeOff, IconGridLayout, IconLock, IconUnlock } from './icons';
 
 export function StatusBar() {
   const s = useEditor();
@@ -47,6 +47,16 @@ export function StatusBar() {
       </div>
 
       <div className="status-right">
+        <button
+          type="button"
+          className={`status-pixel-btn${s.pixelGrid ? ' is-on' : ''}`}
+          title={s.pixelGrid ? '关闭像素网格' : '显示像素网格（放大到 600% 后可见）'}
+          aria-label={s.pixelGrid ? '关闭像素网格' : '显示像素网格'}
+          onClick={() => editor.togglePixelGrid()}
+        >
+          <IconGridLayout size={12} />
+          <span>像素</span>
+        </button>
         {guideCount > 0 ? (
           <span className="status-guides">
             <span className="status-guide-count">{guideCount} 条参考线</span>

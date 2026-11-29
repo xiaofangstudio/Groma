@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createDoc } from './doc';
 import {
   collectSnapTargets,
+  snapResizeEdge,
   snapResizeRect,
   snapSelectionBounds,
 } from './snapping';
@@ -100,6 +101,29 @@ describe('snapping', () => {
     expect(result.guides).toHaveLength(1);
     expect(result.guides[0].axis).toBe('x');
     expect(result.guides[0].position).toBe(114);
+  });
+
+  it('拖右边中点只吸 x 轴，高度保持不变', () => {
+    const result = snapResizeEdge(
+      { x: 10, y: 100, w: 100, h: 50 },
+      'right',
+      [{ x: 114, y: 500, w: 20, h: 200 }],
+      6,
+    );
+    expect(result.rect).toEqual({ x: 10, y: 100, w: 104, h: 50 });
+    expect(result.guides).toHaveLength(1);
+    expect(result.guides[0].axis).toBe('x');
+  });
+
+  it('拖下边中点只吸 y 轴，宽度保持不变', () => {
+    const result = snapResizeEdge(
+      { x: 10, y: 100, w: 100, h: 50 },
+      'bottom',
+      [{ x: 500, y: 154, w: 20, h: 20 }],
+      6,
+    );
+    expect(result.rect).toEqual({ x: 10, y: 100, w: 100, h: 54 });
+    expect(result.guides[0].axis).toBe('y');
   });
 
   it('缩放左上角时只吸正在拖的两条边', () => {

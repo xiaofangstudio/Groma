@@ -130,6 +130,9 @@ export function EditorShell() {
         } else if (key === 'd') {
           e.preventDefault();
           editor.duplicateSelected();
+        } else if (key === 'k' && e.altKey) {
+          e.preventDefault();
+          editor.createComponent();
         } else if (key === 'g') {
           e.preventDefault();
           if (e.shiftKey) editor.ungroupSelected();
@@ -155,6 +158,15 @@ export function EditorShell() {
           e.preventDefault();
           if (e.code === 'Digit2') editor.fitSelection();
           else editor.fitAll();
+        } else if (key === 'g') {
+          e.preventDefault();
+          editor.toggleLayoutGrids();
+        } else if (key === 'a' && e.altKey) {
+          e.preventDefault();
+          editor.removeAutoLayoutSelected();
+        } else if (key === 'a') {
+          e.preventDefault();
+          editor.addAutoLayoutSelected();
         }
         return;
       }

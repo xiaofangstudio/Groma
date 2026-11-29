@@ -66,6 +66,97 @@ describe('自动布局', () => {
     expect(next.nodes.a.y).toBe(80);
   });
 
+  it('网格自动布局按列数排布，行高取该行最高子层', () => {
+    const doc = docWithFrame();
+    box(doc, 'a', 80, 40);
+    box(doc, 'b', 90, 60);
+    box(doc, 'c', 70, 50);
+    box(doc, 'd', 60, 30);
+    frameOf(doc).layout = {
+      ...defaultAutoLayout(),
+      mode: 'grid',
+      gap: 10,
+      gridColumns: 2,
+      hugWidth: false,
+      hugHeight: true,
+      align: 'start',
+    };
+    const next = reflowPageFrom(doc, 'a');
+    expect(next.nodes.a.w).toBe(179);
+    expect(next.nodes.b.x).toBe(205);
+    expect(next.nodes.c.y).toBe(86);
+    expect(next.nodes.d.h).toBe(30);
+    expect(next.nodes[next.nodes.a.parentId as string].h).toBe(152);
+  });
+
+  it('网格支持逐列宽与子层跨列', () => {
+    const doc = docWithFrame();
+    box(doc, 'a', 80, 60);
+    box(doc, 'b', 90, 40);
+    box(doc, 'c', 70, 30);
+    frameOf(doc).layout = {
+      ...defaultAutoLayout(),
+      mode: 'grid',
+      gap: 10,
+      gridColumns: 3,
+      gridColumnWidths: [100, 0, 0],
+      hugWidth: false,
+      hugHeight: true,
+      align: 'start',
+    };
+    doc.nodes.a.layoutColumnSpan = 2;
+    const next = reflowPageFrom(doc, 'a');
+    expect(next.nodes.a.x).toBe(16);
+    expect(next.nodes.a.w).toBe(234);
+    expect(next.nodes.b.x).toBe(260);
+    expect(next.nodes.b.w).toBe(124);
+    expect(next.nodes.c.x).toBe(16);
+    expect(next.nodes.c.y).toBe(86);
+    expect(next.nodes[frameOf(doc).id].h).toBe(132);
+  });
+
+  it('网格逐列宽在 Hug 宽度时按固定列加弹性列包住内容', () => {
+    const doc = docWithFrame();
+    box(doc, 'a', 80, 40);
+    box(doc, 'b', 50, 40);
+    frameOf(doc).layout = {
+      ...defaultAutoLayout(),
+      mode: 'grid',
+      gap: 10,
+      gridColumns: 2,
+      gridColumnWidths: [120, 0],
+      hugWidth: true,
+      hugHeight: true,
+      align: 'start',
+    };
+    const next = reflowPageFrom(doc, 'a');
+    expect(next.nodes[frameOf(doc).id].w).toBe(16 + 120 + 10 + 50 + 16);
+    expect(next.nodes.a.w).toBe(120);
+    expect(next.nodes.b.w).toBe(50);
+  });
+
+  it('横向换行按内宽分行，并在适应高度时包住所有行', () => {
+    const doc = docWithFrame();
+    box(doc, 'a', 120, 40);
+    box(doc, 'b', 120, 60);
+    box(doc, 'c', 120, 50);
+    frameOf(doc).layout = {
+      ...defaultAutoLayout(),
+      gap: 10,
+      hugWidth: false,
+      hugHeight: true,
+      wrap: true,
+    };
+    const next = reflowPageFrom(doc, 'a');
+    expect(next.nodes.a.x).toBe(16);
+    expect(next.nodes.a.y).toBe(16);
+    expect(next.nodes.b.x).toBe(146);
+    expect(next.nodes.b.h).toBe(60);
+    expect(next.nodes.c.x).toBe(16);
+    expect(next.nodes.c.y).toBe(86);
+    expect(next.nodes[next.nodes.a.parentId as string].h).toBe(152);
+  });
+
   it('hug 时主轴包住内容，space-between 分摊余量', () => {
     const doc = docWithFrame();
     box(doc, 'a', 100, 20);
@@ -263,5 +354,25 @@ describe('自动布局', () => {
     expect(result.doc.nodes.b.x).toBe(16);
     expect(result.doc.nodes.a.x).toBe(108);
     expect(result.beforeNodes?.a.x).toBe(0);
+  });
+
+  it('Hug 宽度受 Min/Max 约束，最大宽度不会被内容撑破', () => {
+    const doc = docWithFrame();
+    box(doc, 'a', 100, 40);
+    box(doc, 'b', 60, 40);
+    frameOf(doc).layout = {
+      ...defaultAutoLayout(),
+      gap: 10,
+      hugWidth: true,
+      minWidth: 240,
+      maxWidth: 260,
+    };
+    let next = reflowPageFrom(doc, 'a');
+    expect(next.nodes[frameOf(doc).id].w).toBe(240);
+    expect(next.nodes.b.x).toBe(126);
+
+    next.nodes.a.w = 200;
+    next = reflowPageFrom(next, 'a');
+    expect(next.nodes[frameOf(doc).id].w).toBe(260);
   });
 });
