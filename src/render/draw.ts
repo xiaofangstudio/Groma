@@ -13,6 +13,7 @@ import type { Viewport } from '../core/viewport';
 import { getAssetImage, requestImageAsset } from '../io/images';
 import { hasCornerRadii, scaledCornerRadii, cornerPathData, type CornerRadii } from '../core/corners';
 import { alignedEllipseBox, alignedStrokeBox } from '../core/strokeGeometry';
+import { layoutText, listPrefix, renderLines, textFontSize, textMeasure, verticalTrimInset } from '../core/textLayout';
 
 export const RULER = 20;
 
@@ -105,6 +106,8 @@ interface InternalDrawOptions {
   frameBitmap?: boolean;
   /** 可见画板过多时跳过 18px 阴影，避免中倍总览把几十块画板的模糊运算叠在一起。 */
   suppressFrameShadow?: boolean;
+  /** 原型滚动时把 Fixed/Sticky 层从底图里拿掉，改由播放器单独贴回。 */
+  hiddenIds?: ReadonlySet<string>;
 }
 
 function newStats(): DrawStats {
@@ -634,7 +637,7 @@ function drawFrame(
   ctx.restore();
 }
 
-/** 以屏幕包围盒中心旋转节点自身，子层由调用方决定是否一起包进来。 */
+/** 以屏幕包围盒中心旋转/翻转节点自身，子层由调用方决定是否一起包进来。 */
 function applyNodeRotation(
   ctx: CanvasRenderingContext2D,
   node: SceneNode,
@@ -643,11 +646,14 @@ function applyNodeRotation(
   w: number,
   h: number,
 ) {
-  if (!node.rotation) return;
+  const flipX = node.flipX ? -1 : 1;
+  const flipY = node.flipY ? -1 : 1;
+  if (!node.rotation && flipX === 1 && flipY === 1) return;
   const cx = x + w / 2;
   const cy = y + h / 2;
   ctx.translate(cx, cy);
-  ctx.rotate((node.rotation * Math.PI) / 180);
+  if (node.rotation) ctx.rotate((node.rotation * Math.PI) / 180);
+  if (flipX !== 1 || flipY !== 1) ctx.scale(flipX, flipY);
   ctx.translate(-cx, -cy);
 }
 
@@ -679,29 +685,93 @@ function drawShape(
   } else if (node.type === 'text') {
     ctx.translate(x, y);
     ctx.scale(v.scale, v.scale);
-    const fs = Math.max(1, node.fontSize ?? 24);
+    const fs = textFontSize(node);
     const weight = node.fontWeight ?? 500;
     const family = node.fontFamily ?? '"Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif';
     ctx.font = `${node.italic ? 'italic ' : ''}${weight} ${fs}px ${family}`;
     (ctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = `${node.letterSpacing ?? 0}px`;
     ctx.textBaseline = 'top';
-    ctx.textAlign = node.align === 'center' ? 'center' : node.align === 'right' ? 'right' : 'left';
+    ctx.textAlign = 'left';
+    const hanging = Boolean(node.hangingPunctuation || node.hangingLists);
+    const measure =
+      typeof ctx.measureText === 'function' ? (value: string) => ctx.measureText(value).width : textMeasure(node);
+    const listBleed = node.hangingLists && node.listStyle !== 'none' ? measure(listPrefix(node, 9)) : 0;
+    const bleed = hanging ? fs + listBleed : 0;
     ctx.beginPath();
-    ctx.rect(0, 0, Math.max(node.w, 1), Math.max(node.h, 1));
+    ctx.rect(-bleed, 0, Math.max(node.w, 1) + bleed, Math.max(node.h, 1));
     ctx.clip();
-    const lines = (node.text ?? '文本').split('\n');
+    const layout = layoutText(node, measure);
+    const rows = renderLines(node, layout);
     const lineHeight = fs * (node.lineHeight ?? 1.3);
-    const step = lineHeight + (node.paragraphSpacing ?? 0);
-    const drawText = () => {
-      lines.forEach((line, i) => {
-        const display = node.listStyle === 'bullet' ? `•  ${line}` : node.listStyle === 'number' ? `${i + 1}.  ${line}` : line;
-        const lineX = node.align === 'center' ? node.w / 2 : node.align === 'right' ? node.w : 0;
-        ctx.fillText(display, lineX, i * step);
-      });
+    const listGap = node.listStyle && node.listStyle !== 'none' ? Math.max(0, node.listSpacing ?? 0) : 0;
+    const step = lineHeight + (node.paragraphSpacing ?? 0) + listGap;
+    const total = rows.length > 0 ? rows.length * step - (step - lineHeight) : 0;
+    const verticalAlign = node.verticalAlign ?? 'top';
+    const trimShift = verticalTrimInset(node) / 2;
+    const baseY =
+      (verticalAlign === 'middle' ? (node.h - total) / 2 : verticalAlign === 'bottom' ? node.h - total : 0) - trimShift;
+    const spacingCtx = ctx as CanvasRenderingContext2D & { wordSpacing?: string };
+    const decoration = node.textDecoration === 'underline' || node.textDecoration === 'strikethrough' ? node.textDecoration : null;
+
+    const strokeDecoration = (lineX: number, lineWidth: number, top: number) => {
+      if (!decoration) return;
+      const thickness = Math.max(1, fs / 14);
+      const lineY = top + (decoration === 'underline' ? fs * 0.92 : fs * 0.55);
+      ctx.fillRect(lineX, lineY, Math.max(lineWidth, 1), thickness);
     };
-    paintFillStack(ctx, node, drawText);
+
+    const drawRow = (row: (typeof rows)[number], index: number) => {
+      const inline = row.prefixOutside ? row.text : `${row.prefix}${row.text}`;
+      const width = measure(inline);
+      const extra = Math.max(0, node.w - row.indent - width);
+      let lineX =
+        node.align === 'center'
+          ? (node.w - width) / 2
+          : node.align === 'right'
+            ? node.w - width
+            : row.indent;
+      const top = baseY + index * step;
+      if (row.prefixOutside) {
+        const prefixWidth = measure(row.prefix);
+        const prefixX = Math.min(-prefixWidth, lineX + row.shift - prefixWidth);
+        ctx.fillText(row.prefix, prefixX, top);
+      }
+      if (row.justify && extra > 0.5 && row.text.length > 1) {
+        if (inline.includes(' ')) {
+          const gaps = (inline.match(/ /g) ?? []).length;
+          spacingCtx.wordSpacing = `${extra / Math.max(1, gaps)}px`;
+          ctx.fillText(inline, lineX, top);
+          spacingCtx.wordSpacing = '0px';
+          strokeDecoration(lineX, width + extra, top);
+          return;
+        }
+        lineX += row.shift;
+        let cursor = lineX;
+        const chars = Array.from(inline);
+        const gap = extra / Math.max(1, chars.length - 1);
+        for (const char of chars) {
+          ctx.fillText(char, cursor, top);
+          cursor += measure(char) + gap;
+        }
+        strokeDecoration(lineX, width + extra, top);
+        return;
+      }
+      ctx.fillText(inline, lineX + row.shift, top);
+      strokeDecoration(lineX + row.shift, width, top);
+    };
+
+    paintFillStack(ctx, node, () => {
+      rows.forEach(drawRow);
+    });
     if (paintStroke(ctx, node)) {
-      ctx.strokeText(node.text ?? '文本', node.align === 'center' ? node.w / 2 : node.align === 'right' ? node.w : 0, 0);
+      rows.forEach((row, index) => {
+        const inline = row.prefixOutside ? row.text : `${row.prefix}${row.text}`;
+        const width = measure(inline);
+        const lineX =
+          node.align === 'center' ? (node.w - width) / 2 : node.align === 'right' ? node.w - width : row.indent;
+        if (row.prefixOutside) ctx.strokeText(row.prefix, Math.min(-measure(row.prefix), lineX + row.shift - measure(row.prefix)), baseY + index * step);
+        ctx.strokeText(inline, lineX + row.shift, baseY + index * step);
+      });
     }
   } else {
     if (!drawShapeImageFill(ctx, doc, node, x, y, w, h, v)) {
@@ -1356,6 +1426,10 @@ function drawNode(
     opts.stats.nodesCulled += 1;
     return;
   }
+  if (opts.hiddenIds?.has(node.id)) {
+    opts.stats.nodesCulled += 1;
+    return;
+  }
   if (node.type !== 'page' && node.type !== 'group' && !intersects(ox + node.x, oy + node.y, node.w, node.h, bounds)) {
     opts.stats.nodesCulled += 1;
     return;
@@ -1597,7 +1671,7 @@ function drawSelection(
     const h = r.h * v.scale;
     const cx = x + w / 2;
     const cy = y + h / 2;
-    const hs = 6;
+    const hs = 8;
     const corners: Array<[number, number]> = [
       [-w / 2, -h / 2],
       [w / 2, -h / 2],
@@ -1613,17 +1687,17 @@ function drawSelection(
     if (nodes[0].rotation) ctx.rotate((nodes[0].rotation * Math.PI) / 180);
     for (const [hx, hy] of corners) {
       ctx.fillStyle = '#FFFFFF';
-      ctx.strokeStyle = '#F2B705';
+      ctx.strokeStyle = 'rgba(34, 28, 0, 0.86)';
       ctx.lineWidth = 1;
       ctx.fillRect(hx - hs / 2, hy - hs / 2, hs, hs);
-      ctx.strokeRect(hx - hs / 2, hy - hs / 2, hs, hs);
+      ctx.strokeRect(hx - hs / 2 + 0.5, hy - hs / 2 + 0.5, hs - 1, hs - 1);
     }
-    // 左上角圆角手柄：白底黄环小圆点，拖它直接改圆角。
+    // 左上角圆角手柄：白底墨环小圆点，拖它直接改圆角。
     if (supportsCornerRadiusHandle(nodes[0])) {
       const inset = Math.min(11, w / 3, h / 3);
       ctx.fillStyle = '#FFFFFF';
-      ctx.strokeStyle = '#F2B705';
-      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = 'rgba(34, 28, 0, 0.86)';
+      ctx.lineWidth = 1.2;
       if (typeof ctx.arc === 'function') {
         ctx.beginPath();
         ctx.arc(-w / 2 + inset, -h / 2 + inset, 4.5, 0, Math.PI * 2);
@@ -1884,6 +1958,7 @@ function renderFrameRaster(
   transparent: boolean,
   mime: 'image/png' | 'image/jpeg',
   quality = 0.92,
+  hiddenIds?: ReadonlySet<string>,
 ): FrameExport | null {
   const frame = doc.nodes[frameId];
   if (!frame || (frame.type !== 'frame' && frame.type !== 'section')) return null;
@@ -1916,7 +1991,7 @@ function renderFrameRaster(
   ctx.save();
   nodeRoundRect(ctx, frame, 0, 0, frame.w, frame.h, 1);
   ctx.clip();
-  const exportOpts: InternalDrawOptions = { interactive: false, exporting: true, effectScale: safeScale, stats: newStats() };
+  const exportOpts: InternalDrawOptions = { interactive: false, exporting: true, effectScale: safeScale, stats: newStats(), hiddenIds };
   drawChildren(ctx, doc, frame, 0, 0, { x: 0, y: 0, scale: 1 }, exportOpts, undefined, 0);
   ctx.restore();
 
@@ -2000,8 +2075,9 @@ export function renderFramePng(
   frameId: string,
   scale: number,
   transparent: boolean,
+  hiddenIds?: ReadonlySet<string>,
 ): FrameExport | null {
-  return renderFrameRaster(doc, frameId, scale, transparent, 'image/png');
+  return renderFrameRaster(doc, frameId, scale, transparent, 'image/png', 0.92, hiddenIds);
 }
 
 export function renderFrameJpg(
@@ -2011,6 +2087,64 @@ export function renderFrameJpg(
   transparent: boolean,
 ): FrameExport | null {
   return renderFrameRaster(doc, frameId, scale, transparent, 'image/jpeg');
+}
+
+/**
+ * 原型滚动底图：画布扩到内容实际外沿，画板背景只铺自身尺寸，
+ * 超出的子层继续参与绘制，滚轮推进时不会露出空白。
+ */
+export function renderScrollFramePng(
+  doc: GromaDoc,
+  frameId: string,
+  scale: number,
+  contentW: number,
+  contentH: number,
+  hiddenIds?: ReadonlySet<string>,
+): FrameExport | null {
+  const frame = doc.nodes[frameId];
+  if (!frame || frame.type !== 'frame') return null;
+  const safeScale = Math.max(0.5, Math.min(4, scale));
+  const width = Math.max(1, Math.round(Math.max(frame.w, contentW) * safeScale));
+  const height = Math.max(1, Math.round(Math.max(frame.h, contentH) * safeScale));
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.setTransform(safeScale, 0, 0, safeScale, 0, 0);
+  ctx.globalAlpha = frame.opacity;
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, width / safeScale, height / safeScale);
+  nodeRoundRect(ctx, frame, 0, 0, frame.w, frame.h, 1);
+  ctx.save();
+  nodeRoundRect(ctx, frame, 0, 0, frame.w, frame.h, 1);
+  ctx.clip();
+  if (hasVisibleFill(frame)) {
+    paintFillStack(ctx, frame, () => {
+      nodeRoundRect(ctx, frame, 0, 0, frame.w, frame.h, 1);
+      ctx.fill();
+    });
+  }
+  ctx.restore();
+  const opts: InternalDrawOptions = {
+    interactive: false,
+    exporting: true,
+    effectScale: safeScale,
+    stats: newStats(),
+    hiddenIds,
+  };
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, width / safeScale, height / safeScale);
+  ctx.clip();
+  drawChildren(ctx, doc, frame, 0, 0, { x: 0, y: 0, scale: 1 }, opts, undefined, 0);
+  ctx.restore();
+  return {
+    dataUrl: canvas.toDataURL('image/png'),
+    width: Math.max(frame.w, contentW),
+    height: Math.max(frame.h, contentH),
+    scale: safeScale,
+  };
 }
 
 /**
@@ -2062,6 +2196,39 @@ export function renderNodePng(
   transparent: boolean,
 ): FrameExport | null {
   return renderNodeRaster(doc, nodeId, scale, transparent);
+}
+
+/**
+ * 原型 Fixed/Sticky 覆盖层：任意子树（含画板）按自身包围盒透明导出，
+ * 不写入画板底色，避免滚动时把底下的移动内容一起盖住。
+ */
+export function renderOverlayPng(doc: GromaDoc, nodeId: string, scale: number): FrameExport | null {
+  const node = doc.nodes[nodeId];
+  if (!node || node.type === 'page' || node.type === 'slice') return null;
+  const region = absoluteRect(doc, nodeId);
+  const safeScale = Math.max(0.5, Math.min(4, scale));
+  const width = Math.max(1, Math.round(region.w * safeScale));
+  const height = Math.max(1, Math.round(region.h * safeScale));
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.setTransform(safeScale, 0, 0, safeScale, 0, 0);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, region.w, region.h);
+  ctx.clip();
+  const opts: InternalDrawOptions = {
+    interactive: false,
+    hideChrome: true,
+    exporting: true,
+    effectScale: safeScale,
+    stats: newStats(),
+  };
+  drawNode(ctx, doc, node, -region.x, -region.y, { x: 0, y: 0, scale: 1 }, opts);
+  ctx.restore();
+  return { dataUrl: canvas.toDataURL('image/png'), width: region.w, height: region.h, scale: safeScale };
 }
 
 /**

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { booleanEligibility, booleanGroupBuild, booleanPathNode, booleanRectShape, vectorActionBuild, vectorActionEligibility } from './boolean';
+import { applyCommand } from './commands';
 import { createDoc } from './doc';
 import type { GromaDoc, SceneNode } from './types';
 
@@ -102,8 +103,27 @@ describe('布尔路径', () => {
     expect(booleanRectShape(build.node)).toBe(true);
   });
 
-  it('差集按图层 z-order 取底层减上层，不听选择顺序', () => {
-    const { doc, a, b } = docWithRects();
+  it('布尔结果继承最上层源的填充，并留在最上层的层级位置', () => {
+    const { doc, a, b, frame } = docWithRects();
+    const below = { ...doc.nodes[frame] };
+    doc.nodes[frame] = { ...below, children: ['c', a, b] };
+    doc.nodes.c = {
+      ...doc.nodes[a],
+      id: 'c',
+      name: 'c',
+      parentId: frame,
+      x: 300,
+      y: 0,
+      fills: [{ type: 'solid', color: '#00FF00', opacity: 1 }],
+    };
+    doc.nodes.b = { ...doc.nodes.b, fills: [{ type: 'solid', color: '#111111', opacity: 1 }] };
+    const result = applyCommand(doc, { type: 'boolean', ids: [a, b], op: 'union', makeId: () => 'bool-top' });
+    if (!result.node || !result.doc) throw new Error('布尔命令没有返回节点');
+    expect(result.node.fills?.[0]).toMatchObject({ type: 'solid', color: '#111111' });
+    expect(result.doc.nodes[frame].children).toEqual(['c', 'bool-top']);
+  });
+
+  it('差集按图层 z-order 取底层减上层，不听选择顺序', () => {    const { doc, a, b } = docWithRects();
     doc.nodes.b = { ...doc.nodes.b, w: 50 };
     const reversed = booleanPathNode(doc, [b, a], 'subtract', 'bool-6');
     expect('node' in reversed).toBe(true);
@@ -235,3 +255,5 @@ describe('布尔路径', () => {
     expect(booleanEligibility(open, [path.id, rect.id]).reason).toContain('闭合');
   });
 });
+
+

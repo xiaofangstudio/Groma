@@ -8,6 +8,7 @@ import {
   hitTest,
   hitTestDeep,
   marqueeSelection,
+  snapRotationDegrees,
 } from './geometry';
 import type { SceneNode } from './types';
 
@@ -178,5 +179,21 @@ describe('geometry', () => {
 
     expect(absoluteRect(doc, 'g')).toEqual({ x: 400, y: 110, w: 50, h: 50 });
     expect(hitTest(doc, page, 420, 130)?.id).toBe('g');
+  });
+});
+
+describe('拖手旋转吸附', () => {
+  it('默认取整度，不保留 0.0x 碎角度', () => {
+    expect(snapRotationDegrees(12.37, false)).toBe(12);
+    expect(snapRotationDegrees(-12.6, false)).toBe(347);
+    expect(snapRotationDegrees(359.4, false)).toBe(359);
+  });
+
+  it('按住 Shift 每 10° 一跳，并回到 0–360', () => {
+    expect(snapRotationDegrees(12.37, true)).toBe(10);
+    expect(snapRotationDegrees(16, true)).toBe(20);
+    expect(snapRotationDegrees(-3, true)).toBe(0);
+    expect(snapRotationDegrees(364, true)).toBe(0);
+    expect(snapRotationDegrees(725, true)).toBe(10);
   });
 });

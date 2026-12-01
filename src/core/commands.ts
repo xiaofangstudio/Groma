@@ -613,9 +613,10 @@ function booleanGroupNodes(
   const beforeNodes: Record<string, SceneNode> = { [parent.id]: parent };
   for (const sourceId of orderedSourceIds) beforeNodes[sourceId] = requireNode(doc, sourceId);
 
-  const firstIndex = parent.children.indexOf(orderedSourceIds[0]);
+  // 布尔组占最上层源对象的层级位置，结果不会掉到更下面的图层背后。
+  const topIndex = parent.children.indexOf(orderedSourceIds[orderedSourceIds.length - 1]);
   const children = parent.children.filter((id) => !orderedSourceIds.includes(id));
-  const insertAt = parent.children.filter((id, index) => !orderedSourceIds.includes(id) && index < firstIndex).length;
+  const insertAt = parent.children.filter((id, index) => !orderedSourceIds.includes(id) && index < topIndex).length;
   children.splice(insertAt, 0, boolId);
 
   const afterNodes: Record<string, SceneNode> = {
@@ -900,6 +901,7 @@ function syncComponentInstance(
     variantSetId: undefined,
     variantProps: undefined,
     componentOf: master.id,
+    prototype: root.prototype ?? master.prototype,
     componentProperties: undefined,
     librarySource: undefined,
     instanceOverrides: root.instanceOverrides,

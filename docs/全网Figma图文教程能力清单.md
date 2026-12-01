@@ -1,5 +1,21 @@
 # 全网 Figma 图文教程能力清单（Groma 对齐版）
 
+> 2026-12-01 第九批：官方 `Rename Layers` 与 `Copy and paste properties` 已落地——`Ctrl+R` / 右键批量改名（`{name}`、`{n}`、`{N}` + 起始序号 + 预览），`Ctrl+Alt+C` / `Ctrl+Alt+V` 跨层复制填充/描边/效果/混合/不透明度/圆角。逐条原文与 2 张官方配图见 `docs/Figma官方教程原样记录-重命名与样式.md`。未做：`Match (optional)` 正则、双击就地改名、单个属性复制。
+
+> 2026-12-01 第八批：官方同篇 **Equations** 已落地——右栏数字字段支持 `+10` / `*2` / `^2` / `(x/2)+6` / `Mixed+100`，`x` 与 `Mixed` 表示当前值，失焦或回车结算。逐条原文见 `docs/Figma官方教程原样记录-旋转与翻转.md` 的 Equations 段。未做：多选 `Mixed` 占位与批量加减。
+
+> 2026-12-01 第七批：官方 `Adjust alignment, rotation, position, and dimensions` 的**旋转与翻转**已落地——拖手旋转改为整度、`Shift` 走 10° 档（图里画的是框外拖手 + Shift 吸附，官方为 15°，按用户要求改 10°）；新增**水平/垂直翻转**（右键菜单 + `Shift H` / `Shift V`，绕自身中心镜像，可与旋转叠加，Canvas/SVG/HTML/CSS 四处导出一致）。逐条原文与 3 张官方配图见 `docs/Figma官方教程原样记录-旋转与翻转.md`。未做：旋转原点 `Alt R` 拖目标点。
+
+> 2026-12-01 第六批：官方 `Create interactive components with variants` 的**互动组件（Change to）**已落地——原型动作新增「切换变体」，实例按 hover / click / press 自动切到同变体集的其它变体，演示期间记住状态；同时修掉选中框顶部“天线式”旋转手柄，改成 Figma 式框外四角旋转。逐条原文与 5 张官方配图见 `docs/Figma官方教程原样记录-互动组件.md`。
+
+> 2026-12-01 第五批：官方 `Create overlays in your prototypes` 的**浮层（overlay）**已落地——Open / Swap / Close overlay 三个动作、七种位置 + 手动偏移、点击外部关闭、背后遮罩（无/变暗/模糊 + 强度）、浮层内的热区与栈式关闭。逐条原文与 4 张官方配图见 `docs/Figma官方教程原样记录-原型浮层.md`。
+
+> 2026-12-01 第四批：官方 `Play your prototypes` 的**演示视图（Present）与内联预览（Preview）**已落地——内联预览浮层、演示视图（流程栏/计数/设备/重新开始）、选项菜单（推荐缩放 + 其他缩放 + 高级设置 + 隐藏界面）、设备菜单（8 档设备 + 3 档设备缩放 + 设备框）、键盘翻页与热点提示。逐条原文与 9 张官方配图见 `docs/Figma官方教程原样记录-演示视图与预览.md`。
+
+> 2026-12-01 第三批：官方 `Explore text properties` 的 **Type settings 全量选项**已落地——两端对齐、垂直对齐、下划线/删除线、字母大小写四档、悬挂标点、悬挂列表、首行缩进、列表间距、垂直裁剪，并顺手把列表编号改成按段落计数。逐条原文与 4 张官方配图见 `docs/Figma官方教程原样记录-文本面板全量选项.md`。
+
+> 2026-11-30 第二批：官方教程的滚动/Overflow/Fixed/Sticky、自动布局 Ignore auto layout、文本 Truncate/Max lines/Wrap style 已落地，逐条原文与 15 张配图见 `docs/Figma官方教程原样记录-滚动与排版.md`。本清单第 5 节是这一批的映射与边界。
+
 > 整理：2026-11-29 ｜ 口径：只看教程文字与配图里实际出现的界面能力，不按 Figma 外观做皮；能一步闭环的搬进 Groma，已有但手感不一致的改成 Figma 式。B 站视频字幕接口被 robots.txt 拒绝，本清单只采用官方 Help Center、图文博客、教程 PDF 与可读搜索摘要。
 
 ## 1 教程样本
@@ -33,6 +49,13 @@
 | T25 | Lenka Studio 响应式组件 | https://lenkastudio.com/blog/how-to-build-figma-auto-layout-system-responsive-components | Fill/Hug、Min/Max、响应式 |
 | T26 | Noble Desktop 组件属性/变体 | https://www.nobledesktop.com/learn/figma/component-properties-variants | 属性与变体区别 |
 | T27 | MyUXAcademy 新手 | https://myuxacademy.com/blog/figma-for-beginners/ | 基础工具、画板、组件 |
+| T28 | Figma 官方：原型滚动与溢出 | https://help.figma.com/hc/en-us/articles/360039818734-Prototype-scroll-and-overflow-behavior | Overflow 四档、Scroll position 三档、Fixed/Sticky、Preserve/Reset |
+| T29 | Figma 官方：自动布局属性 | https://help.figma.com/hc/en-us/articles/360040451373-Explore-auto-layout-properties | Ignore auto layout（旧称 absolute position）、约束例外 |
+| T30 | Figma 官方：文本属性 | https://help.figma.com/hc/en-us/articles/360039956634-Explore-text-properties | Truncate text、Max lines、Wrap style 三档 |
+| T31 | 同上（Type settings 面板配图） | https://help.figma.com/hc/en-us/articles/360039956634-Explore-text-properties | 第四档两端对齐、垂直三档、Decoration、Case 四档、Vertical trim、Hanging punctuation/lists、Paragraph indent、Numbers、Variable |
+| T32 | Figma 官方：播放原型 | https://help.figma.com/hc/en-us/articles/360040318013-Play-your-prototypes | Preview 内联预览、Present 演示视图、Presentation view layout、Options menu、两种缩放、Frame ordering and navigation、Hide UI |
+| T33 | Figma 官方：原型浮层 | https://help.figma.com/hc/en-us/articles/360039818254-Create-overlays-in-your-prototypes | Open/Swap/Close overlay、七种位置 + 手动、点击外部关闭、背后遮罩、浮层动画 |
+| T34 | Figma 官方：互动组件 | https://help.figma.com/hc/en-us/articles/360061175334-Create-interactive-components-with-variants | Change to、变体交互随实例带入、Interactions / Variant interactions 分区、状态记忆 |
 
 ## 2 本轮真正搬进 Groma 的六组
 
@@ -62,3 +85,109 @@
   - 尺寸约束：Min W 360 / Max W 392 / Min H 120 / Max H 0。
   - 组件属性：实例显示 Boolean 开关与 Text 单行输入，主组件原值不变。
   - 截图：`shots/tutorial2-pixel.png`、`tutorial2-limits.png`、`tutorial2-component-props.png`、`tutorial2-size.png`。
+
+## 5 第二批：官方滚动 / 绝对定位 / 文本排版（2026-11-30）
+
+原文逐条记录与 15 张官方配图：`docs/Figma官方教程原样记录-滚动与排版.md`；配图目录 `docs/tutorial-assets/figma-2026-11-30/`。
+
+| 教程能力 | 教程证据 | Groma 落点 | 边界 |
+| --- | --- | --- | --- |
+| 内容超出画板才能滚 | T28 A3 | 滚动画板按内容外沿生成扩展底图，并夹取滚轮 | 只对 Frame |
+| Clip content | T28 A4 | 画板右栏“裁剪超出画板” | 与 overflow 分开 |
+| Overflow 四档 | T28 A5–A6 | 画板“滚动：无 / 垂直 / 水平 / 双向” | 只对画板生效 |
+| Scroll position 三档 | T28 A7–A8 | 子层“滚动位置：随父层 / 固定 / 吸顶” | 每层只能一种 |
+| Fixed | T28 A9 | 从底图剔除后透明贴回，始终原位；覆盖层置于最上 | 自动布局内必须先“忽略自动布局” |
+| Sticky | T28 A10 | 先随滚，到顶停住；嵌套时按直接父层上下界停靠/离开 | 只支持纵向滚动 |
+| Fixed/Scrolls 视觉分组 | T28 A9 配图 | 未做 Layers 分组，仅检查器标注 | 不假装有 |
+| Preserve / Reset scroll | T28 A11 | 原型连接“保持滚动位置”；播放器按画板记忆滚动，返回也恢复 | 只覆盖滚动位置，不含交互组件/视频状态 |
+| Ignore auto layout | T29 | 自动布局子层复选框；退出流、保留 x/y、父 Hug 不计、画布可拖 | 旧名 absolute position |
+| Truncate text | T30 C2 | 文本“截断文本”，超出最多行补 `…` | 固定宽度才按宽折行 |
+| Max lines | T30 C3 | 文本“最多行”1–100 | 未接 max height 互斥 |
+| Wrap style 三档 | T30 C4 | 文本“换行：自动 / 均衡 / 末行避孤” | 整层级；单行/Auto width 不生效 |
+| 两端对齐 | T31 Basics 配图第四档 | 对齐按钮第四枚，Canvas 按空格/逐字摊开，SVG `textLength` | 末行不参与 |
+| 垂直对齐三档 | T31 Typography 第 8 项 | 文本面板第二排“顶部/垂直居中/底部” | 只在文本框高度内计算 |
+| Decoration | T31 Basics | 同排“下划线 / 删除线”按钮 | 不做 `›` 里更多装饰 |
+| Letter case 四档 | T31 Basics / Details | “大小写：原始/全大写/全小写/首字母大写/小型大写” | 小型大写按 0.85 倍近似 |
+| Vertical trim | T31 Basics | “垂直裁剪”开关，文本上移并收紧 Auto height | 按字号比例近似，非字体度量 |
+| Hanging punctuation | T31 Details | “悬挂标点”开关，行首标点左移一个字符宽 | 只认常见中英引号/括号 |
+| Hanging lists | T31 Details | “悬挂列表”开关，序号画到框外，裁剪区外扩 | 与首行缩进叠加时前缀继续外挂 |
+| Paragraph indent | T31 Details | “首行缩进”数字，只收窄段落第一行 | 上限 500，且不超过框宽 60% |
+| List spacing | T31 Details 之外的面板项 | “列表间距”数字，仅列表样式生效并计入 Auto height | 不作用于无列表文本 |
+| Numbers / OpenType / Variable | T31 Details / Variable 配图 | 未做 | 需要字体特性与文本选区，Canvas 无对应能力，不做假开关 |
+
+验收：
+
+- `npx tsc --noEmit` 通过；全量 49 文件 / 342 tests 全绿。
+- 真实 EXE `教程三组验收.groma`：绝对定位 X=236/Y=18 且勾选；截断标题“换行=均衡、截断=开、最多行=2”，第二行末省略号；390×700 滚动画板下滚 700 后 Sticky 到顶、Fixed 底栏不动。
+- 截图：`shots/tutorial3-absolute.png`、`tutorial3-text.png`、`tutorial3-scroll-settings.png`、`tutorial3-sticky-setting.png`、`tutorial3-scroll-before.png`、`tutorial3-scroll-after.png`。
+
+第三批（2026-12-01，T31）：
+
+- `npx tsc --noEmit` 通过；全量 49 文件 / 347 tests 全绿（textLayout 7 项、schema 30 项）。
+- 真实 EXE `教程三组验收.groma`：悬挂样例“悬挂标点/悬挂列表=开、首行缩进=24、列表间距=10、段距=6”；大写标题“大小写=upper、下划线=开、画布全大写带下划线”；两端对齐按钮 `aria-pressed=true`；垂直居中样例“垂直居中=开、垂直裁剪=开”，文字落在 96 高框的垂直中线上。
+- 截图：`shots/tutorial3-type-indent.png`、`tutorial3-type-case.png`、`tutorial3-type-vertical.png`、`tutorial3-final.png`。
+## 6 第四批：演示视图与内联预览（2026-12-01）
+
+原文逐条记录与 9 张官方配图：`docs/Figma官方教程原样记录-演示视图与预览.md`；配图目录 `docs/tutorial-assets/figma-2026-12-01-preview/`。
+
+| 教程能力 | 教程证据 | Groma 落点 | 边界 |
+| --- | --- | --- | --- |
+| 顶栏 Preview / Present 两个入口 | T32 配图 figma-20 | 顶栏「演示」拆分按钮：主按钮进演示视图，箭头菜单给「演示（Ctrl+Alt+Enter）」「预览（Shift+Space）」 | 无 |
+| 内联预览浮层 | T32 Inline preview | `Shift+Space` 打开画布浮层，带工具条与可拖拽缩放 | 不跟随画布点选以外的自动跳转 |
+| 内联溢出菜单 | T32 配图 figma-23 | 缩放菜单五项：适应宽度、响应式、跟随原型、窗口缩到 100%、重置宽高比 | 响应式只铺满区域不重排 |
+| 演示视图顶栏 | T32 配图 figma-24/25 | 返回、流程侧栏、批注、流程名、分享、选项、全屏 | 分享/批注禁用并注明原因 |
+| 演示视图底部 | T32 配图 figma-26 | ‹ 计数 n / 总数 ›、设备下拉、重新开始 R | 无 |
+| 选项菜单分组 | T32 配图 figma-27 | 推荐组（实际尺寸 100%、响应式 Z）+ 其他缩放组（适应宽度、适应宽高、填满屏幕）+ 高级设置▸ + 隐藏界面 Ctrl\ | 离线可用/辅助功能禁用 |
+| 设备与设备缩放 | T32 配图 figma-28 | 8 档设备（官方分辨率）+ 适应屏幕 / 放大到填满 / 设备 100% + 显示设备框 | 设备选择不写回工程 |
+| Frame ordering and navigation | T32 正文 | 顶层面板按 x 再 y 排序；← → Space N 翻页；R 回流程起点 | 无历史栈，只按顺序 |
+| Hide UI | T32 Options menu | Ctrl+\ 隐藏顶栏与底栏，出现恢复提示，Esc 恢复 | 不改 URL |
+| 点击时显示提示 | T32 Options menu | 热区蓝色描边 + 脉冲 900ms | 无 |
+
+同批顺带修复（用户插话）：
+
+- 布尔运算结果外观改为继承**最上层源**的填充/描边/不透明度，布尔组插入**最上层源**的层级位置（此前取最底层，表现为“只显示下面的那个颜色”，且层级可能落到其它图层后面）。几何基准仍是底层源，差集语义保持“底层减上层”。
+- 验收：`布尔验收.groma` 两矩形并集整体为顶层深色 `#1F2937`，层树 `布尔测试板 → 圆形 C`、`并集 1`。
+
+第四批（2026-12-01，T32）验收：
+
+- `npx tsc --noEmit` 通过；全量 50 文件 / 359 tests 全绿（presentation 11 项、boolean 11 项）。
+- 真实 EXE `演示视图验收.groma`：流程列表 `["欢迎页"]`、计数 `1 / 3`、选项 7 项、高级 4 项、设备 12 项、Z 改变舞台宽度、→ 到 `2 / 3`、R 回 `1 / 3`、Ctrl+\ 隐藏与 Esc 恢复、点击提示出现 1 个热区、`Shift+Space` 内联预览溢出菜单 5 项，全部通过。
+- 截图：`shots/present-view.png`、`present-options.png`、`present-advanced.png`、`present-device.png`、`present-device-mac.png`、`present-next.png`、`present-bare.png`、`present-hints.png`、`preview-inline.png`、`preview-more.png`、`present-final.png`、`boolean-after.png`。
+
+
+## 7 第五批：原型浮层（2026-12-01）
+
+原文逐条记录与 4 张官方配图：`docs/Figma官方教程原样记录-原型浮层.md`；配图目录 `docs/tutorial-assets/figma-2026-12-01-overlay/`。
+
+| 教程能力 | 教程证据 | Groma 落点 | 边界 |
+| --- | --- | --- | --- |
+| 连接动作五类 | T33 Overlay actions + Prototype actions | 右栏「动作」：导航到 / 打开浮层 / 交换浮层 / 关闭浮层 / 返回 | 无 |
+| 设置落在浮层画板本身 | T33 Edit or delete an overlay | `SceneNode.overlay` 挂在浮层画板上，任何指向它的连接复用同一套设置 | 画布不画浮层角标 |
+| 位置七预设 + 手动 | T33 配图 figma-31 | 左上/顶部居中/右上/居中/左下/底部居中/右下/手动 X·Y | 不用图标按钮切换 |
+| Close when clicking outside | T33 配图 figma-31 | 「点击浮层外部关闭」勾选，点遮罩关闭栈顶 | 无 |
+| Add background behind overlay | T33 配图 figma-31 | 背后遮罩三档（无/变暗/模糊）+ 不透明度百分比 | 只支持黑色遮罩 |
+| 浮层动画 | T33 配图 figma-32 | 出现时 180ms 淡入上移；转场沿用瞬时/溶解/滑动/智能动画与时长 | 不接 Push / Move in 的逐层补间 |
+| Swap overlay 沿用原设置 | T33 Swap between overlays | 交换时保留位置与遮罩，只换内容；新画板自己的设置不生效 | 不进历史 |
+| Close overlay | T33 旁证 Prototype actions | 「关闭浮层」清空栈；Esc 先关浮层再退演示 | 无 |
+
+第五批（2026-12-01，T33）验收：
+
+- `npx tsc --noEmit` 通过；全量 51 文件 / 369 tests 全绿（overlay 10 项）。
+- 真实 EXE `浮层验收.groma`：浮层 300×220 居中（相对 0.115/0.359/0.769/0.282）、遮罩 0.45；交换为 300×180、遮罩 `blur(6px)` 0.2；关闭/点外部/Esc 后浮层均归零且不退出演示；检查器出现「浮层」组（动作 navigate、位置 center、遮罩 dim）。
+- 截图：`shots/overlay-menu.png`、`overlay-swap.png`、`overlay-inspector.png`、`overlay-final.png`。
+
+同批 UI 修整：演示视图与内联预览外壳由深色改为家族化浅色（纸感白 + 黄色品牌色），所有菜单、设备框、流程栏同步换色；`present-*` / `preview-*` 截图已重截。
+
+## 8 第六批：互动组件（2026-12-01）
+
+| 教程能力 | Groma 落点 | 边界 |
+| --- | --- | --- |
+| Change to 动作 | 右栏原型「动作」下拉新增「切换变体」；目标下拉在实例内时列出同变体集其它变体 | 目标必须是同一变体集 |
+| 变体交互随实例带入 | 实例根 `prototype` 切变体后保留（命令层补 prototype 继承） | 单层实例；嵌套父级变体切换留后续 |
+| hover / click / press | 沿用既有三触发方式 | 同触发方式的优先级规则未做 |
+| 演示自动切换 | 播放器维护本次演示的变体状态，`switch-variant` 重物化实例子树并重绘画面与热区 | 瞬时切换，不接 Smart Animate |
+| 状态记忆 | 演示期间记住实例当前变体，翻页回来仍在；换工程或改文档清空 | 未做跨实例共享与 Reset 开关 |
+
+验收：`互动组件验收.groma`（`tools/make-interactive-fixture.mjs`）+ `tools/cdp-interactive-audit.mjs`：热区标题含「切换到 状态=悬停」，指针移入后 `.proto-frame[data-variant-swap]` 出现 `btn-inst:btn-hover`，画面从黄底“悬停切换”变黑底“已悬停”。单测 `src/core/interactive.test.ts`。
+
+同批 UI 修整：删掉选中框顶部天线式旋转手柄与牵引虚线，旋转改为 Figma 式框外四角（6–26px 环带 + 弯曲双箭头光标）；八个缩放手柄统一 8×8 白底墨边方块；裁剪框手柄同步改白底墨边。

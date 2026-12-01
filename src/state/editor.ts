@@ -9,18 +9,21 @@ import {
   removePage as removePageFromDoc,
   renamePage as renamePageInDoc,
 } from '../core/pages';
-import type { ComponentNumericField, ComponentProperty, GromaDoc, Guide, ImageAsset, InstanceOverride, LibrarySource, NodeType, PathAnchor, PrototypeLink, Rect, SceneNode, Stroke, Style, StyleKind, VariableType } from '../core/types';
+import type { ComponentNumericField, ComponentProperty, GromaDoc, Guide, ImageAsset, InstanceOverride, LibrarySource, NodeType, OverlaySettings, PathAnchor, PrototypeLink, Rect, SceneNode, Stroke, Style, StyleKind, VariableType } from '../core/types';
 import { canCreateStyle, styleApplyPatch, styleFromNode, styleName, styleValuesPatch } from '../core/styles';
 import { clampScale, fitRect, zoomAt, type Viewport } from '../core/viewport';
 import type { ProjectUiState } from './project-ui';
 import type { ImportedNode, SvgImport } from '../io/importSvg';
 import { alignDeltas, alignToParentDeltas, distributeDeltas, type AlignMode, type DistributeMode } from '../core/align';
+import { buildLayerNames } from '../core/rename';
+import { pickStyle, type NodeStyle } from '../core/style';
 import { absolutePosition, absoluteRect, deepestFrame, selectionBounds, topLevelSelection } from '../core/geometry';
 import { shapePath, type ShapeKind } from '../core/shapes';
 import { nodePathContours, penContoursGeometry, type PenAnchor, type PenContour } from '../core/pen';
 import { vectorActionBuild, type BooleanOp, type VectorAction } from '../core/boolean';
 import { defaultAutoLayout, isAutoLayoutChild } from '../core/autoLayout';
 import { measureTextBox } from '../core/textFit';
+import { defaultOverlaySettings } from '../core/overlay';
 import { prototypeStart } from '../core/prototype';
 import { pageOfNode } from '../core/variants';
 import { ancestorInstance, instancePath, mergeInstanceOverride, nodeAtPath, overrideFromPatch } from '../core/instance';
@@ -28,6 +31,7 @@ import { componentPropertyOwner } from '../core/componentProperties';
 import { activeModeId, canAliasVariable, canBindVariable, defaultValueForType, materializeNodeVariables, materializeVariables, variableById, type VariableProp } from '../core/variables';
 
 export type Tool = 'move' | 'hand' | 'frame' | 'section' | 'rect' | 'ellipse' | 'text' | 'line' | 'arrow' | 'polygon' | 'star' | 'slice' | 'pen';
+export type PrototypeMode = 'present' | 'inline';
 export type SaveState = 'local' | 'saving' | 'saved' | 'error';
 
 interface PatchItem {
@@ -93,6 +97,8 @@ interface EditorState {
   cropId: string | null;
   /** 正在演示的起始画板；null 表示演示窗口关闭。 */
   prototypeStartId: string | null;
+  /** 演示形态：present = 独立演示视图，inline = 画布内浮层预览。 */
+  prototypeMode: PrototypeMode | null;
   leftOpen: boolean;
   rightOpen: boolean;
   /** 参考线是否显示；隐藏后也不参与吸附。 */
@@ -151,6 +157,7 @@ function freshState(): EditorState {
     tool: 'move',
     cropId: null,
     prototypeStartId: null,
+    prototypeMode: null,
     leftOpen: true,
     rightOpen: true,
     guidesVisible: true,
@@ -278,6 +285,8 @@ function commitPathContours(id: string, contours: PenContour[], silent: boolean,
   });
   return changed;
 }
+
+let styleClipboard: NodeStyle | null = null;
 
 export function getState(): EditorState {
   return state;
@@ -2598,11 +2607,9 @@ export const editor = {
       const patch = {
         prototype: targetId
           ? {
+              ...(previous ?? {}),
               targetId,
-              ...(previous?.trigger ? { trigger: previous.trigger } : { trigger: 'click' as const }),
-              ...(previous?.transition ? { transition: previous.transition } : {}),
-              ...(previous?.duration !== undefined ? { duration: previous.duration } : {}),
-              ...(previous?.direction ? { direction: previous.direction } : {}),
+              trigger: previous?.trigger ?? 'click',
             }
           : undefined,
       };
@@ -2633,17 +2640,50 @@ export const editor = {
     });
   },
 
-  openPrototype(startId?: string) {
+  setPrototypeAction(id: string, action: PrototypeLink['action']) {
+    set((s) => {
+      const node = s.doc.nodes[id];
+      if (!node || node.locked) return s;
+      const next: PrototypeLink = { ...(node.prototype ?? { targetId: '' }), action };
+      if (action === 'close-overlay' || action === 'back') next.targetId = node.prototype?.targetId ?? '';
+      const result = applyCommand(s.doc, { type: 'patch', id, patch: { prototype: next } });
+      if (!result.after) return s;
+      return {
+        ...s,
+        doc: result.doc,
+        past: [...s.past, { kind: 'patch', id, before: node, after: result.after } as HistoryEntry].slice(-200),
+        future: [],
+      };
+    });
+  },
+
+  setOverlaySettings(id: string, patch: Partial<OverlaySettings>) {
+    set((s) => {
+      const node = s.doc.nodes[id];
+      if (!node || node.type !== 'frame' || node.locked) return s;
+      const next: OverlaySettings = { ...(node.overlay ?? defaultOverlaySettings()), ...patch };
+      const result = applyCommand(s.doc, { type: 'patch', id, patch: { overlay: next } });
+      if (!result.after) return s;
+      return {
+        ...s,
+        doc: result.doc,
+        past: [...s.past, { kind: 'patch', id, before: node, after: result.after } as HistoryEntry].slice(-200),
+        future: [],
+      };
+    });
+  },
+
+  openPrototype(startId?: string, mode: PrototypeMode = 'present') {
     const current = state;
     const page = current.doc.pages.find((item) => item.id === current.pageId) ?? current.doc.pages[0];
     const explicit = startId ? current.doc.nodes[startId] : null;
     const start = explicit?.type === 'frame' ? explicit : prototypeStart(current.doc, page, current.selectedId);
     if (!start || start.type !== 'frame') return;
-    set((s) => ({ ...s, prototypeStartId: start.id }));
+    set((s) => ({ ...s, prototypeStartId: start.id, prototypeMode: mode }));
   },
 
   closePrototype() {
-    set((s) => ({ ...s, prototypeStartId: null }));
+    set((s) => ({ ...s, prototypeStartId: null, prototypeMode: null }));
   },
 
   moveLayoutOrder(direction: -1 | 1) {
@@ -2814,6 +2854,90 @@ export const editor = {
         future: [],
       };
     });
+  },
+
+  /** 水平/垂直翻转：改的是图层自身镜像标记，位置与尺寸不变，可与旋转叠加。 */
+  flipSelected(axis: 'x' | 'y'): boolean {
+    let changed = false;
+    set((s) => {
+      const ids = topLevelSelection(s.doc, s.selectedIds).filter((id) => s.doc.nodes[id]?.type !== 'page');
+      if (ids.length === 0) return s;
+      const patches = ids.map((id) => {
+        const node = s.doc.nodes[id];
+        return axis === 'x' ? { id, patch: { flipX: !node?.flipX } } : { id, patch: { flipY: !node?.flipY } };
+      });
+      const result = patchItems(s.doc, patches);
+      if (result.items.length === 0) return s;
+      changed = true;
+      return {
+        ...s,
+        doc: result.doc,
+        past: [...s.past, { kind: 'batch', items: result.items } as HistoryEntry].slice(-200),
+        future: [],
+      };
+    });
+    return changed;
+  },
+
+  /** 批量改名：模板里的 `{name}` `{n}` `{N}` 见 core/rename。 */
+  renameSelectedLayers(template: string, start = 1): boolean {
+    let changed = false;
+    set((s) => {
+      const ids = topLevelSelection(s.doc, s.selectedIds).filter((id) => s.doc.nodes[id]?.type !== 'page');
+      if (ids.length === 0) return s;
+      const names = buildLayerNames(
+        ids.map((id) => s.doc.nodes[id]?.name ?? ''),
+        template,
+        start,
+      );
+      if (!names) return s;
+      const result = patchItems(
+        s.doc,
+        ids.map((id, index) => ({ id, patch: { name: names[index] } })),
+      );
+      if (result.items.length === 0) return s;
+      changed = true;
+      return {
+        ...s,
+        doc: result.doc,
+        past: [...s.past, { kind: 'batch', items: result.items } as HistoryEntry].slice(-200),
+        future: [],
+      };
+    });
+    return changed;
+  },
+
+  /** 复制外观（填充/描边/效果/圆角），粘贴到其它选中层。 */
+  copyStyle(): boolean {
+    const s = getState();
+    const ids = topLevelSelection(s.doc, s.selectedIds).filter((id) => s.doc.nodes[id]?.type !== 'page');
+    const style = pickStyle(ids.length ? s.doc.nodes[ids[0]] : null);
+    if (!style) return false;
+    styleClipboard = style;
+    return true;
+  },
+
+  pasteStyle(): boolean {
+    if (!styleClipboard) return false;
+    const style = styleClipboard;
+    let changed = false;
+    set((s) => {
+      const ids = topLevelSelection(s.doc, s.selectedIds).filter((id) => s.doc.nodes[id]?.type !== 'page');
+      if (ids.length === 0) return s;
+      const result = patchItems(
+        s.doc,
+        ids.map((id) => ({ id, patch: { ...style } })),
+      );
+      if (result.items.length === 0) return s;
+      changed = true;
+      return {
+        ...s,
+        doc: result.doc,
+        past: [...s.past, { kind: 'batch', items: result.items } as HistoryEntry].slice(-200),
+        future: [],
+      };
+    });
+    return changed;
   },
 
   alignSelection(mode: AlignMode) {
@@ -3112,3 +3236,4 @@ export const editor = {
 export function selectedNode(s: EditorState): SceneNode | null {
   return s.selectedId ? (s.doc.nodes[s.selectedId] ?? null) : null;
 }
+

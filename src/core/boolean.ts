@@ -145,7 +145,33 @@ function parametricRing(node: SceneNode, origin: { x: number; y: number }): Ring
   return ring;
 }
 
+/** 节点旋转以自身包围盒中心为轴，与画布渲染一致；布尔运算必须带上，否则旋转后的形状会被当成未转。 */
+function rotateRingAroundCenter(ring: Ring, node: SceneNode, origin: { x: number; y: number }): Ring {
+  if (!node.rotation) return ring;
+  const cx = origin.x + node.w / 2;
+  const cy = origin.y + node.h / 2;
+  const rad = (node.rotation * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  return ring.map(([x, y]) => {
+    const dx = x - cx;
+    const dy = y - cy;
+    return [cx + dx * cos - dy * sin, cy + dx * sin + dy * cos] as [number, number];
+  });
+}
+
 export function nodeWorldRings(
+  doc: GromaDoc,
+  node: SceneNode,
+  options?: { ignoreCornerRadius?: boolean },
+): Ring[] {
+  const rings = rawWorldRings(doc, node, options);
+  if (!node.rotation) return rings;
+  const origin = absolutePosition(doc, node.id);
+  return rings.map((ring) => rotateRingAroundCenter(ring, node, origin));
+}
+
+function rawWorldRings(
   doc: GromaDoc,
   node: SceneNode,
   options?: { ignoreCornerRadius?: boolean },
@@ -437,6 +463,8 @@ export function vectorActionBuild(
   const sourceIds = orderByZ(doc, ids);
   const sourceNodes = sourceIds.map((sourceId) => doc.nodes[sourceId]).filter((node): node is SceneNode => Boolean(node));
   const first = sourceNodes[0];
+  // 结果的外观跟随最上层源（Figma 布尔组取顶层样式），几何仍以底层为基准。
+  const appearance = sourceNodes[sourceNodes.length - 1] ?? first;
   if (!first?.parentId) return { error: '对象没有父级' };
   const parentId = first.parentId;
   const prefix = ACTION_PREFIX[action];
@@ -492,9 +520,9 @@ export function vectorActionBuild(
       parentId,
       nextId(),
       nextName(),
-      first.fills,
-      first.strokes ?? [],
-      first.opacity,
+      appearance.fills,
+      appearance.strokes ?? [],
+      appearance.opacity,
       'nonzero',
     );
     if (!node) return { error: '拍平结果为空' };
@@ -587,9 +615,9 @@ export function vectorActionBuild(
     parentId,
     nextId(),
     nextName(),
-    first.fills,
-    first.strokes ?? [],
-    first.opacity,
+    appearance.fills,
+    appearance.strokes ?? [],
+    appearance.opacity,
     'evenodd',
   );
   if (!node) return { error: '布尔结果为空' };
@@ -780,3 +808,4 @@ export function refreshBooleanChain(doc: GromaDoc, startId: string): { doc: Grom
   }
   return { doc: next, changedIds: [...changed] };
 }
+

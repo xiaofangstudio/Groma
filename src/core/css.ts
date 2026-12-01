@@ -60,7 +60,10 @@ export function nodeCss(doc: GromaDoc, nodeId: string): string {
   lines.push(`height: ${round(node.h)}px;`);
   lines.push('box-sizing: border-box;');
   if (node.opacity < 1) lines.push(`opacity: ${round(node.opacity)};`);
-  if (node.rotation) lines.push(`transform: rotate(${round(node.rotation)}deg);`);
+  if (node.rotation || node.flipX || node.flipY) {
+    const parts = [node.rotation ? `rotate(${round(node.rotation)}deg)` : '', node.flipX ? 'scaleX(-1)' : '', node.flipY ? 'scaleY(-1)' : ''].filter(Boolean);
+    lines.push(`transform: ${parts.join(' ')};`);
+  }
   if (node.visible === false) lines.push('display: none;');
   if (node.clipContent) lines.push('overflow: hidden;');
   const radii = cornerRadiiOf(node);

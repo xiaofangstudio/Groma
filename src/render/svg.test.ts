@@ -152,6 +152,7 @@ describe('SVG 导出', () => {
       text: 'A < B & C',
       fontSize: 18,
       fontWeight: 600,
+      w: 120,
       fills: [{ type: 'solid', color: '#221C00', opacity: 1 }],
     };
     doc.nodes[frameId].children = ['text-a'];

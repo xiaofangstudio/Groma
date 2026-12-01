@@ -482,6 +482,53 @@ describe('场景校验', () => {
     expect(firstError(doc)).toContain('listStyle');
   });
 
+  it('文本装饰、大小写、垂直对齐与缩进合法，非法值被拒绝', () => {
+    const doc = brokenDoc();
+    const root = doc.nodes[doc.pages[0].rootId];
+    const source = doc.nodes[root.children[0]];
+    const text: SceneNode = {
+      ...source,
+      id: 'text-type',
+      type: 'text',
+      name: '排版',
+      parentId: source.id,
+      children: [],
+      text: 'Hello',
+      fontSize: 24,
+      fontWeight: 500,
+      align: 'justify',
+      verticalAlign: 'middle',
+      textDecoration: 'underline',
+      letterCase: 'capitalize',
+      hangingPunctuation: true,
+      hangingLists: true,
+      paragraphIndent: 16,
+      listSpacing: 8,
+    };
+    doc.nodes[text.id] = text;
+    source.children = [text.id];
+    expect(validateDoc(doc).ok).toBe(true);
+
+    text.verticalAlign = 'baseline' as SceneNode['verticalAlign'];
+    expect(firstError(doc)).toContain('verticalAlign');
+    text.verticalAlign = 'top';
+
+    text.textDecoration = 'overline' as SceneNode['textDecoration'];
+    expect(firstError(doc)).toContain('textDecoration');
+    text.textDecoration = undefined;
+
+    text.letterCase = 'title' as SceneNode['letterCase'];
+    expect(firstError(doc)).toContain('letterCase');
+    text.letterCase = undefined;
+
+    text.paragraphIndent = -1;
+    expect(firstError(doc)).toContain('paragraphIndent');
+    text.paragraphIndent = 0;
+
+    text.listSpacing = 999;
+    expect(firstError(doc)).toContain('listSpacing');
+  });
+
   it('接受投影与整层模糊并拒绝非法效果', () => {
     const doc = brokenDoc();
     const root = doc.nodes[doc.pages[0].rootId];

@@ -375,4 +375,22 @@ describe('自动布局', () => {
     next = reflowPageFrom(next, 'a');
     expect(next.nodes[frameOf(doc).id].w).toBe(260);
   });
+
+  it('忽略自动布局的子层不参与流，保持自身坐标且不计入 Hug 宽', () => {
+    const doc = docWithFrame();
+    box(doc, 'a', 100, 40);
+    box(doc, 'b', 100, 40);
+    const frame = frameOf(doc);
+    frame.layout = { ...defaultAutoLayout(), gap: 10, hugWidth: true };
+    doc.nodes.a.layoutPositioning = 'absolute';
+    doc.nodes.a.x = 42;
+    doc.nodes.a.y = 28;
+    const next = reflowPageFrom(doc, 'a');
+    expect(next.nodes.a.x).toBe(42);
+    expect(next.nodes.a.y).toBe(28);
+    expect(next.nodes.b.x).toBe(16);
+    expect(next.nodes[frameOf(doc).id].w).toBe(132);
+    expect(isAutoLayoutChild(next, 'a')).toBe(false);
+    expect(isAutoLayoutChild(next, 'b')).toBe(true);
+  });
 });

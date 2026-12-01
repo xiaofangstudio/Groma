@@ -46,7 +46,7 @@ function layoutChildren(nodes: Record<string, SceneNode>, parent: SceneNode): bo
   if (!layout) return false;
   const children = parent.children
     .map((id) => nodes[id])
-    .filter((child): child is SceneNode => Boolean(child && child.visible));
+    .filter((child): child is SceneNode => Boolean(child && child.visible && child.layoutPositioning !== 'absolute'));
   if (children.length === 0) return false;
 
   const horizontal = layout.mode === 'horizontal';
@@ -332,5 +332,5 @@ export function needsAutoLayoutReflow(doc: GromaDoc, id: string): boolean {
 export function isAutoLayoutChild(doc: GromaDoc, id: string): boolean {
   const node = doc.nodes[id];
   const parent = node?.parentId ? doc.nodes[node.parentId] : undefined;
-  return Boolean(parent?.layout);
+  return Boolean(parent?.layout && node?.layoutPositioning !== 'absolute');
 }

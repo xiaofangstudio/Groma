@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createDoc } from './doc';
-import { nearestFrame, prototypeHotspots, prototypeStart, smartAnimatePairs, topLevelFrames } from './prototype';
+import { nearestFrame, prototypeHotspots, prototypeScrollExtent, prototypeScrollLayers, prototypeStart, smartAnimatePairs, stickyTopInParent, topLevelFrames } from './prototype';
 import { validateDoc } from './schema';
 import type { GromaDoc, SceneNode } from './types';
 
@@ -159,5 +159,80 @@ describe('原型一期', () => {
     expect(result2.ok).toBe(false);
     if (result2.ok) throw new Error('expected invalid trigger');
     expect(result2.errors.join(' ')).toContain('click/hover/press');
+  });
+
+  it('滚动外沿取所有可见子层的最右/最下，不把画板自身算成负数', () => {
+    const doc = prototypeDoc();
+    const long: SceneNode = {
+      id: 'long',
+      type: 'rect',
+      name: '长内容',
+      parentId: 'frame-a',
+      children: [],
+      x: 30,
+      y: 400,
+      w: 120,
+      h: 220,
+      rotation: 0,
+      opacity: 1,
+      visible: true,
+      locked: false,
+      clipContent: false,
+      fills: [],
+      cornerRadius: 0,
+    };
+    doc.nodes.long = long;
+    doc.nodes['frame-a'].children.push('long');
+    expect(prototypeScrollExtent(doc, 'frame-a')).toEqual({ w: 400, h: 620 });
+  });
+
+  it('固定/吸顶层递归收集，遇到滚动层就停止，避免子树重复贴回', () => {
+    const doc = prototypeDoc();
+    const group: SceneNode = {
+      id: 'group',
+      type: 'group',
+      name: '卡片组',
+      parentId: 'frame-a',
+      children: ['sticky-child'],
+      x: 0,
+      y: 200,
+      w: 400,
+      h: 180,
+      rotation: 0,
+      opacity: 1,
+      visible: true,
+      locked: false,
+      clipContent: false,
+      fills: [],
+      cornerRadius: 0,
+    };
+    const stickyChild: SceneNode = {
+      ...group,
+      id: 'sticky-child',
+      type: 'rect',
+      name: '组内吸顶',
+      parentId: 'group',
+      children: ['sticky-grandchild'],
+      x: 20,
+      y: 40,
+      w: 200,
+      h: 40,
+      scrollPosition: 'sticky',
+    };
+    doc.nodes.group = group;
+    doc.nodes['sticky-child'] = stickyChild;
+    doc.nodes['frame-a'].children.push('group');
+    const layers = prototypeScrollLayers(doc, 'frame-a');
+    expect(layers).toHaveLength(1);
+    expect(layers[0].node.id).toBe('sticky-child');
+    expect(layers[0].parentId).toBe('group');
+  });
+
+  it('Sticky 先随父层滚动、到顶停住，父层滚出时一起离开', () => {
+    expect(stickyTopInParent(240, 200, 400, 40, 0, 300)).toBe(240);
+    expect(stickyTopInParent(240, 200, 400, 40, 150, 300)).toBe(90);
+    expect(stickyTopInParent(240, 200, 400, 40, 300, 300)).toBe(0);
+    expect(stickyTopInParent(240, 200, 400, 40, 380, 300)).toBe(-20);
+    expect(stickyTopInParent(40, 0, 300, 40, 30, 300)).toBe(10);
   });
 });

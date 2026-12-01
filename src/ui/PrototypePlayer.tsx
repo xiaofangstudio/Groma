@@ -1,10 +1,39 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
-import { prototypeHotspots, smartAnimatePairs } from '../core/prototype';
+import { absoluteRect } from '../core/geometry';
+import { prototypeHotspots, prototypeScrollExtent, prototypeScrollLayers, smartAnimatePairs, stickyTopInParent } from '../core/prototype';
+import { overlayBackdrop, overlayRect } from '../core/overlay';
+import {
+  deviceScaleBox,
+  findPresentationDevice,
+  nextScaleMode,
+  presentationDevices,
+  presentationFlows,
+  presentationOrder,
+  scaleBox,
+  scaleModeLabels,
+} from '../core/presentation';
+import type { DeviceScaleMode, PresentationScaleMode } from '../core/presentation';
 import type { PrototypeLink, SceneNode } from '../core/types';
+import type { GromaDoc } from '../core/types';
+import { applyCommand } from '../core/commands';
 import { preloadDocImages } from '../io/images';
-import { renderFramePng } from '../render/draw';
+import { renderFramePng, renderOverlayPng, renderScrollFramePng } from '../render/draw';
 import { editor, useEditor } from '../state/editor';
+import {
+  IconChevronLeft,
+  IconChevronRight,
+  IconClose,
+  IconComment,
+  IconDeviceFrame,
+  IconExpand,
+  IconExternal,
+  IconPlay,
+  IconRefresh,
+  IconShare,
+  IconSidebar,
+  IconSliders,
+} from './icons';
 
 type Motion = {
   kind: 'instant' | 'dissolve' | 'slide' | 'smart';
@@ -14,6 +43,16 @@ type Motion = {
   fromImage?: string;
   pairs?: ReturnType<typeof smartAnimatePairs>;
 };
+
+type Overlay = {
+  node: SceneNode;
+  rect: { x: number; y: number; w: number; h: number };
+  parentTop: number;
+  parentBottom: number;
+  image: string;
+};
+
+type Menu = 'none' | 'options' | 'advanced' | 'device' | 'more';
 
 function frameScale(frame: SceneNode): number {
   return Math.min(2, Math.max(0.5, 1600 / Math.max(frame.w, frame.h)));
@@ -27,187 +66,979 @@ function backgroundPosition(offset: number, free: number): string {
   return free > 0 ? `${(offset / free) * 100}%` : '0%';
 }
 
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
+
+/** 默认缩放：16:9 填满，宽于 1024 用实际尺寸，其余整幅装下（与 Figma 推荐规则一致）。 */
+function defaultScaleMode(frame: SceneNode): PresentationScaleMode {
+  if (Math.abs(frame.w / Math.max(1, frame.h) - 16 / 9) < 0.02) return 'fill-screen';
+  return frame.w > 1024 ? 'actual' : 'fit-width-height';
+}
+
+/** 最近的、声明了 Fixed/Sticky 的祖先（含自身），用于把热区放到底图之外。 */
+function scrollAnchor(doc: Record<string, SceneNode>, node: SceneNode, frameId: string): SceneNode | null {
+  let current: SceneNode | undefined = node;
+  while (current && current.id !== frameId) {
+    if (current.scrollPosition === 'fixed' || current.scrollPosition === 'sticky') return current;
+    current = current.parentId ? doc[current.parentId] : undefined;
+  }
+  return null;
+}
+
 export function PrototypePlayer() {
   const s = useEditor();
+  /** 互动组件在演示里切过的变体：实例 id → 当前变体 id，离开演示即丢弃。 */
+  const [variantDoc, setVariantDoc] = useState<GromaDoc | null>(null);
+  const [lastSwap, setLastSwap] = useState<string>('');
+  const variantSeq = useRef(0);
+  const doc = variantDoc ?? s.doc;
+  const inline = s.prototypeMode === 'inline';
+  const page = doc.pages.find((item) => item.id === s.pageId) ?? doc.pages[0];
   const startId = s.prototypeStartId;
+  const startNode = startId ? doc.nodes[startId] : null;
   const [currentId, setCurrentId] = useState(startId);
   const [history, setHistory] = useState<string[]>([]);
+  /** 浮层栈：元素是浮层画板 id，后者盖在前者之上。 */
+  const [overlayStack, setOverlayStack] = useState<string[]>([]);
   const [tick, setTick] = useState(0);
   const [motion, setMotion] = useState<Motion | null>(null);
+  const [scroll, setScroll] = useState({ x: 0, y: 0 });
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const scrollMemory = useRef(new Map<string, { x: number; y: number }>());
+  const pendingScroll = useRef<{ x: number; y: number } | null>(null);
 
-  useEffect(() => setCurrentId(startId), [startId]);
+  // 演示视图的可见选项，逐项对应 Figma 演示视图与内联预览。
+  const [scaleMode, setScaleMode] = useState<PresentationScaleMode>(() =>
+    startNode && startNode.type === 'frame' ? defaultScaleMode(startNode) : 'fit-width-height',
+  );
+  const [deviceId, setDeviceId] = useState('none');
+  const [deviceScale, setDeviceScale] = useState<DeviceScaleMode>('fit');
+  const [showDeviceFrame, setShowDeviceFrame] = useState(true);
+  const [shortcuts, setShortcuts] = useState(true);
+  const [showHints, setShowHints] = useState(false);
+  const [hideUI, setHideUI] = useState(false);
+  const [sidebar, setSidebar] = useState(!inline);
+  const [menu, setMenu] = useState<Menu>('none');
+  const [hintTick, setHintTick] = useState(0);
+  const [fullscreen, setFullscreen] = useState(Boolean(document.fullscreenElement));
+  const [follow, setFollow] = useState(false);
+  const [view, setView] = useState({ w: 1280, h: 800 });
+  const [inlineSize, setInlineSize] = useState({ w: 460, h: 520 });
+  const viewRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    pendingScroll.current = null;
+    setCurrentId(startId);
+    setHistory([]);
+    setOverlayStack([]);
+  }, [startId]);
+
+  // 工程被编辑或换了工程就丢掉演示期间的变体状态，避免旧变体串到新画面。
+  useEffect(() => {
+    setVariantDoc(null);
+    setLastSwap('');
+  }, [s.doc]);
+
   useEffect(() => {
     let alive = true;
-    void preloadDocImages(s.doc).then(() => {
+    void preloadDocImages(doc).then(() => {
       if (alive) setTick((value) => value + 1);
     });
     return () => {
       alive = false;
     };
-  }, [s.doc]);
+  }, [doc]);
+
+  useEffect(() => {
+    const element = viewRef.current;
+    if (!element) return;
+    const observer = new ResizeObserver((entries) => {
+      const rect = entries[0]?.contentRect;
+      if (rect) setView({ w: rect.width, h: rect.height });
+    });
+    observer.observe(element);
+    setView({ w: element.clientWidth, h: element.clientHeight });
+    return () => observer.disconnect();
+  }, [inline, hideUI]);
+
+  useEffect(() => {
+    const onFullscreen = () => setFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', onFullscreen);
+    return () => document.removeEventListener('fullscreenchange', onFullscreen);
+  }, []);
+
+  useEffect(() => {
+    if (!hintTick) return;
+    const timer = window.setTimeout(() => setHintTick(0), 900);
+    return () => window.clearTimeout(timer);
+  }, [hintTick]);
+
+  const frame = currentId ? doc.nodes[currentId] : null;
+  const frameId = frame?.id ?? '';
+  const overflow = frame?.type === 'frame' ? frame.scrollOverflow ?? 'none' : 'none';
+  const extent = useMemo(() => {
+    if (!frame || frame.type !== 'frame') return { w: 0, h: 0 };
+    return prototypeScrollExtent(doc, frame.id);
+  }, [frame, doc, tick]);
+  const scrollLayers = useMemo(
+    () => (frame && frame.type === 'frame' ? prototypeScrollLayers(doc, frame.id) : []),
+    [frame, doc],
+  );
+  const hiddenIds = useMemo(() => new Set(scrollLayers.map((item) => item.node.id)), [scrollLayers]);
+  const image = useMemo(() => {
+    if (!frame || frame.type !== 'frame') return null;
+    if (overflow === 'none') return renderFramePng(doc, frame.id, frameScale(frame), false, hiddenIds);
+    return renderScrollFramePng(doc, frame.id, frameScale(frame), extent.w, extent.h, hiddenIds);
+  }, [frame, doc, tick, overflow, extent.w, extent.h, hiddenIds]);
+  const plainImage = useMemo(() => {
+    if (!frame || frame.type !== 'frame') return null;
+    return renderFramePng(doc, frame.id, frameScale(frame), false);
+  }, [frame, doc, tick]);
+  const overlays = useMemo<Overlay[]>(() => {
+    if (!frame || frame.type !== 'frame') return [];
+    const frameRect = absoluteRect(doc, frame.id);
+    const list = scrollLayers
+      .map(({ node, parentId }) => {
+        const abs = absoluteRect(doc, node.id);
+        const parentAbs = absoluteRect(doc, parentId);
+        const rendered = renderOverlayPng(doc, node.id, frameScale(frame));
+        return {
+          node,
+          rect: { x: abs.x - frameRect.x, y: abs.y - frameRect.y, w: abs.w, h: abs.h },
+          parentTop: parentAbs.y - frameRect.y,
+          parentBottom: parentAbs.y - frameRect.y + parentAbs.h,
+          image: rendered?.dataUrl ?? '',
+        };
+      })
+      .filter((overlay) => overlay.image);
+    return [
+      ...list.filter((item) => item.node.scrollPosition === 'sticky'),
+      ...list.filter((item) => item.node.scrollPosition === 'fixed'),
+    ];
+  }, [frame, doc, tick, scrollLayers]);
+  const hotspots = useMemo(() => (frame ? prototypeHotspots(doc, frame.id) : []), [frame, doc]);
+  const flows = useMemo(() => (page ? presentationFlows(doc, page) : []), [doc, page]);
+  const order = useMemo(() => (page ? presentationOrder(doc, page) : []), [doc, page]);
+
+  useEffect(() => {
+    const next = pendingScroll.current ?? { x: 0, y: 0 };
+    pendingScroll.current = null;
+    setScroll({ x: clamp(next.x, 0, maxX), y: clamp(next.y, 0, maxY) });
+  }, [frameId]);
+
+  const maxX = frame && frame.type === 'frame' && (overflow === 'horizontal' || overflow === 'both') ? Math.max(0, extent.w - frame.w) : 0;
+  const maxY = frame && frame.type === 'frame' && (overflow === 'vertical' || overflow === 'both') ? Math.max(0, extent.h - frame.h) : 0;
+
+  useEffect(() => {
+    const element = scrollRef.current;
+    if (!element || overflow === 'none') return;
+    const onWheel = (event: WheelEvent) => {
+      const dx = maxX > 0 ? event.deltaX : 0;
+      const dy = maxY > 0 ? event.deltaY : 0;
+      if (dx === 0 && dy === 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setScroll((value) => ({
+        x: clamp(value.x + dx, 0, maxX),
+        y: clamp(value.y + dy, 0, maxY),
+      }));
+    };
+    element.addEventListener('wheel', onWheel, { passive: false });
+    return () => element.removeEventListener('wheel', onWheel);
+  }, [overflow, maxX, maxY]);
+
+  const jumpTo = (targetId: string, link?: PrototypeLink) => {
+    if (!frame) return;
+    const target = doc.nodes[targetId];
+    if (!target || target.type !== 'frame' || target.id === frame.id) return;
+    scrollMemory.current.set(frame.id, scroll);
+    pendingScroll.current = link?.preserveScroll ? scrollMemory.current.get(target.id) ?? scroll : { x: 0, y: 0 };
+    const kind = link?.transition ?? 'instant';
+    const fromRaster = kind === 'smart' ? plainImage : null;
+    setMotion({
+      kind,
+      direction: link?.direction ?? 'left',
+      duration: Math.max(0, Math.min(10000, link?.duration ?? 240)),
+      key: Date.now(),
+      fromImage: fromRaster?.dataUrl,
+      pairs: kind === 'smart' ? smartAnimatePairs(doc, frame.id, target.id) : undefined,
+    });
+    setHistory((items) => [...items, frame.id]);
+    setOverlayStack([]);
+    setCurrentId(target.id);
+    if (inline && follow) editor.select(target.id);
+  };
+
+  /** 按连接上的动作执行：导航 / 打开浮层 / 交换浮层 / 关闭浮层 / 返回 / 切换变体。 */
+  const runAction = (link: PrototypeLink, source?: SceneNode) => {
+    const target = doc.nodes[link.targetId];
+    const action = link.action ?? 'navigate';
+    if (action === 'change-variant') {
+      if (!source) return;
+      const targetVariant = target;
+      const targetSet = targetVariant?.variantSetId;
+      if (!targetSet) return;
+      // 从触发它的图层往上找同一个变体集的实例；嵌套实例也能改到外层组件的变体。
+      let cursor: SceneNode | null = source;
+      let instance: SceneNode | null = null;
+      while (cursor) {
+        if (cursor.componentOf) {
+          const master = doc.nodes[cursor.componentOf];
+          if (master && master.variantSetId === targetSet) {
+            instance = cursor;
+            break;
+          }
+        }
+        cursor = cursor.parentId ? doc.nodes[cursor.parentId] ?? null : null;
+      }
+      if (!instance) return;
+      try {
+        if (instance.componentOf === targetVariant.id) return;
+        const next = applyCommand(doc, {
+          type: 'switch-variant',
+          id: instance.id,
+          targetId: targetVariant.id,
+          makeId: (type) => `pv-${type}-${++variantSeq.current}`,
+        }).doc;
+        setVariantDoc(next);
+        setLastSwap(`${instance.id}:${targetVariant.id}`);
+      } catch {
+        // 变体切换失败保持当前画面，不打断演示
+      }
+      return;
+    }
+    if (action === 'close-overlay') {
+      setOverlayStack([]);
+      return;
+    }
+    if (action === 'open-overlay') {
+      if (target?.type !== 'frame') return;
+      setOverlayStack((items) => [...items, target.id]);
+      return;
+    }
+    if (action === 'swap-overlay') {
+      if (target?.type !== 'frame') return;
+      setOverlayStack((items) => (items.length ? [...items.slice(0, -1), target.id] : [target.id]));
+      return;
+    }
+    if (action === 'back') {
+      setOverlayStack([]);
+      const previous = history[history.length - 1];
+      if (previous) jumpTo(previous);
+      return;
+    }
+    jumpTo(link.targetId, link);
+  };
+
+  const step = (direction: -1 | 1) => {
+    if (!frame) return;
+    if (direction < 0) {
+      const previous = history[history.length - 1];
+      if (previous) {
+        jumpTo(previous);
+        return;
+      }
+    }
+    const index = order.indexOf(frame.id);
+    const neighbour = order[(index + direction + order.length) % Math.max(1, order.length)];
+    if (neighbour) jumpTo(neighbour);
+  };
+
+  const restart = () => {
+    const target = startId && doc.nodes[startId]?.type === 'frame' ? startId : order[0];
+    if (!target) return;
+    setHistory([]);
+    setOverlayStack([]);
+    setMotion(null);
+    pendingScroll.current = { x: 0, y: 0 };
+    setCurrentId(target);
+  };
+
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void document.documentElement.requestFullscreen?.();
+  };
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
+        if (overlayStack.length > 0) {
+          setOverlayStack((items) => items.slice(0, -1));
+          return;
+        }
+        if (menu !== 'none') {
+          setMenu('none');
+          return;
+        }
+        if (hideUI) {
+          setHideUI(false);
+          return;
+        }
         editor.closePrototype();
+        return;
+      }
+      if (event.ctrlKey || event.metaKey) {
+        if (event.key === '\\') {
+          event.preventDefault();
+          setHideUI((value) => !value);
+        }
+        return;
+      }
+      if (!shortcuts) return;
+      if (event.key === 'ArrowRight' || event.key === ' ' || event.key === 'n' || event.key === 'N') {
+        event.preventDefault();
+        step(1);
+      } else if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        step(-1);
+      } else if (event.key === 'r' || event.key === 'R') {
+        event.preventDefault();
+        restart();
+      } else if (event.key === 'z' || event.key === 'Z') {
+        event.preventDefault();
+        if (findPresentationDevice(deviceId).id !== 'none' && showDeviceFrame) {
+          setDeviceScale((mode) => (mode === 'fill' ? 'fit' : 'fill'));
+        } else {
+          setScaleMode((mode) => nextScaleMode(mode));
+        }
+      } else if (event.key === 'f' || event.key === 'F') {
+        event.preventDefault();
+        toggleFullscreen();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [s]);
-
-  const frame = currentId ? s.doc.nodes[currentId] : null;
-  const image = useMemo(() => {
-    if (!frame || frame.type !== 'frame') return null;
-    return renderFramePng(s.doc, frame.id, frameScale(frame), false);
-  }, [frame, s.doc, tick]);
-  const hotspots = useMemo(() => (frame ? prototypeHotspots(s.doc, frame.id) : []), [frame, s.doc]);
+  }, [shortcuts, hideUI, menu, order, frameId, history, deviceId, showDeviceFrame, overlayStack.length]);
 
   if (!frame || frame.type !== 'frame') return null;
 
-  const navigate = (link: PrototypeLink) => {
-    const target = s.doc.nodes[link.targetId];
-    if (!target || target.type !== 'frame' || target.id === frame.id) return;
-    const kind = link.transition ?? 'instant';
-    const fromRaster = kind === 'smart' ? renderFramePng(s.doc, frame.id, frameScale(frame), false) : null;
-    setMotion({
-      kind,
-      direction: link.direction ?? 'left',
-      duration: Math.max(0, Math.min(10000, link.duration ?? 240)),
-      key: Date.now(),
-      fromImage: fromRaster?.dataUrl,
-      pairs: kind === 'smart' ? smartAnimatePairs(s.doc, frame.id, target.id) : undefined,
-    });
-    setHistory((items) => [...items, frame.id]);
-    setCurrentId(target.id);
+  const staggerTop = (overlay: Overlay) => {
+    if (overlay.node.scrollPosition !== 'sticky') return overlay.rect.y;
+    return stickyTopInParent(overlay.rect.y, overlay.parentTop, overlay.parentBottom, overlay.rect.h, scroll.y, frame.h);
+  };
+  const anchorTop = (anchor: SceneNode) => {
+    if (anchor.scrollPosition !== 'sticky') return 0;
+    const abs = absoluteRect(doc, anchor.id);
+    const frameRect = absoluteRect(doc, frame.id);
+    const parentAbs = absoluteRect(doc, anchor.parentId ?? frame.id);
+    return (
+      stickyTopInParent(abs.y - frameRect.y, parentAbs.y - frameRect.y, parentAbs.y - frameRect.y + parentAbs.h, abs.h, scroll.y, frame.h) -
+      (abs.y - frameRect.y)
+    );
   };
 
+  const device = findPresentationDevice(deviceId);
+  const withDevice = device.id !== 'none' && showDeviceFrame;
+  const screenBox = withDevice ? { w: device.w, h: device.h } : { w: frame.w, h: frame.h };
+  const bezel = withDevice ? 14 : 0;
+  const box = { w: screenBox.w + bezel * 2, h: screenBox.h + bezel * 2 };
+  const stageSize = inline
+    ? scaleBox('fit-width-height', box, { w: Math.max(120, view.w - 32), h: Math.max(120, view.h - 32) })
+    : withDevice
+      ? deviceScaleBox(deviceScale, box, view)
+      : scaleBox(scaleMode, box, view);
+  const stageScale = stageSize.w / Math.max(1, box.w);
+  const screenW = Math.max(1, screenBox.w * stageScale);
+  const screenH = Math.max(1, screenBox.h * stageScale);
+  // 设备屏比设计大时，设计等比缩进屏里并居中（Figma 的设备框行为）。
+  const designScale = withDevice ? Math.min(screenW / Math.max(1, frame.w), screenH / Math.max(1, frame.h)) : stageScale;
+  const designW = Math.max(1, frame.w * designScale);
+  const designH = Math.max(1, frame.h * designScale);
   const motionClass =
     motion && motion.kind !== 'instant' && motion.kind !== 'smart'
       ? ` is-${motion.kind}${motion.kind === 'slide' ? ` is-${motion.direction}` : ''}`
       : '';
   const smart = motion?.kind === 'smart' ? motion : null;
+  const frameIndex = Math.max(0, order.indexOf(frame.id));
+  const flowIndex = Math.max(0, flows.findIndex((flow) => flow.id === startId) + 1);
+
+  const renderHotspot = (node: SceneNode, targetId: string, keyPrefix: string, style: CSSProperties) => {
+    const target = doc.nodes[targetId];
+    const action = node.prototype?.action ?? 'navigate';
+    const ok = action === 'change-variant' ? Boolean(target?.variantSetId) : Boolean(target?.type === 'frame');
+    const link = node.prototype;
+    const trigger = link?.trigger ?? 'click';
+    const fire = () => {
+      if (!link) return;
+      if (!ok && link.action !== 'close-overlay' && link.action !== 'back') return;
+      runAction(link, node);
+    };
+    const verb =
+      link?.action === 'open-overlay'
+        ? '打开浮层'
+        : link?.action === 'swap-overlay'
+          ? '交换浮层'
+          : link?.action === 'close-overlay'
+            ? '关闭浮层'
+            : link?.action === 'back'
+              ? '返回'
+              : link?.action === 'change-variant'
+                ? '切换到'
+                : '跳转到';
+    const label =
+      ok || link?.action === 'close-overlay' || link?.action === 'back'
+        ? `${verb} ${target?.name ?? ''}`.trim()
+        : '目标画板已失效';
+    return (
+      <button
+        key={`${keyPrefix}${node.id}`}
+        type="button"
+        className={`proto-hotspot${hintTick ? ' is-hint' : ''}`}
+        title={label}
+        aria-label={label}
+        disabled={!ok && link?.action !== 'close-overlay' && link?.action !== 'back'}
+        onClick={() => {
+          if (trigger === 'click') fire();
+        }}
+        onPointerEnter={() => {
+          if (trigger === 'hover') fire();
+        }}
+        onPointerDown={() => {
+          if (trigger === 'press') fire();
+        }}
+        style={style}
+      />
+    );
+  };
+
+  const stage = (
+    <div
+      key={`${frame.id}-${motion?.key ?? 0}`}
+      ref={scrollRef}
+      className={`proto-frame${frame.h > frame.w ? ' is-device' : ''}${motionClass}${overflow !== 'none' ? ' is-scrollable' : ''}`}
+      data-variant-swap={lastSwap || undefined}
+      style={{
+        width: '100%',
+        height: '100%',
+        animationDuration: motion && motion.kind !== 'instant' ? `${motion.duration}ms` : undefined,
+      }}
+      onMouseDown={(event) => {
+        if (!showHints) return;
+        if ((event.target as HTMLElement).closest('.proto-hotspot')) return;
+        setHintTick((value) => value + 1);
+      }}
+    >
+      <div
+        className="proto-scroll-content"
+        style={{
+          width: percent(extent.w, frame.w),
+          height: percent(extent.h, frame.h),
+          left: `${-(scroll.x / Math.max(1, frame.w)) * 100}%`,
+          top: `${-(scroll.y / Math.max(1, frame.h)) * 100}%`,
+        }}
+      >
+        {image ? (
+          <img className="proto-base-frame" src={image.dataUrl} alt={frame.name} draggable={false} />
+        ) : (
+          <div className="proto-error">画板渲染失败</div>
+        )}
+        {hotspots
+          .filter(({ node }) => !scrollAnchor(doc.nodes, node, frame.id))
+          .map(({ node, targetId, rect }) =>
+            renderHotspot(node, targetId, '', {
+              left: `${(rect.x / Math.max(1, extent.w)) * 100}%`,
+              top: `${(rect.y / Math.max(1, extent.h)) * 100}%`,
+              width: `${(rect.w / Math.max(1, extent.w)) * 100}%`,
+              height: `${(rect.h / Math.max(1, extent.h)) * 100}%`,
+            }),
+          )}
+      </div>
+      {overlays.map((overlay) => (
+        <img
+          key={`overlay-${overlay.node.id}`}
+          className="proto-fixed-layer"
+          src={overlay.image}
+          alt=""
+          draggable={false}
+          style={{
+            left: percent(overlay.rect.x, frame.w),
+            top: percent(staggerTop(overlay), frame.h),
+            width: percent(overlay.rect.w, frame.w),
+            height: percent(overlay.rect.h, frame.h),
+            transform: overlay.node.rotation ? `rotate(${overlay.node.rotation}deg)` : undefined,
+          }}
+        />
+      ))}
+      {smart?.fromImage ? (
+        <img
+          className="proto-base-frame proto-smart-source"
+          src={smart.fromImage}
+          alt=""
+          draggable={false}
+          style={{ animationDuration: `${smart.duration}ms` }}
+        />
+      ) : null}
+      {smart && plainImage
+        ? (smart.pairs ?? []).map((pair) => {
+            const dx = pair.from.x - pair.to.x;
+            const dy = pair.from.y - pair.to.y;
+            const sx = pair.from.w / Math.max(1, pair.to.w);
+            const sy = pair.from.h / Math.max(1, pair.to.h);
+            return (
+              <div
+                key={pair.key}
+                className="proto-smart-layer"
+                title={pair.name}
+                style={
+                  {
+                    left: percent(pair.to.x, frame.w),
+                    top: percent(pair.to.y, frame.h),
+                    width: percent(pair.to.w, frame.w),
+                    height: percent(pair.to.h, frame.h),
+                    backgroundImage: `url(${plainImage.dataUrl})`,
+                    backgroundSize: `${(frame.w / Math.max(1, pair.to.w)) * 100}% ${(frame.h / Math.max(1, pair.to.h)) * 100}%`,
+                    backgroundPosition: `${backgroundPosition(pair.to.x, frame.w - pair.to.w)} ${backgroundPosition(pair.to.y, frame.h - pair.to.h)}`,
+                    animationDuration: `${smart.duration}ms`,
+                    '--smart-dx': `${(dx / Math.max(1, pair.to.w)) * 100}%`,
+                    '--smart-dy': `${(dy / Math.max(1, pair.to.h)) * 100}%`,
+                    '--smart-sx': String(sx),
+                    '--smart-sy': String(sy),
+                    '--smart-opacity': String(pair.fromOpacity),
+                  } as CSSProperties & Record<string, string>
+                }
+              />
+            );
+          })
+        : null}
+      {hotspots
+        .filter(({ node }) => scrollAnchor(doc.nodes, node, frame.id))
+        .map(({ node, targetId, rect }) => {
+          const anchor = scrollAnchor(doc.nodes, node, frame.id);
+          const offset = anchor ? anchorTop(anchor) : 0;
+          return renderHotspot(node, targetId, 'fixed-', {
+            left: percent(rect.x, frame.w),
+            top: percent(rect.y + offset, frame.h),
+            width: percent(rect.w, frame.w),
+            height: percent(rect.h, frame.h),
+          });
+        })}
+      {overflow !== 'none' && maxY > 0 ? (
+        <span className="proto-scroll-rail" aria-hidden="true">
+          <span
+            className="proto-scroll-thumb"
+            style={{
+              height: `${Math.max(18, (frame.h / extent.h) * 100)}%`,
+              transform: `translateY(${(scroll.y / Math.max(1, maxY)) * (100 / Math.max(0.18, frame.h / extent.h) - 100)}%)`,
+            }}
+          />
+        </span>
+      ) : null}
+    </div>
+  );
+
+  const overlayImages = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof renderFramePng>>();
+    for (const id of overlayStack) {
+      const node = doc.nodes[id];
+      if (node?.type === 'frame') map.set(id, renderFramePng(doc, id, frameScale(node), false));
+    }
+    return map;
+  }, [overlayStack, doc, tick]);
+
+  const overlayLayers = overlayStack.map((overlayId, index) => {
+    const node = doc.nodes[overlayId];
+    if (!node || node.type !== 'frame') return null;
+    const settings = node.overlay ?? { position: 'center' as const };
+    const box = overlayRect(frame, node, settings);
+    const shot = overlayImages.get(node.id) ?? null;
+    const spots = prototypeHotspots(doc, node.id);
+    const backdrop = overlayBackdrop(settings);
+    const outsideClose = Boolean(settings.closeOnClickOutside);
+    return (
+      <div key={`ov-${overlayId}-${index}`} className="pv-overlay" style={{ zIndex: 10 + index }}>
+        <div
+          className={`pv-overlay-scrim${backdrop.blur ? ' is-blur' : ''}`}
+          style={{
+            background: backdrop.color,
+            opacity: backdrop.opacity,
+            backdropFilter: backdrop.blur ? `blur(${backdrop.blur}px)` : undefined,
+            pointerEvents: outsideClose ? 'auto' : backdrop.opacity > 0 ? 'auto' : 'none',
+          }}
+          onMouseDown={() => {
+            if (outsideClose) setOverlayStack((items) => items.slice(0, -1));
+          }}
+        />
+        <div
+          className="pv-overlay-frame"
+          style={{
+            left: percent(box.x, frame.w),
+            top: percent(box.y, frame.h),
+            width: percent(box.w, frame.w),
+            height: percent(box.h, frame.h),
+          }}
+        >
+          {shot ? <img className="proto-base-frame" src={shot.dataUrl} alt={node.name} draggable={false} /> : null}
+          {spots.map(({ node: hotspot, targetId, rect }) =>
+            renderHotspot(hotspot, targetId, `ov${index}-`, {
+              left: percent(rect.x, Math.max(1, node.w)),
+              top: percent(rect.y, Math.max(1, node.h)),
+              width: percent(rect.w, Math.max(1, node.w)),
+              height: percent(rect.h, Math.max(1, node.h)),
+            }),
+          )}
+        </div>
+      </div>
+    );
+  });
+
+  const designStage = (
+    <>
+      {stage}
+      {overlayLayers}
+    </>
+  );
+
+  const closeMenus = () => setMenu('none');
+  const optionsMenu = (
+    <div className="pv-menu" role="menu" aria-label="演示选项">
+      {withDevice ? (
+        <>
+          <button type="button" className="pv-menu-item" onClick={() => { setDeviceScale('fit'); closeMenus(); }}>
+            <span className="pv-menu-check">{deviceScale === 'fit' ? '✓' : ''}</span>
+            <IconDeviceFrame size={14} />
+            <span className="pv-menu-label">固定尺寸</span>
+          </button>
+          <button type="button" className="pv-menu-item" onClick={() => { setDeviceScale('fill'); closeMenus(); }}>
+            <span className="pv-menu-check">{deviceScale === 'fill' ? '✓' : ''}</span>
+            <IconFitIcon />
+            <span className="pv-menu-label">响应式</span>
+          </button>
+        </>
+      ) : (
+        <>
+          <div className="pv-menu-title">推荐</div>
+          {scaleModeLabels.slice(0, 2).map(({ mode, label }) => (
+            <button key={mode} type="button" className="pv-menu-item" onClick={() => { setScaleMode(mode); closeMenus(); }}>
+              <span className="pv-menu-check">{scaleMode === mode ? '✓' : ''}</span>
+              <IconFitIcon />
+              <span className="pv-menu-label">{label}</span>
+              {mode === 'responsive' ? <span className="pv-menu-key">Z</span> : null}
+            </button>
+          ))}
+          <div className="pv-menu-title">其他缩放选项</div>
+          {scaleModeLabels.slice(2).map(({ mode, label }) => (
+            <button key={mode} type="button" className="pv-menu-item" onClick={() => { setScaleMode(mode); closeMenus(); }}>
+              <span className="pv-menu-check">{scaleMode === mode ? '✓' : ''}</span>
+              <IconFitIcon />
+              <span className="pv-menu-label">{label}</span>
+            </button>
+          ))}
+        </>
+      )}
+      <div className="pv-menu-sep" />
+      <button type="button" className="pv-menu-item" onClick={() => setMenu('advanced')}>
+        <span className="pv-menu-check" />
+        高级设置
+        <IconChevronRight size={13} />
+      </button>
+      <button type="button" className="pv-menu-item" onClick={() => { setHideUI(true); closeMenus(); }}>
+        <span className="pv-menu-check" />
+        隐藏界面
+        <span className="pv-menu-key">Ctrl \</span>
+      </button>
+    </div>
+  );
+
+  const advancedMenu = (
+    <div className="pv-menu is-sub" role="menu" aria-label="高级设置">
+      <button type="button" className="pv-menu-item" onClick={() => setShortcuts((value) => !value)}>
+        <span className="pv-menu-check">{shortcuts ? '✓' : ''}</span>
+        启用快捷键
+      </button>
+      <button type="button" className="pv-menu-item" onClick={() => setShowHints((value) => !value)}>
+        <span className="pv-menu-check">{showHints ? '✓' : ''}</span>
+        点击时显示提示
+      </button>
+      <button type="button" className="pv-menu-item" disabled title="Groma 暂无读屏与辅助技术桥接">
+        <span className="pv-menu-check" />
+        辅助功能控制…
+      </button>
+      <button type="button" className="pv-menu-item" disabled title="Groma 暂无云端缓存，离线包待账号体系">
+        <span className="pv-menu-check" />
+        离线可用
+      </button>
+    </div>
+  );
+
+  const deviceMenu = (
+    <div className="pv-menu is-up" role="menu" aria-label="设备">
+      <div className="pv-menu-title">设备</div>
+      {presentationDevices.map((item) => (
+        <button
+          key={item.id}
+          type="button"
+          className="pv-menu-item"
+          onClick={() => {
+            setDeviceId(item.id);
+            closeMenus();
+          }}
+        >
+          <span className="pv-menu-check">{deviceId === item.id ? '✓' : ''}</span>
+          <IconDeviceFrame size={14} />
+          <span className="pv-menu-label">{item.name}</span>
+          {item.w ? <span className="pv-menu-key">{item.w}×{item.h}</span> : null}
+        </button>
+      ))}
+      <div className="pv-menu-sep" />
+      <button type="button" className="pv-menu-item" onClick={() => { setDeviceScale('fit'); closeMenus(); }}>
+        <span className="pv-menu-check">{deviceScale === 'fit' ? '✓' : ''}</span>
+        适应屏幕
+      </button>
+      <button type="button" className="pv-menu-item" onClick={() => { setDeviceScale('fill'); closeMenus(); }}>
+        <span className="pv-menu-check">{deviceScale === 'fill' ? '✓' : ''}</span>
+        放大到填满屏幕
+        <span className="pv-menu-key">Z</span>
+      </button>
+      <button type="button" className="pv-menu-item" onClick={() => { setDeviceScale('actual'); closeMenus(); }}>
+        <span className="pv-menu-check">{deviceScale === 'actual' ? '✓' : ''}</span>
+        设备 100%
+      </button>
+      <div className="pv-menu-sep" />
+      <button type="button" className="pv-menu-item" onClick={() => setShowDeviceFrame((value) => !value)}>
+        <span className="pv-menu-check">{showDeviceFrame ? '✓' : ''}</span>
+        显示设备框
+      </button>
+    </div>
+  );
+
+  const moreMenu = (
+    <div className="pv-menu is-up" role="menu" aria-label="预览缩放">
+      <button type="button" className="pv-menu-item" onClick={() => { setScaleMode('fit-width'); closeMenus(); }}>
+        <span className="pv-menu-check">{scaleMode === 'fit-width' ? '✓' : ''}</span>
+        <IconFitIcon />
+        适应宽度
+      </button>
+      <button type="button" className="pv-menu-item" onClick={() => { setScaleMode('responsive'); closeMenus(); }}>
+        <span className="pv-menu-check">{scaleMode === 'responsive' ? '✓' : ''}</span>
+        <IconFitIcon />
+        <span className="pv-menu-label">响应式</span>
+      </button>
+      <div className="pv-menu-sep" />
+      <button type="button" className="pv-menu-item" onClick={() => setFollow((value) => !value)}>
+        <span className="pv-menu-check">{follow ? '✓' : ''}</span>
+        跟随原型
+      </button>
+      <button
+        type="button"
+        className="pv-menu-item"
+        onClick={() => {
+          setInlineSize({ w: Math.round(frame.w), h: Math.round(frame.h) });
+          closeMenus();
+        }}
+      >
+        <span className="pv-menu-check" />
+        窗口缩到 100%
+      </button>
+      <button
+        type="button"
+        className="pv-menu-item"
+        onClick={() => {
+          setInlineSize((size) => ({ w: size.w, h: Math.round((size.w * frame.h) / Math.max(1, frame.w)) }));
+          closeMenus();
+        }}
+      >
+        <span className="pv-menu-check" />
+        重置宽高比
+      </button>
+    </div>
+  );
+
+  const menuOverlay =
+    menu === 'none' ? null : (
+      <>
+        <div className="pv-veil" onMouseDown={closeMenus} />
+        {menu === 'options' ? optionsMenu : null}
+        {menu === 'advanced' ? advancedMenu : null}
+        {menu === 'device' ? deviceMenu : null}
+        {menu === 'more' ? moreMenu : null}
+      </>
+    );
+
+  if (inline) {
+    return (
+      <div className="proto-backdrop is-inline">
+        <div className="pv-inline" style={{ width: inlineSize.w, height: inlineSize.h }}>
+          <div className="pv-inline-bar">
+            <button type="button" className="pv-icon" title="上一屏（←）" aria-label="上一屏" onClick={() => step(-1)}>
+              <IconChevronLeft size={14} />
+            </button>
+            <button type="button" className="pv-icon" title="下一屏（→）" aria-label="下一屏" onClick={() => step(1)}>
+              <IconChevronRight size={14} />
+            </button>
+            <button type="button" className="pv-icon" title="重新开始（R）" aria-label="重新开始" onClick={restart}>
+              <IconRefresh size={14} />
+            </button>
+            <span className="pv-inline-name">{frame.name}</span>
+            <button
+              type="button"
+              className="pv-icon"
+              title="缩放与预览选项"
+              aria-label="缩放与预览选项"
+              aria-expanded={menu === 'more'}
+              onClick={() => setMenu(menu === 'more' ? 'none' : 'more')}
+            >
+              <IconSliders size={14} />
+            </button>
+            <button
+              type="button"
+              className="pv-icon"
+              title="在演示视图打开（Ctrl+Alt+Enter）"
+              aria-label="在演示视图打开"
+              onClick={() => editor.openPrototype(frame.id, 'present')}
+            >
+              <IconExternal size={14} />
+            </button>
+            <button type="button" className="pv-icon" title="关闭预览（Esc）" aria-label="关闭预览" onClick={() => editor.closePrototype()}>
+              <IconClose size={14} />
+            </button>
+          </div>
+          <div className="pv-inline-stage" ref={viewRef}>
+            <div className="pv-device" style={{ width: stageSize.w, height: stageSize.h, padding: bezel * stageScale }}>
+              <div className="pv-screen" style={{ width: screenW, height: screenH }}><div className="pv-design" style={{ width: designW, height: designH }}>{designStage}</div></div>
+            </div>
+          </div>
+          {menuOverlay}
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <div className="proto-backdrop" role="dialog" aria-modal="true" aria-label="原型演示">
-      <div className="proto-card" onMouseDown={(event) => event.stopPropagation()}>
-        <div className="proto-bar">
+    <div className={`pv-backdrop${hideUI ? ' is-bare' : ''}`} role="dialog" aria-modal="true" aria-label="原型演示">
+      {!hideUI ? (
+        <header className="pv-top">
+          <button type="button" className="pv-brand" title="返回编辑器" aria-label="返回编辑器" onClick={() => editor.closePrototype()}>
+            G
+          </button>
           <button
             type="button"
-            className="proto-icon-btn"
-            title="返回上一屏"
-            aria-label="返回上一屏"
-            disabled={history.length === 0}
-            onClick={() => {
-              const previous = history[history.length - 1];
-              if (!previous) return;
-              setHistory((items) => items.slice(0, -1));
-              setCurrentId(previous);
-            }}
+            className="pv-icon is-light"
+            title="流程侧栏"
+            aria-label="流程侧栏"
+            aria-pressed={sidebar}
+            onClick={() => setSidebar((value) => !value)}
           >
-            ←
+            <IconSidebar size={16} />
           </button>
-          <span className="proto-name">{frame.name}</span>
-          <span className="proto-count">{hotspots.length} 个热区</span>
-          <button type="button" className="proto-close" title="关闭演示" aria-label="关闭演示" onClick={() => editor.closePrototype()}>
-            ×
+          <button type="button" className="pv-icon is-light" disabled title="Groma 暂无批注模型，等批注层落地再开">
+            <IconComment size={16} />
           </button>
-        </div>
-        <div className="proto-stage">
-          <div
-            key={`${frame.id}-${motion?.key ?? 0}`}
-            className={`proto-frame${frame.h > frame.w ? ' is-device' : ''}${motionClass}`}
-            style={{
-              aspectRatio: `${frame.w} / ${frame.h}`,
-              width: `min(92vw, 1400px, ${(84 * frame.w) / frame.h}vh)`,
-              animationDuration: motion && motion.kind !== 'instant' ? `${motion.duration}ms` : undefined,
-            }}
+          <span className="pv-top-spacer" />
+          <span className="pv-flow-label">{flows[flowIndex - 1]?.name ?? frame.name}</span>
+          <button type="button" className="pv-share" disabled title="Groma 暂无云端分享，等待账号体系">
+            <IconShare size={14} />
+            分享原型
+          </button>
+          <button
+            type="button"
+            className="pv-icon is-light"
+            title="演示选项"
+            aria-label="演示选项"
+            aria-expanded={menu === 'options'}
+            onClick={() => setMenu(menu === 'options' ? 'none' : 'options')}
           >
-            {image ? (
-              <img className="proto-base-frame" src={image.dataUrl} alt={frame.name} draggable={false} />
-            ) : (
-              <div className="proto-error">画板渲染失败</div>
-            )}
-            {smart?.fromImage ? (
-              <img
-                className="proto-base-frame proto-smart-source"
-                src={smart.fromImage}
-                alt=""
-                draggable={false}
-                style={{ animationDuration: `${smart.duration}ms` }}
-              />
-            ) : null}
-            {smart && image
-              ? (smart.pairs ?? []).map((pair) => {
-                  const dx = pair.from.x - pair.to.x;
-                  const dy = pair.from.y - pair.to.y;
-                  const sx = pair.from.w / Math.max(1, pair.to.w);
-                  const sy = pair.from.h / Math.max(1, pair.to.h);
-                  return (
-                    <div
-                      key={pair.key}
-                      className="proto-smart-layer"
-                      title={pair.name}
-                      style={
-                        {
-                          left: percent(pair.to.x, frame.w),
-                          top: percent(pair.to.y, frame.h),
-                          width: percent(pair.to.w, frame.w),
-                          height: percent(pair.to.h, frame.h),
-                          backgroundImage: `url(${image.dataUrl})`,
-                          backgroundSize: `${(frame.w / Math.max(1, pair.to.w)) * 100}% ${(frame.h / Math.max(1, pair.to.h)) * 100}%`,
-                          backgroundPosition: `${backgroundPosition(pair.to.x, frame.w - pair.to.w)} ${backgroundPosition(pair.to.y, frame.h - pair.to.h)}`,
-                          animationDuration: `${smart.duration}ms`,
-                          '--smart-dx': `${(dx / Math.max(1, pair.to.w)) * 100}%`,
-                          '--smart-dy': `${(dy / Math.max(1, pair.to.h)) * 100}%`,
-                          '--smart-sx': String(sx),
-                          '--smart-sy': String(sy),
-                          '--smart-opacity': String(pair.fromOpacity),
-                        } as CSSProperties & Record<string, string>
-                      }
-                    />
-                  );
-                })
-              : null}
-            {hotspots.map(({ node, targetId, rect }) => {
-              const target = s.doc.nodes[targetId];
-              const ok = Boolean(target?.type === 'frame');
-              const link = node.prototype;
-              const trigger = link?.trigger ?? 'click';
-              const fire = () => {
-                if (link && ok) navigate(link);
-              };
-              return (
-                <button
-                  key={node.id}
-                  type="button"
-                  className="proto-hotspot"
-                  title={ok ? `跳转到 ${target.name}` : '目标画板已失效'}
-                  aria-label={ok ? `跳转到 ${target.name}` : '目标画板已失效'}
-                  disabled={!ok}
-                  onClick={() => {
-                    if (trigger === 'click') fire();
-                  }}
-                  onPointerEnter={() => {
-                    if (trigger === 'hover') fire();
-                  }}
-                  onPointerDown={() => {
-                    if (trigger === 'press') fire();
-                  }}
-                  style={{
-                    left: `${(rect.x / frame.w) * 100}%`,
-                    top: `${(rect.y / frame.h) * 100}%`,
-                    width: `${(rect.w / frame.w) * 100}%`,
-                    height: `${(rect.h / frame.h) * 100}%`,
-                  }}
-                />
-              );
-            })}
+            <IconSliders size={16} />
+          </button>
+          <button
+            type="button"
+            className="pv-icon is-light"
+            title={fullscreen ? '退出全屏（F）' : '全屏（F）'}
+            aria-label="全屏"
+            aria-pressed={fullscreen}
+            onClick={toggleFullscreen}
+          >
+            <IconExpand size={16} />
+          </button>
+        </header>
+      ) : null}
+      <div className="pv-body">
+        {sidebar && !hideUI ? (
+          <aside className="pv-side">
+            <div className="pv-side-head">
+              流程
+              <button type="button" className="pv-icon" title="收起侧栏" aria-label="收起侧栏" onClick={() => setSidebar(false)}>
+                <IconClose size={13} />
+              </button>
+            </div>
+            {flows.map((flow, index) => (
+              <button
+                key={flow.id}
+                type="button"
+                className="pv-flow"
+                aria-pressed={flow.id === startId}
+                onClick={() => {
+                  setCurrentId(flow.id);
+                  setHistory([]);
+                  setMotion(null);
+                }}
+              >
+                <span className="pv-flow-check">{flow.id === startId ? '✓' : ''}</span>
+                <span className="pv-flow-name">{flow.name || `流程 ${index + 1}`}</span>
+              </button>
+            ))}
+            <div className="pv-flow-desc">{flows[flowIndex - 1]?.description ?? '无描述'}</div>
+          </aside>
+        ) : null}
+        <div className="pv-viewport" ref={viewRef}>
+          <div className={`pv-device${withDevice ? ' has-frame' : ''}`} style={{ width: stageSize.w, height: stageSize.h, padding: bezel * stageScale }}>
+            <div className="pv-screen" style={{ width: screenW, height: screenH }}><div className="pv-design" style={{ width: designW, height: designH }}>{designStage}</div></div>
           </div>
         </div>
-        <div className="proto-hint">点击 / 悬停 / 按下热区触发 · 支持溶解、滑动与智能动画 · Esc 退出</div>
       </div>
+      {!hideUI ? (
+        <footer className="pv-bottom">
+          <div className="pv-nav">
+            <button type="button" className="pv-round" title="上一屏（←）" aria-label="上一屏" onClick={() => step(-1)}>
+              <IconChevronLeft size={15} />
+            </button>
+            <span className="pv-counter" title={`第 ${frameIndex + 1} 屏，共 ${order.length} 屏`}>
+              {frameIndex + 1} / {order.length}
+            </span>
+            <button type="button" className="pv-round" title="下一屏（→ / Space / N）" aria-label="下一屏" onClick={() => step(1)}>
+              <IconChevronRight size={15} />
+            </button>
+          </div>
+          <button
+            type="button"
+            className="pv-device-btn"
+            aria-expanded={menu === 'device'}
+            title="切换设备与缩放"
+            onClick={() => setMenu(menu === 'device' ? 'none' : 'device')}
+          >
+            <IconDeviceFrame size={14} />
+            {device.id === 'none' ? (frame.h > frame.w ? '自定义设备' : '无设备') : device.name}
+            <span className="pv-caret">⌄</span>
+          </button>
+          <button type="button" className="pv-restart" onClick={restart} title="回到流程起点（R）">
+            <IconRefresh size={14} />
+            重新开始
+            <kbd>R</kbd>
+          </button>
+        </footer>
+      ) : (
+        <button type="button" className="pv-restore" title="恢复工具栏（Ctrl+\）" onClick={() => setHideUI(false)}>
+          <IconPlay size={13} />
+          显示工具栏
+        </button>
+      )}
+      {hideUI ? <span className="pv-bare-tip">Ctrl+\ 或 Esc 恢复工具栏</span> : null}
+      {menuOverlay}
     </div>
   );
 }
+
+/** 小号“适应”图标，避免与工具栏其他图标混淆。 */
+function IconFitIcon() {
+  return (
+    <svg width={14} height={14} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.3} strokeLinecap="round" strokeLinejoin="round">
+      <rect x="2.4" y="3.4" width="11.2" height="9.2" rx="1.2" />
+      <path d="M6 12.6v-6h4v6" />
+    </svg>
+  );
+}
+
+
+
+

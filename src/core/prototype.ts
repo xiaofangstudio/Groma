@@ -50,6 +50,64 @@ export function nearestFrame(doc: GromaDoc, nodeId: string | null): SceneNode | 
   return null;
 }
 
+/** 可滚动画板的内容外沿（画板本地坐标），用于 Clamp 滚轮与生成扩展底图。 */
+export function prototypeScrollExtent(doc: GromaDoc, frameId: string): { w: number; h: number } {
+  const frame = doc.nodes[frameId];
+  if (!frame || frame.type !== 'frame') return { w: 0, h: 0 };
+  const frameRect = absoluteRect(doc, frameId);
+  let right = frame.w;
+  let bottom = frame.h;
+  const stack = [...frame.children];
+  while (stack.length) {
+    const node = doc.nodes[stack.pop() as string];
+    if (!node || !node.visible) continue;
+    const rect = absoluteRect(doc, node.id);
+    right = Math.max(right, rect.x - frameRect.x + rect.w);
+    bottom = Math.max(bottom, rect.y - frameRect.y + rect.h);
+    if (node.type !== 'frame' || node.clipContent === false) stack.push(...node.children);
+  }
+  return { w: Math.max(1, right), h: Math.max(1, bottom) };
+}
+
+export interface ScrollLayer {
+  node: SceneNode;
+  /** 直接父层；Sticky 的停靠边界就是它。 */
+  parentId: string;
+}
+
+/** 画板内参与固定/吸顶的顶层滚动层；遇到 Fixed/Sticky 就停，避免子树重复贴回。 */
+export function prototypeScrollLayers(doc: GromaDoc, frameId: string): ScrollLayer[] {
+  const frame = doc.nodes[frameId];
+  if (!frame || frame.type !== 'frame') return [];
+  const result: ScrollLayer[] = [];
+  const visit = (id: string, parentId: string) => {
+    const node = doc.nodes[id];
+    if (!node || !node.visible) return;
+    if (node.scrollPosition === 'fixed' || node.scrollPosition === 'sticky') {
+      result.push({ node, parentId });
+      return;
+    }
+    for (const childId of node.children) visit(childId, id);
+  };
+  for (const childId of frame.children) visit(childId, frame.id);
+  return result;
+}
+
+/** Sticky 吸顶：先随父层滚动，父层顶到达画板顶后停住，父层滚出时跟着离开。 */
+export function stickyTopInParent(
+  nodeTop: number,
+  parentTop: number,
+  parentBottom: number,
+  nodeHeight: number,
+  scrollY: number,
+  frameHeight: number,
+): number {
+  const natural = nodeTop - scrollY;
+  const minTop = Math.max(0, parentTop - scrollY);
+  const maxTop = Math.min(parentBottom - scrollY - nodeHeight, frameHeight - nodeHeight);
+  return Math.min(Math.max(natural, Math.min(minTop, maxTop)), Math.max(minTop, maxTop));
+}
+
 export interface SmartAnimatePair {
   key: string;
   name: string;
@@ -154,7 +212,10 @@ export function prototypeHotspots(doc: GromaDoc, frameId: string): PrototypeHots
   while (stack.length) {
     const node = doc.nodes[stack.pop() as string];
     if (!node) continue;
-    if (node.prototype?.targetId) {
+    if (
+      node.prototype &&
+      (node.prototype.targetId || node.prototype.action === 'close-overlay' || node.prototype.action === 'back')
+    ) {
       const abs = absoluteRect(doc, node.id);
       result.push({
         node,

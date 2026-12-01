@@ -113,6 +113,8 @@ function validateEffect(value: unknown): boolean {
 }
 
 const STYLE_KINDS = new Set<StyleKind>(['fill', 'stroke', 'effect', 'text']);
+const PROTOTYPE_ACTIONS = new Set(['navigate', 'back', 'open-overlay', 'swap-overlay', 'close-overlay', 'change-variant']);
+const OVERLAY_POSITIONS = new Set(['top-left', 'top-center', 'top-right', 'center', 'bottom-left', 'bottom-center', 'bottom-right', 'manual']);
 
 function validateTextStyle(value: unknown): boolean {
   if (!isRecord(value)) return false;
@@ -307,6 +309,9 @@ function validateNode(node: SceneNode, key: string, assets: Record<string, Image
   for (const field of ['x', 'y', 'w', 'h', 'rotation', 'opacity', 'cornerRadius'] as const) {
     if (!isFiniteNumber(node[field])) issues.push(`节点 ${key} 的 ${field} 不是有限数字`);
   }
+  for (const field of ['flipX', 'flipY'] as const) {
+    if (node[field] !== undefined && typeof node[field] !== 'boolean') issues.push(`节点 ${key} 的 ${field} 必须是布尔值`);
+  }
   if (isFiniteNumber(node.w) && node.w < 0) issues.push(`节点 ${key} 的宽度不能为负`);
   if (isFiniteNumber(node.h) && node.h < 0) issues.push(`节点 ${key} 的高度不能为负`);
   if (isFiniteNumber(node.opacity) && (node.opacity < 0 || node.opacity > 1)) {
@@ -382,6 +387,24 @@ function validateNode(node: SceneNode, key: string, assets: Record<string, Image
     (!Number.isInteger(node.layoutColumnSpan) || node.layoutColumnSpan < 1 || node.layoutColumnSpan > 32)
   ) {
     issues.push(`节点 ${key} 的 layoutColumnSpan 必须是 1–32 的整数`);
+  }
+  if (node.layoutPositioning !== undefined && !['auto', 'absolute'].includes(String(node.layoutPositioning))) {
+    issues.push(`节点 ${key} 的 layoutPositioning 必须是 auto/absolute`);
+  }
+  if (
+    node.scrollOverflow !== undefined &&
+    !['none', 'vertical', 'horizontal', 'both'].includes(String(node.scrollOverflow))
+  ) {
+    issues.push(`节点 ${key} 的 scrollOverflow 非法`);
+  }
+  if (node.scrollOverflow !== undefined && node.type !== 'frame') {
+    issues.push(`节点 ${key} 的 scrollOverflow 只支持画板`);
+  }
+  if (
+    node.scrollPosition !== undefined &&
+    !['scroll', 'fixed', 'sticky'].includes(String(node.scrollPosition))
+  ) {
+    issues.push(`节点 ${key} 的 scrollPosition 必须是 scroll/fixed/sticky`);
   }
   if (node.isComponent !== undefined) {
     if (typeof node.isComponent !== 'boolean') issues.push(`节点 ${key} 的 isComponent 必须是布尔值`);
@@ -524,8 +547,13 @@ function validateNode(node: SceneNode, key: string, assets: Record<string, Image
     if (!isRecord(node.prototype)) {
       issues.push(`节点 ${key} 的 prototype 必须是对象`);
     } else {
-      if (typeof node.prototype.targetId !== 'string' || !node.prototype.targetId) {
+      if (typeof node.prototype.targetId !== 'string') {
+        issues.push(`节点 ${key} 的原型目标必须是画板 id 字符串`);
+      } else if (!node.prototype.targetId && node.prototype.action !== 'back' && node.prototype.action !== 'close-overlay') {
         issues.push(`节点 ${key} 的原型目标必须是非空画板 id`);
+      }
+      if (node.prototype.action !== undefined && !PROTOTYPE_ACTIONS.has(String(node.prototype.action))) {
+        issues.push(`节点 ${key} 的原型动作只支持 ${[...PROTOTYPE_ACTIONS].join('/')}`);
       }
       if (node.prototype.trigger !== undefined && !['click', 'hover', 'press'].includes(String(node.prototype.trigger))) {
         issues.push(`节点 ${key} 的原型触发只支持 click/hover/press`);
@@ -541,6 +569,36 @@ function validateNode(node: SceneNode, key: string, assets: Record<string, Image
       }
       if (node.prototype.direction !== undefined && !['left', 'right', 'up', 'down'].includes(String(node.prototype.direction))) {
         issues.push(`节点 ${key} 的原型滑动方向非法`);
+      }
+      if (node.prototype.preserveScroll !== undefined && typeof node.prototype.preserveScroll !== 'boolean') {
+        issues.push(`节点 ${key} 的原型保持滚动位置必须是布尔值`);
+      }
+    }
+  }
+  if (node.overlay !== undefined) {
+    if (!isRecord(node.overlay)) {
+      issues.push(`节点 ${key} 的 overlay 必须是对象`);
+    } else if (node.type !== 'frame') {
+      issues.push(`节点 ${key} 的 overlay 只支持画板`);
+    } else {
+      if (!OVERLAY_POSITIONS.has(String(node.overlay.position))) {
+        issues.push(`节点 ${key} 的浮层位置非法`);
+      }
+      for (const field of ['offsetX', 'offsetY'] as const) {
+        const value = node.overlay[field];
+        if (value !== undefined && !isFiniteNumber(value)) issues.push(`节点 ${key} 的浮层偏移必须是数字`);
+      }
+      if (node.overlay.closeOnClickOutside !== undefined && typeof node.overlay.closeOnClickOutside !== 'boolean') {
+        issues.push(`节点 ${key} 的浮层点击外部关闭必须是布尔值`);
+      }
+      if (node.overlay.background !== undefined && !['none', 'dim', 'blur'].includes(String(node.overlay.background))) {
+        issues.push(`节点 ${key} 的浮层遮罩只支持 none/dim/blur`);
+      }
+      if (
+        node.overlay.backgroundOpacity !== undefined &&
+        (!isFiniteNumber(node.overlay.backgroundOpacity) || node.overlay.backgroundOpacity < 0 || node.overlay.backgroundOpacity > 1)
+      ) {
+        issues.push(`节点 ${key} 的浮层遮罩不透明度必须是 0–1`);
       }
     }
   }
@@ -647,6 +705,51 @@ function validateNode(node: SceneNode, key: string, assets: Record<string, Image
     }
     if (node.textAutoResize !== undefined && !['fixed', 'width', 'height'].includes(String(node.textAutoResize))) {
       issues.push(`文本节点 ${key} 的 textAutoResize 非法`);
+    }
+    if (node.truncateText !== undefined && typeof node.truncateText !== 'boolean') {
+      issues.push(`文本节点 ${key} 的 truncateText 必须是布尔值`);
+    }
+    if (
+      node.maxLines !== undefined &&
+      (!Number.isInteger(node.maxLines) || node.maxLines < 1 || node.maxLines > 100)
+    ) {
+      issues.push(`文本节点 ${key} 的 maxLines 必须是 1–100 的整数`);
+    }
+    if (node.wrapStyle !== undefined && !['auto', 'balance', 'pretty'].includes(String(node.wrapStyle))) {
+      issues.push(`文本节点 ${key} 的 wrapStyle 必须是 auto/balance/pretty`);
+    }
+    if (node.verticalAlign !== undefined && !['top', 'middle', 'bottom'].includes(String(node.verticalAlign))) {
+      issues.push(`文本节点 ${key} 的 verticalAlign 必须是 top/middle/bottom`);
+    }
+    if (node.textDecoration !== undefined && !['none', 'underline', 'strikethrough'].includes(String(node.textDecoration))) {
+      issues.push(`文本节点 ${key} 的 textDecoration 必须是 none/underline/strikethrough`);
+    }
+    if (
+      node.letterCase !== undefined &&
+      !['none', 'upper', 'lower', 'capitalize', 'smallCaps'].includes(String(node.letterCase))
+    ) {
+      issues.push(`文本节点 ${key} 的 letterCase 必须是 none/upper/lower/capitalize/smallCaps`);
+    }
+    if (node.hangingPunctuation !== undefined && typeof node.hangingPunctuation !== 'boolean') {
+      issues.push(`文本节点 ${key} 的 hangingPunctuation 必须是布尔值`);
+    }
+    if (node.hangingLists !== undefined && typeof node.hangingLists !== 'boolean') {
+      issues.push(`文本节点 ${key} 的 hangingLists 必须是布尔值`);
+    }
+    if (node.verticalTrim !== undefined && typeof node.verticalTrim !== 'boolean') {
+      issues.push(`文本节点 ${key} 的 verticalTrim 必须是布尔值`);
+    }
+    if (
+      node.paragraphIndent !== undefined &&
+      (!isFiniteNumber(node.paragraphIndent) || node.paragraphIndent < 0 || node.paragraphIndent > 500)
+    ) {
+      issues.push(`文本节点 ${key} 的 paragraphIndent 必须是 0–500 的数字`);
+    }
+    if (
+      node.listSpacing !== undefined &&
+      (!isFiniteNumber(node.listSpacing) || node.listSpacing < 0 || node.listSpacing > 500)
+    ) {
+      issues.push(`文本节点 ${key} 的 listSpacing 必须是 0–500 的数字`);
     }
   }
   if (node.imageFill !== undefined) {

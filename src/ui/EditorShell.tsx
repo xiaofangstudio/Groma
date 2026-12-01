@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { editor, getState, useEditor } from '../state/editor';
 import { saveProject } from '../io/project';
 import { saveProjectUi } from '../state/project-ui';
@@ -8,6 +8,7 @@ import { RightPanel } from './RightPanel';
 import { CanvasView } from './CanvasView';
 import { StatusBar } from './StatusBar';
 import { PrototypePlayer } from './PrototypePlayer';
+import { RenameDialog } from './RenameDialog';
 
 function isTyping(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -17,8 +18,18 @@ function isTyping(target: EventTarget | null): boolean {
 export function EditorShell() {
   const s = useEditor();
   const { doc, projectId } = s;
+  const [renameOpen, setRenameOpen] = useState(false);
   const savedDocRef = useRef(doc);
   const savedProjectRef = useRef(projectId);
+
+  // 右键菜单的「重命名图层」通过事件转进来，弹窗状态留在外壳。
+  useEffect(() => {
+    const onRename = () => {
+      if (getState().selectedIds.length > 0) setRenameOpen(true);
+    };
+    window.addEventListener('groma:rename', onRename);
+    return () => window.removeEventListener('groma:rename', onRename);
+  }, []);
 
   // 自动保存：改动停下 600ms 后落盘，写前由 Rust 侧做快照。
   // 打开工程时 doc 与工程 id 都是初始值，直接跳过，避免“只打开一下就多一个版本”。
@@ -118,6 +129,12 @@ export function EditorShell() {
         } else if (key === 'a') {
           e.preventDefault();
           editor.selectAll();
+        } else if (key === 'c' && e.altKey) {
+          e.preventDefault();
+          editor.copyStyle();
+        } else if (key === 'v' && e.altKey) {
+          e.preventDefault();
+          editor.pasteStyle();
         } else if (key === 'c') {
           if (editor.copySelected()) e.preventDefault();
         } else if (key === 'x') {
@@ -130,6 +147,9 @@ export function EditorShell() {
         } else if (key === 'd') {
           e.preventDefault();
           editor.duplicateSelected();
+        } else if (key === 'r') {
+          e.preventDefault();
+          if (getState().selectedIds.length > 0) setRenameOpen(true);
         } else if (key === 'k' && e.altKey) {
           e.preventDefault();
           editor.createComponent();
@@ -167,6 +187,12 @@ export function EditorShell() {
         } else if (key === 'a') {
           e.preventDefault();
           editor.addAutoLayoutSelected();
+        } else if (key === 'h') {
+          e.preventDefault();
+          editor.flipSelected('x');
+        } else if (key === 'v') {
+          e.preventDefault();
+          editor.flipSelected('y');
         }
         return;
       }
@@ -207,6 +233,7 @@ export function EditorShell() {
       </div>
       <StatusBar />
       {s.prototypeStartId && <PrototypePlayer />}
+      {renameOpen && <RenameDialog onClose={() => setRenameOpen(false)} />}
     </div>
   );
 }

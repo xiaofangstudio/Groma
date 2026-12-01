@@ -78,7 +78,7 @@ const LayerNode = memo(function LayerNode({
         data-node-id={node.id}
         draggable={!node.locked}
         style={{ paddingLeft: 6 + depth * 14 }}
-        onClick={(e) => editor.select(node.id, e.shiftKey)}
+        onClick={(e) => editor.select(node.id, e.shiftKey || e.ctrlKey || e.metaKey)}
         onContextMenu={(e) => onMenu(e, node)}
         role="button"
         tabIndex={0}

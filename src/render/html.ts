@@ -7,6 +7,7 @@ import { imageCropOf } from '../core/image';
 import { imageFillBox } from '../core/imageFill';
 import { getAssetDataUrl } from '../io/images';
 import { renderNodeSvg } from './svg';
+import { layoutText, renderLines, textFontSize } from '../core/textLayout';
 
 export interface HtmlExport {
   html: string;
@@ -92,7 +93,7 @@ function radiusStyle(node: SceneNode): string {
 }
 
 function textMarkup(node: SceneNode, common: string): string {
-  const fs = Math.max(1, node.fontSize ?? 24);
+  const fs = textFontSize(node);
   const lineHeight = fs * (node.lineHeight ?? 1.3);
   const fills = visibleFills(node.fills);
   const top = fills[0];
@@ -100,13 +101,38 @@ function textMarkup(node: SceneNode, common: string): string {
     top && top.type !== 'solid'
       ? `background-image:${gradientLayer(top)};background-clip:text;-webkit-background-clip:text;color:transparent;`
       : `color:${top ? rgba(top.color, top.opacity) : 'transparent'};`;
-  const lines = (node.text ?? '文本').split('\n');
-  const content = lines
-    .map((line, index) =>
-      node.listStyle === 'bullet' ? `•  ${line}` : node.listStyle === 'number' ? `${index + 1}.  ${line}` : line,
-    )
-    .join('\n');
-  return `<div class="groma-node groma-text" data-node="${esc(node.id)}" style="${common}font-family:${esc(node.fontFamily ?? '"Segoe UI", "Microsoft YaHei UI", sans-serif')};font-size:${num(fs)}px;font-weight:${node.fontWeight ?? 500};line-height:${num(lineHeight)}px;letter-spacing:${num(node.letterSpacing ?? 0)}px;text-align:${node.align ?? 'left'};font-style:${node.italic ? 'italic' : 'normal'};${paint}">${esc(content)}</div>`;
+  const layout = layoutText(node);
+  const rows = renderLines(node, layout);
+  const listGap = node.listStyle && node.listStyle !== 'none' ? Math.max(0, node.listSpacing ?? 0) : 0;
+  const content = rows
+    .map((row) => `<span style="display:block;${listGap ? `padding-top:${num(listGap)}px;` : ''}">${esc(`${row.prefix}${row.text}`)}</span>`)
+    .join('');
+  const align = node.align === 'justify' ? 'justify' : (node.align ?? 'left');
+  const decoration =
+    node.textDecoration === 'underline'
+      ? 'text-decoration:underline;'
+      : node.textDecoration === 'strikethrough'
+        ? 'text-decoration:line-through;'
+        : '';
+  const letterCase =
+    node.letterCase === 'upper'
+      ? 'text-transform:uppercase;'
+      : node.letterCase === 'lower'
+        ? 'text-transform:lowercase;'
+        : node.letterCase === 'capitalize'
+          ? 'text-transform:capitalize;'
+          : node.letterCase === 'smallCaps'
+            ? 'font-variant:small-caps;text-transform:lowercase;'
+            : '';
+  const vertical =
+    node.verticalAlign === 'middle'
+      ? 'display:flex;flex-direction:column;justify-content:center;'
+      : node.verticalAlign === 'bottom'
+        ? 'display:flex;flex-direction:column;justify-content:flex-end;'
+        : '';
+  const hanging = node.hangingPunctuation ? 'hanging-punctuation:first;' : '';
+  const indent = node.paragraphIndent ? `text-indent:${num(node.paragraphIndent)}px;` : '';
+  return `<div class="groma-node groma-text" data-node="${esc(node.id)}" style="${common}${vertical}font-family:${esc(node.fontFamily ?? '"Segoe UI", "Microsoft YaHei UI", sans-serif')};font-size:${num(fs)}px;font-weight:${node.fontWeight ?? 500};line-height:${num(lineHeight)}px;letter-spacing:${num(node.letterSpacing ?? 0)}px;text-align:${align};font-style:${node.italic ? 'italic' : 'normal'};${decoration}${letterCase}${hanging}${indent}${paint}">${content}</div>`;
 }
 
 function nodeMarkup(doc: GromaDoc, node: SceneNode, rootX: number, rootY: number, isRoot = false): string {
@@ -114,7 +140,10 @@ function nodeMarkup(doc: GromaDoc, node: SceneNode, rootX: number, rootY: number
   const position = absolutePosition(doc, node.id);
   const left = isRoot ? 0 : position.x - rootX;
   const top = isRoot ? 0 : position.y - rootY;
-  const common = `position:absolute;left:${num(left)}px;top:${num(top)}px;width:${num(node.w)}px;height:${num(node.h)}px;opacity:${num(node.opacity)};${radiusStyle(node)}${effectFilter(node)}${node.rotation ? `transform:rotate(${num(node.rotation)}deg);transform-origin:center center;` : ''}`;
+  const flipX = node.flipX ? -1 : 1;
+  const flipY = node.flipY ? -1 : 1;
+  const transforms = [node.rotation ? `rotate(${num(node.rotation)}deg)` : '', flipX === 1 && flipY === 1 ? '' : `scale(${flipX},${flipY})`].filter(Boolean).join(' ');
+  const common = `position:absolute;left:${num(left)}px;top:${num(top)}px;width:${num(node.w)}px;height:${num(node.h)}px;opacity:${num(node.opacity)};${radiusStyle(node)}${effectFilter(node)}${transforms ? `transform:${transforms};transform-origin:center center;` : ''}`;
   if (node.type === 'text') {
     return textMarkup(node, common);
   }

@@ -1383,3 +1383,31 @@ describe('editor 命令与历史', () => {
     expect(getState().doc.nodes[shape].cornerRadius).toBe(0);
   });
 });
+
+describe('翻转图层', () => {
+  beforeEach(() => {
+    editor.newDoc('翻转测试');
+  });
+
+  it('水平翻转切换自身标记，再翻一次复原', () => {
+    const id = editor.addNode({ type: 'rect', parentId: rootId(), x: 10, y: 10, w: 80, h: 60 });
+    editor.select(id);
+    expect(editor.flipSelected('x')).toBe(true);
+    expect(getState().doc.nodes[id].flipX).toBe(true);
+    expect(getState().doc.nodes[id].flipY).toBeUndefined();
+    editor.flipSelected('x');
+    expect(getState().doc.nodes[id].flipX).toBeFalsy();
+  });
+
+  it('多选一起垂直翻转，并可一步撤销', () => {
+    const a = editor.addNode({ type: 'rect', parentId: rootId(), x: 10, y: 10, w: 40, h: 40 });
+    const b = editor.addNode({ type: 'rect', parentId: rootId(), x: 60, y: 10, w: 40, h: 40 });
+    editor.selectMany([a, b]);
+    editor.flipSelected('y');
+    expect(getState().doc.nodes[a].flipY).toBe(true);
+    expect(getState().doc.nodes[b].flipY).toBe(true);
+    editor.undo();
+    expect(getState().doc.nodes[a].flipY).toBeFalsy();
+    expect(getState().doc.nodes[b].flipY).toBeFalsy();
+  });
+});

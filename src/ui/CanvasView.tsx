@@ -25,6 +25,7 @@ import {
   hitTestDeep,
   marqueeSelection,
   selectionBounds,
+  snapRotationDegrees,
   topLevelSelection,
 } from '../core/geometry';
 import {
@@ -375,6 +376,7 @@ export function CanvasView() {
   const [dragSnapHint, setDragSnapHint] = useState(false);
   const [guideDraft, setGuideDraft] = useState<GuideDraft | null>(null);
   const [hoverGuide, setHoverGuide] = useState<number | null>(null);
+  const [rotateHover, setRotateHover] = useState(false);
   const [assetTick, setAssetTick] = useState(0);
   const [measureHoverId, setMeasureHoverId] = useState<string | null>(null);
   const lastPointerRef = useRef<{ x: number; y: number } | null>(null);
@@ -1046,7 +1048,7 @@ export function CanvasView() {
     return null;
   }
 
-  /** 选中框上方的旋转手柄，位置跟着节点角度一起转。 */
+  /** 旋转命中区：选中框四角外侧的一圈（Figma 同款，不画多余手柄）。 */
   function rotationGeometry() {
     const current = getState();
     if (current.tool !== 'move' || current.selectedIds.length !== 1) return null;
@@ -1056,20 +1058,45 @@ export function CanvasView() {
     const r = absoluteRect(current.doc, id);
     const v = current.viewport;
     const center = { x: (r.x + r.w / 2) * v.scale + v.x, y: (r.y + r.h / 2) * v.scale + v.y };
-    const top = { x: center.x, y: center.y - (r.h * v.scale) / 2 };
+    const halfW = (r.w * v.scale) / 2;
+    const halfH = (r.h * v.scale) / 2;
     const angle = ((node.rotation ?? 0) * Math.PI) / 180;
     const cos = Math.cos(angle);
     const sin = Math.sin(angle);
-    const dx = 0;
-    const dy = -24;
-    const handle = { x: top.x + dx * cos - dy * sin, y: top.y + dx * sin + dy * cos };
-    return { id, node, abs: r, center, top, handle, angle };
+    const corners: Array<{ x: number; y: number; sx: number; sy: number }> = [];
+    for (const [sx, sy] of [
+      [-1, -1],
+      [1, -1],
+      [-1, 1],
+      [1, 1],
+    ]) {
+      const lx = sx * halfW;
+      const ly = sy * halfH;
+      corners.push({
+        sx,
+        sy,
+        x: center.x + lx * cos - ly * sin,
+        y: center.y + lx * sin + ly * cos,
+      });
+    }
+    return { id, node, abs: r, center, halfW, halfH, corners, angle, cos, sin };
   }
 
-  function rotationHandleAt(point: { x: number; y: number }) {
+  function rotationHitAt(point: { x: number; y: number }) {
     const geometry = rotationGeometry();
     if (!geometry) return null;
-    return Math.hypot(point.x - geometry.handle.x, point.y - geometry.handle.y) <= 9 ? geometry : null;
+    const dx = point.x - geometry.center.x;
+    const dy = point.y - geometry.center.y;
+    const lx = dx * geometry.cos + dy * geometry.sin;
+    const ly = -dx * geometry.sin + dy * geometry.cos;
+    // 只在框外、且贴着某个角的 6–26px 环带里命中，避免和角点缩放抢事件。
+    const outside = Math.abs(lx) > geometry.halfW + 1 || Math.abs(ly) > geometry.halfH + 1;
+    if (!outside) return null;
+    for (const corner of geometry.corners) {
+      const distance = Math.hypot(point.x - corner.x, point.y - corner.y);
+      if (distance >= 6 && distance <= 26) return geometry;
+    }
+    return null;
   }
 
   /** 画布左上角圆角手柄：拖动它等于在右栏改“圆角”。 */
@@ -1539,7 +1566,7 @@ export function CanvasView() {
     }
 
     if (current.tool === 'move') {
-      const rotateHit = rotationHandleAt(p);
+      const rotateHit = rotationHitAt(p);
       if (rotateHit) {
         e.preventDefault();
         const centerWorld = {
@@ -1679,20 +1706,24 @@ export function CanvasView() {
       }
 
       const hit = hitTest(current.doc, statePage, world.x, world.y);
-      if (hit && e.shiftKey) {
+      // Shift / Ctrl / Cmd 都把命中对象追加进选区；已选中的再点一次则移出。
+      const additivePick = e.shiftKey || e.ctrlKey || e.metaKey;
+      if (hit && additivePick) {
         editor.select(hit.id, true);
         return;
       }
 
       if (hit && (hit.type === 'frame' || hit.type === 'group' || hit.type === 'boolean' || hit.type === 'section')) {
         // 容器空白处按下：先按框选待定，拖动才框，原地松手才选容器本身。
+        // 带 Shift / Ctrl / Cmd 时原地松手把容器追加进已有选区，而不是清空重选。
+        const containerAdditive = e.shiftKey || e.ctrlKey || e.metaKey;
         setHoverGuideIndex(null);
         marqueeRef.current = {
           pointerId: e.pointerId,
           start: p,
           current: p,
-          additive: false,
-          base: [],
+          additive: containerAdditive,
+          base: containerAdditive ? current.selectedIds : [],
           pendingId: hit.id,
         };
         e.currentTarget.setPointerCapture(e.pointerId);
@@ -1735,14 +1766,15 @@ export function CanvasView() {
         return;
       }
 
-      // 空白处按下：开始框选。Shift 框选为追加，不按 Shift 清空旧选区。
+      // 空白处按下：开始框选。Shift / Ctrl / Cmd 框选为追加，不按修饰键清空旧选区。
       setHoverGuideIndex(null);
+      const additiveMarquee = e.shiftKey || e.ctrlKey || e.metaKey;
       marqueeRef.current = {
         pointerId: e.pointerId,
         start: p,
         current: p,
-        additive: e.shiftKey,
-        base: e.shiftKey ? current.selectedIds : [],
+        additive: additiveMarquee,
+        base: additiveMarquee ? current.selectedIds : [],
       };
       setMarquee({ x: p.x, y: p.y, w: 0, h: 0 });
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -1822,9 +1854,8 @@ export function CanvasView() {
       const world = screenToWorld(current.viewport, p.x, p.y);
       const angle = Math.atan2(world.y - rotateDrag.centerWorld.y, world.x - rotateDrag.centerWorld.x);
       let next = rotateDrag.startRotation + ((angle - rotateDrag.startAngle) * 180) / Math.PI;
-      if (e.shiftKey) next = Math.round(next / 15) * 15;
-      else next = Math.round(next * 10) / 10;
-      next = ((next % 360) + 360) % 360;
+      // 拖手旋转不要 0.0x 的碎角度：默认取整度，按住 Shift 走 10° 档。
+      next = snapRotationDegrees(next, e.shiftKey);
       editor.updateSilent(rotateDrag.id, { rotation: next });
       return;
     }
@@ -2006,6 +2037,8 @@ export function CanvasView() {
     const world = screenToWorld(current.viewport, p.x, p.y);
     setHoverGuideIndex(guideAt(p, current)?.index ?? null);
     setCursor({ x: Math.round(world.x), y: Math.round(world.y) });
+    const overRotate = rotationHitAt(p) !== null;
+    setRotateHover((previous) => (previous === overRotate ? previous : overRotate));
     if (e.altKey && current.selectedIds.length === 1) {
       const measurePage = current.doc.pages.find((pg) => pg.id === current.pageId) ?? current.doc.pages[0];
       const hit = hitTestDeep(current.doc, measurePage, world.x, world.y);
@@ -2331,7 +2364,7 @@ export function CanvasView() {
       const statePage = current.doc.pages.find((pg) => pg.id === current.pageId) ?? current.doc.pages[0];
       const movedPx = Math.hypot(marq.current.x - marq.start.x, marq.current.y - marq.start.y);
       if (marq.pendingId && movedPx < 4) {
-        editor.select(marq.pendingId);
+        editor.select(marq.pendingId, marq.additive);
       } else {
         const a = screenToWorld(current.viewport, marq.start.x, marq.start.y);
         const b = screenToWorld(current.viewport, marq.current.x, marq.current.y);
@@ -2555,7 +2588,19 @@ export function CanvasView() {
         ? 'ew-resize'
         : 'ns-resize'
       : null;
-  const cursor = s.cropId ? 'move' : hand ? 'grab' : s.tool === 'move' ? guideCursor ?? 'default' : 'crosshair';
+  // 旋转光标：框外四角显示弯曲双箭头（Figma 手感），不额外画常驻手柄。
+  const rotateCursor = `url("data:image/svg+xml;utf8,${encodeURIComponent(
+    "<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='%23221C00' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><path d='M7.5 6.5A7 7 0 1 1 5 12'/><path d='M7.5 2.8v3.9H3.6'/><path d='M16.5 17.5A7 7 0 1 1 19 12'/><path d='M16.5 21.2v-3.9h3.9'/></svg>",
+  )}") 12 12, grab`;
+  const cursor = s.cropId
+    ? 'move'
+    : hand
+      ? 'grab'
+      : s.tool === 'move'
+        ? rotateHover
+          ? rotateCursor
+          : guideCursor ?? 'default'
+        : 'crosshair';
   const selectedType = selectedIds.length === 1 ? doc.nodes[selectedIds[0]]?.type : null;
   const selectionCount = selectedIds.length;
   const selectedPenNode =
@@ -2573,7 +2618,6 @@ export function CanvasView() {
     `${guide.axis === 'x' ? 'X' : 'Y'} ${Math.round(guide.position)}`;
 
   const gradientOverlay = gradientGeometry();
-  const rotateOverlay = rotationGeometry();
   const gradientOverlayW = Math.max(0, viewSize.w - RULER);
   const gradientOverlayH = Math.max(0, viewSize.h - RULER);
 
@@ -2590,6 +2634,7 @@ export function CanvasView() {
         onPointerLeave={() => {
           lastPointerRef.current = null;
           setHoverGuideIndex(null);
+          setRotateHover(false);
           setCursor(null);
           setMeasureHoverId(null);
           if (penRef.current) setPenHover(null);
@@ -2622,6 +2667,21 @@ export function CanvasView() {
             <>
               <button type="button" className="canvas-context-item" onClick={() => { setContextMenu(null); editor.duplicateSelected(); }}>
                 <span>复制图层</span><kbd>Ctrl+D</kbd>
+              </button>
+              <button type="button" className="canvas-context-item" onClick={() => { setContextMenu(null); editor.flipSelected('x'); }}>
+                <span>水平翻转</span><kbd>Shift+H</kbd>
+              </button>
+              <button type="button" className="canvas-context-item" onClick={() => { setContextMenu(null); editor.flipSelected('y'); }}>
+                <span>垂直翻转</span><kbd>Shift+V</kbd>
+              </button>
+              <button type="button" className="canvas-context-item" onClick={() => { setContextMenu(null); window.dispatchEvent(new CustomEvent('groma:rename')); }}>
+                <span>重命名图层</span><kbd>Ctrl+R</kbd>
+              </button>
+              <button type="button" className="canvas-context-item" onClick={() => { setContextMenu(null); editor.copyStyle(); }}>
+                <span>复制样式</span><kbd>Ctrl+Alt+C</kbd>
+              </button>
+              <button type="button" className="canvas-context-item" onClick={() => { setContextMenu(null); editor.pasteStyle(); }}>
+                <span>粘贴样式</span><kbd>Ctrl+Alt+V</kbd>
               </button>
               {(ctxNode?.isComponent && !ctxNode.variantSetId) || ctxNode?.variantSetId ? (
                 <button type="button" className="canvas-context-item" onClick={() => { setContextMenu(null); editor.createComponentInstance(); }}>
@@ -2851,8 +2911,8 @@ export function CanvasView() {
                 width={8}
                 height={8}
                 rx={1}
-                fill="#FFFDF7"
-                stroke="#F2B70A"
+                fill="#FFFFFF"
+                stroke="rgba(34, 28, 0, 0.86)"
                 strokeWidth={1.25}
               />
             ))}
@@ -2945,30 +3005,6 @@ export function CanvasView() {
               />
             </>
           )}
-        </svg>
-      )}
-      {rotateOverlay && (
-        <svg
-          className="rotate-overlay"
-          aria-hidden="true"
-          width={gradientOverlayW}
-          height={gradientOverlayH}
-          viewBox={`0 0 ${gradientOverlayW} ${gradientOverlayH}`}
-          style={{ left: RULER, top: RULER }}
-        >
-          <line
-            className="rotate-tether"
-            x1={rotateOverlay.top.x}
-            y1={rotateOverlay.top.y}
-            x2={rotateOverlay.handle.x}
-            y2={rotateOverlay.handle.y}
-          />
-          <circle
-            className="rotate-handle"
-            cx={rotateOverlay.handle.x}
-            cy={rotateOverlay.handle.y}
-            r={5}
-          />
         </svg>
       )}
       {(penRef.current || selectedPenNode) && (() => {
@@ -3187,7 +3223,7 @@ export function CanvasView() {
                   ? '双击文本编辑内容 · 滚轮缩放'
                   : selectionCount > 1
                     ? `${selectionCount} 个图层 · 拖动一起移动`
-                    : '从标尺拖参考线 · 空白拖动框选 · Shift 追加选择 · 空格拖动'}
+                    : '从标尺拖参考线 · 空白拖动框选 · Shift/Ctrl 点选追加 · 空格拖动'}
       </div>
     </div>
   );

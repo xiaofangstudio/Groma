@@ -222,11 +222,18 @@ export interface TextStyle {
   fontWeight: number;
   fontFamily: string;
   italic: boolean;
-  align: 'left' | 'center' | 'right';
+  align: 'left' | 'center' | 'right' | 'justify';
   lineHeight: number;
   letterSpacing: number;
   paragraphSpacing: number;
   listStyle: 'none' | 'bullet' | 'number';
+  textDecoration?: 'none' | 'underline' | 'strikethrough';
+  letterCase?: 'none' | 'upper' | 'lower' | 'capitalize' | 'smallCaps';
+  verticalAlign?: 'top' | 'middle' | 'bottom';
+  hangingPunctuation?: boolean;
+  hangingLists?: boolean;
+  paragraphIndent?: number;
+  listSpacing?: number;
 }
 
 type StyleBase = {
@@ -242,9 +249,37 @@ export type Style =
 
 export type StyleRefs = Partial<Record<StyleKind, string>>;
 
+export type PrototypeAction = 'navigate' | 'back' | 'open-overlay' | 'swap-overlay' | 'close-overlay' | 'change-variant';
+
+export type OverlayPosition =
+  | 'top-left'
+  | 'top-center'
+  | 'top-right'
+  | 'center'
+  | 'bottom-left'
+  | 'bottom-center'
+  | 'bottom-right'
+  | 'manual';
+
+/** 浮层设置跟随浮层画板本身（与 Figma 一致：设置落在 overlay 上，不在连接上）。 */
+export interface OverlaySettings {
+  position: OverlayPosition;
+  /** 手动定位偏移，相对当前画板左上角；position 为 manual 时生效。 */
+  offsetX?: number;
+  offsetY?: number;
+  /** 点击浮层外部关闭；缺省关闭。 */
+  closeOnClickOutside?: boolean;
+  /** 浮层背后的遮罩；缺省无。 */
+  background?: 'none' | 'dim' | 'blur';
+  /** 遮罩不透明度，0–1，缺省 0.4。 */
+  backgroundOpacity?: number;
+}
+
 export interface PrototypeLink {
-  /** 目标画板 id；同文档内生效。 */
+  /** 目标画板 id；同文档内生效；back / close-overlay 可留空字符串。 */
   targetId: string;
+  /** 动作；缺省导航到目标画板。 */
+  action?: PrototypeAction;
   /** 触发方式；缺省点击。 */
   trigger?: 'click' | 'hover' | 'press';
   /** 转场；缺省瞬时。 */
@@ -253,6 +288,8 @@ export interface PrototypeLink {
   duration?: number;
   /** 滑动方向。 */
   direction?: 'left' | 'right' | 'up' | 'down';
+  /** 跳转时沿用目标画板上次的滚动位置；缺省回到顶部。 */
+  preserveScroll?: boolean;
 }
 
 export type VariableType = 'color' | 'number' | 'string' | 'boolean';
@@ -338,6 +375,10 @@ export interface SceneNode {
   w: number;
   h: number;
   rotation: number;
+  /** 水平翻转：绕自身包围盒中心镜像，可与旋转叠加；缺省不翻转。 */
+  flipX?: boolean;
+  /** 垂直翻转：绕自身包围盒中心镜像，可与旋转叠加；缺省不翻转。 */
+  flipY?: boolean;
   opacity: number;
   /** 图层混合模式；缺省正常。 */
   blendMode?: BlendMode;
@@ -360,6 +401,12 @@ export interface SceneNode {
   layoutAlignSelf?: LayoutAlign;
   /** 在父 grid 自动布局中横跨的列数，缺省 1。 */
   layoutColumnSpan?: number;
+  /** 自动布局子层定位：缺省随流；absolute 即 Ignore auto layout，保留 x/y 不参与流。 */
+  layoutPositioning?: 'auto' | 'absolute';
+  /** 画板滚动方向；缺省不滚动。 */
+  scrollOverflow?: 'none' | 'vertical' | 'horizontal' | 'both';
+  /** 在可滚动父画板中的滚动位置；缺省 Scroll with parent。 */
+  scrollPosition?: 'scroll' | 'fixed' | 'sticky';
   /** 该画板是主组件；实例通过 componentOf 指回它。 */
   isComponent?: boolean;
   /** 组件来自本机另一个工程时的来源；导入后仍是本地主组件。 */
@@ -380,6 +427,8 @@ export interface SceneNode {
   componentProperties?: ComponentProperty[];
   /** 点击热区：触发后跳到同一文档里的目标画板。 */
   prototype?: PrototypeLink;
+  /** 该画板作为浮层出现时的位置与遮罩设置。 */
+  overlay?: OverlaySettings;
   /** 已绑定的命名样式；直接改对应属性会解除绑定。 */
   styleRefs?: StyleRefs;
   /** 变量绑定；切换 Mode 时刷新已绑定的字面值。 */
@@ -420,13 +469,35 @@ export interface SceneNode {
   text?: string;
   /** 固定框 / 适应宽度 / 适应高度；缺省固定。 */
   textAutoResize?: 'fixed' | 'width' | 'height';
+  /** 截断超出高度的文本，并在最后一行补省略号。 */
+  truncateText?: boolean;
+  /** 截断时最多显示的行数；缺省 1。 */
+  maxLines?: number;
+  /** 换行策略：普通 / 均衡 / 末行避孤。 */
+  wrapStyle?: 'auto' | 'balance' | 'pretty';
   fontSize?: number;
   fontWeight?: number;
   fontFamily?: string;
   /** 字距，单位 px；正负均可，缺省 0。 */
   letterSpacing?: number;
   italic?: boolean;
-  align?: 'left' | 'center' | 'right';
+  align?: 'left' | 'center' | 'right' | 'justify';
+  /** 文本在框内的纵向位置；缺省居上。 */
+  verticalAlign?: 'top' | 'middle' | 'bottom';
+  /** 装饰：无 / 下划线 / 删除线。 */
+  textDecoration?: 'none' | 'underline' | 'strikethrough';
+  /** 字母大小写转换；smallCaps 用小号大写近似。 */
+  letterCase?: 'none' | 'upper' | 'lower' | 'capitalize' | 'smallCaps';
+  /** 悬挂标点：行首标点移到文本框外。 */
+  hangingPunctuation?: boolean;
+  /** 悬挂列表：项目符号/序号移到文本框外。 */
+  hangingLists?: boolean;
+  /** 每段首行缩进，单位 px。 */
+  paragraphIndent?: number;
+  /** 列表条目之间的额外间距，单位 px。 */
+  listSpacing?: number;
+  /** 垂直裁剪：去掉字体上下留白，让文本块贴住字形。 */
+  verticalTrim?: boolean;
   lineHeight?: number;
   /** 段落之间的额外间距，单位 px。 */
   paragraphSpacing?: number;

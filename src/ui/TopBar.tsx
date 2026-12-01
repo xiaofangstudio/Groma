@@ -106,12 +106,39 @@ export function TopBar() {
   const [toast, setToast] = useState<{ title: string; detail: string } | null>(null);
   const [importing, setImporting] = useState(false);
   const [boolMenuOpen, setBoolMenuOpen] = useState(false);
+  const [presentOpen, setPresentOpen] = useState(false);
   const [toolMenuOpen, setToolMenuOpen] = useState<ToolGroup['id'] | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setName(s.doc.name);
   }, [s.doc.name]);
+
+  useEffect(() => {
+    if (!presentOpen) return;
+    const onDown = (event: MouseEvent) => {
+      if ((event.target as HTMLElement | null)?.closest('.present-split')) return;
+      setPresentOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [presentOpen]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest?.('input, textarea, [contenteditable="true"]')) return;
+      if (event.ctrlKey && event.altKey && event.key === 'Enter') {
+        event.preventDefault();
+        editor.openPrototype(undefined, 'present');
+      } else if (event.shiftKey && event.code === 'Space') {
+        event.preventDefault();
+        editor.openPrototype(undefined, 'inline');
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   useEffect(() => {
     if (!toast) return;
@@ -481,15 +508,56 @@ export function TopBar() {
             <IconImport size={14} />
             <span>{importing ? '导入中…' : '导入'}</span>
           </button>
-          <button
-            className="export-btn"
-            title={canPresent ? '从当前画板开始演示原型' : '当前页还没有画板'}
-            disabled={!canPresent}
-            onClick={() => editor.openPrototype()}
-          >
-            <IconPlay size={14} />
-            <span>演示</span>
-          </button>
+          <div className="present-split">
+            <button
+              className="export-btn"
+              title={canPresent ? '在当前页从画板开始演示（Ctrl+Alt+Enter）' : '当前页还没有画板'}
+              disabled={!canPresent}
+              onClick={() => editor.openPrototype(undefined, 'present')}
+            >
+              <IconPlay size={14} />
+              <span>演示</span>
+            </button>
+            <button
+              type="button"
+              className="present-caret"
+              aria-label="演示方式"
+              aria-expanded={presentOpen}
+              disabled={!canPresent}
+              title="演示 / 预览"
+              onClick={() => setPresentOpen((value) => !value)}
+            >
+              ⌄
+            </button>
+            {presentOpen ? (
+              <div className="present-menu" role="menu">
+                <button
+                  type="button"
+                  className="present-item"
+                  onClick={() => {
+                    editor.openPrototype(undefined, 'present');
+                    setPresentOpen(false);
+                  }}
+                >
+                  <IconPlay size={13} />
+                  演示
+                  <span>Ctrl Alt ↵</span>
+                </button>
+                <button
+                  type="button"
+                  className="present-item"
+                  onClick={() => {
+                    editor.openPrototype(undefined, 'inline');
+                    setPresentOpen(false);
+                  }}
+                >
+                  <IconFrame size={13} />
+                  预览
+                  <span>Shift Space</span>
+                </button>
+              </div>
+            ) : null}
+          </div>
           <button
             className="version-btn"
             title="变量与多 Mode"

@@ -40,6 +40,60 @@ export function IconPlay(props: IconProps) {
   );
 }
 
+export function IconSidebar(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <rect x="2.2" y="3" width="11.6" height="10" rx="1.6" />
+      <path d="M6.4 3v10" />
+    </svg>
+  );
+}
+
+export function IconSliders(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <path d="M4 3v4.2M4 10.4V13M8 3v1.6M8 8v5M12 3v6.4M12 12.2V13" />
+      <circle cx="4" cy="8.6" r="1.3" />
+      <circle cx="8" cy="6.4" r="1.3" />
+      <circle cx="12" cy="10.8" r="1.3" />
+    </svg>
+  );
+}
+
+export function IconExpand(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <path d="M9.6 2.8h3.6v3.6M13.2 2.8 9.2 6.8M6.4 13.2H2.8V9.6M2.8 13.2l4-4" />
+    </svg>
+  );
+}
+
+export function IconShare(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <path d="M8 2.6v7.6M5.2 5.2 8 2.4l2.8 2.8" />
+      <path d="M3.2 9.4v3.2a.9.9 0 0 0 .9.9h7.8a.9.9 0 0 0 .9-.9V9.4" />
+    </svg>
+  );
+}
+
+export function IconComment(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <path d="M13.2 8.9c0 2.2-2.3 3.9-5.2 3.9-.6 0-1.2-.1-1.7-.2L3.2 13.6l1-2.6C3.2 10.2 2.8 9.6 2.8 8.9 2.8 6.7 5.1 5 8 5s5.2 1.7 5.2 3.9z" />
+    </svg>
+  );
+}
+
+export function IconDeviceFrame(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <rect x="4.6" y="2.2" width="6.8" height="11.6" rx="1.4" />
+      <path d="M7.3 11.9h1.4" />
+    </svg>
+  );
+}
+
 export function IconComponent(props: IconProps) {
   return (
     <svg {...base(props)}>
@@ -430,6 +484,43 @@ export function IconAlignRight(props: IconProps) {
       <path d="M13.2 2.5v11" />
       <rect x="4.4" y="4" width="7" height="2.6" rx="0.5" />
       <rect x="1.4" y="9.4" width="10" height="2.6" rx="0.5" />
+    </svg>
+  );
+}
+
+export function IconAlignJustify(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <path d="M1.8 2.5h12.4M1.8 13.2h12.4" />
+      <rect x="3.2" y="4" width="9.6" height="2.6" rx="0.5" />
+      <rect x="3.2" y="9.4" width="9.6" height="2.6" rx="0.5" />
+    </svg>
+  );
+}
+
+export function IconUnderline(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <path d="M4.2 2.6v5.2a3.8 3.8 0 0 0 7.6 0V2.6" />
+      <path d="M3.2 13.2h9.6" />
+    </svg>
+  );
+}
+
+export function IconStrikethrough(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <path d="M2.4 8h11.2" />
+      <path d="M5 4.4c0-1.2 1.3-2 3-2s3 .8 3 2M5 12c0 1.1 1.3 1.8 3 1.8s3-.7 3-1.8" />
+    </svg>
+  );
+}
+
+export function IconCase(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <path d="M2 12.4 5.3 3.6l3.3 8.8M3.2 9.4h4.2" />
+      <path d="M14 7v5.4M14 8.6c0-1-1-1.6-2-1.6-1.4 0-2.3.9-2.3 2.7s.9 2.7 2.3 2.7c1 0 2-.6 2-1.6" />
     </svg>
   );
 }

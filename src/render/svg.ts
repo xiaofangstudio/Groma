@@ -10,6 +10,7 @@ import { activeEffects } from '../core/effects';
 import { getAssetDataUrl } from '../io/images';
 import { cornerPathData, cornerRadiiOf, type CornerRadii } from '../core/corners';
 import { alignedEllipseBox, alignedStrokeBox, strokeAlignOf } from '../core/strokeGeometry';
+import { layoutText, renderLines, textFontSize, textMeasure, verticalTrimInset } from '../core/textLayout';
 
 export interface SvgExport {
   svg: string;
@@ -400,24 +401,46 @@ function emitNode(
       return imageTag;
     }
     if (node.type === 'text') {
-      const fs = node.fontSize ?? 24;
-      const lines = (node.text ?? '文本').split('\n');
+      const fs = textFontSize(node);
+      const layout = layoutText(node);
+      const rows = renderLines(node, layout);
       const lineHeight = fs * (node.lineHeight ?? 1.3);
       const family = node.fontFamily ?? 'Segoe UI, Microsoft YaHei UI, sans-serif';
       const italic = node.italic ? ' font-style="italic"' : '';
       const spacing = node.letterSpacing !== undefined && node.letterSpacing !== 0 ? ` letter-spacing="${n(node.letterSpacing)}"` : '';
+      const decoration =
+        node.textDecoration === 'underline'
+          ? ' text-decoration="underline"'
+          : node.textDecoration === 'strikethrough'
+            ? ' text-decoration="line-through"'
+            : '';
       const anchor = node.align === 'center' ? 'middle' : node.align === 'right' ? 'end' : 'start';
-      const textX = node.align === 'center' ? x + r.w / 2 : node.align === 'right' ? x + r.w : x;
-      const step = lineHeight + (node.paragraphSpacing ?? 0);
-      const spans = lines
-        .map((line, index) => {
-          const display = node.listStyle === 'bullet' ? `•  ${line}` : node.listStyle === 'number' ? `${index + 1}.  ${line}` : line;
+      const measure = textMeasure(node);
+      const listGap = node.listStyle && node.listStyle !== 'none' ? Math.max(0, node.listSpacing ?? 0) : 0;
+      const step = lineHeight + (node.paragraphSpacing ?? 0) + listGap;
+      const total = rows.length > 0 ? rows.length * step - (step - lineHeight) : 0;
+      const verticalAlign = node.verticalAlign ?? 'top';
+      const textTop =
+        (verticalAlign === 'middle' ? y + (r.h - total) / 2 : verticalAlign === 'bottom' ? y + r.h - total : y) -
+        verticalTrimInset(node) / 2;
+      const spans = rows
+        .map((row, index) => {
+          const display = row.prefixOutside ? row.text : `${row.prefix}${row.text}`;
+          const baseX =
+            node.align === 'center' ? x + r.w / 2 : node.align === 'right' ? x + r.w : x + row.indent + row.shift;
           const dy = index === 0 ? 0 : step;
-          return `<tspan x="${n(textX)}"${index === 0 ? '' : ` dy="${n(dy)}"`}>${esc(display)}</tspan>\n`;
+          const justify =
+            row.justify && node.align === 'justify'
+              ? ` textLength="${n(Math.max(1, r.w - row.indent))}" lengthAdjust="spacing"`
+              : '';
+          const prefixSpan = row.prefixOutside
+            ? `<tspan x="${n(node.align === 'left' || node.align === 'justify' ? x + Math.min(-measure(row.prefix), row.indent + row.shift - measure(row.prefix)) : baseX)}"${index === 0 ? '' : ` dy="${n(dy)}"`}>${esc(row.prefix)}</tspan>`
+            : '';
+          return `${prefixSpan}<tspan x="${n(baseX)}"${index === 0 ? '' : ` dy="${n(dy)}"`}${justify}>${esc(display)}</tspan>\n`;
         })
         .join('');
       const textMarkup = (attrs: string) =>
-        `<text x="${n(textX)}" y="${n(y)}" font-family="${esc(family)}" font-size="${n(fs)}" font-weight="${n(node.fontWeight ?? 500)}"${italic}${spacing} text-anchor="${anchor}" ${attrs} dominant-baseline="text-before-edge">${spans}</text>`;
+        `<text x="${n(x)}" y="${n(textTop)}" font-family="${esc(family)}" font-size="${n(fs)}" font-weight="${n(node.fontWeight ?? 500)}"${italic}${spacing}${decoration} text-anchor="${anchor}" ${attrs} dominant-baseline="text-before-edge">${spans}</text>`;
       return `${paintStack(node, defs, textMarkup, false)}${strokeAttrs(node) ? textMarkup(`fill="none"${strokeAttrs(node)}`) : ''}`;
     }
 
@@ -451,9 +474,16 @@ function emitNode(
     node.type !== 'boolean' &&
     node.type !== 'group' &&
     node.type !== 'page';
+  const flipX = node.flipX ? -1 : 1;
+  const flipY = node.flipY ? -1 : 1;
+  const cx = x + r.w / 2;
+  const cy = y + r.h / 2;
+  const flippedBody = flipX === 1 && flipY === 1
+    ? body
+    : `<g transform="translate(${n(cx)} ${n(cy)}) scale(${flipX} ${flipY}) translate(${n(-cx)} ${n(-cy)})">${body}</g>`;
   const rotatedBody = needsOuterRotation
-    ? `<g transform="rotate(${n(node.rotation)} ${n(x + r.w / 2)} ${n(y + r.h / 2)})">${body}</g>`
-    : body;
+    ? `<g transform="rotate(${n(node.rotation)} ${n(cx)} ${n(cy)})">${flippedBody}</g>`
+    : flippedBody;
   const blendedBody =
     node.blendMode && node.blendMode !== 'normal' && node.blendMode !== 'pass-through'
       ? `<g style="mix-blend-mode:${node.blendMode}">${rotatedBody}</g>`

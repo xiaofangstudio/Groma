@@ -1,6 +1,15 @@
 import type { GromaDoc, Page, Rect, SceneNode } from './types';
 import { maskIndexForParent, pointInMask } from './mask';
 
+/**
+ * 拖手旋转的角度吸附：默认取整度，按住 Shift 每 10° 一跳；结果回到 0–360。
+ * 设计工具不需要 0.0x 的碎角度，整度更好对齐也更好读。
+ */
+export function snapRotationDegrees(value: number, shift: boolean): number {
+  const snapped = shift ? Math.round(value / 10) * 10 : Math.round(value);
+  return ((snapped % 360) + 360) % 360;
+}
+
 export function absolutePosition(doc: GromaDoc, nodeId: string): { x: number; y: number } {
   let x = 0;
   let y = 0;

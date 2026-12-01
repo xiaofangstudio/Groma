@@ -3,11 +3,13 @@ import { editor, useEditor } from '../state/editor';
 import { getAssetDataUrl, getImageProjectId, importImageAsset } from '../io/images';
 import { exportTextFile, loadProject } from '../io/project';
 import { styleTokensCss, styleTokensJson } from '../io/tokens';
-import type { AutoLayout, BlendMode, ComponentProperty, Constraints, Effect, GromaDoc, LayoutAlign, LayoutGrid, LayoutJustify, Paint, PaintStop, SceneNode, StrokeAlign, StrokeCap, StrokeJoin, StyleKind } from '../core/types';
+import type { AutoLayout, BlendMode, ComponentProperty, Constraints, Effect, GromaDoc, OverlaySettings, LayoutAlign, LayoutGrid, LayoutJustify, Paint, PaintStop, SceneNode, StrokeAlign, StrokeCap, StrokeJoin, StyleKind } from '../core/types';
 import { defaultAutoLayout, supportsAutoLayout } from '../core/autoLayout';
 import { nextLayoutGrid } from '../core/layoutGrid';
+import { defaultOverlaySettings, overlayBackgrounds, overlayDestinationIds, overlayPositions, prototypeActionLabels } from '../core/overlay';
 import { STYLE_KIND_LABEL, canCreateStyle, styleMatchesNode } from '../core/styles';
 import { nodeCss } from '../core/css';
+import { evalEquation } from '../core/numeric';
 import { copyText } from './clipboard';
 import { DEFAULT_BACKGROUND_BLUR, DEFAULT_DROP_SHADOW, DEFAULT_INNER_SHADOW, DEFAULT_LAYER_BLUR } from '../core/effects';
 import {
@@ -39,11 +41,14 @@ import { addFill, fillLabel, moveFill, removeFill, toggleFillVisible, updateFill
 import {
   IconAlignBottom,
   IconAlignHCenter,
+  IconAlignJustify,
   IconAlignLeft,
   IconAlignRight,
   IconAlignTop,
   IconAlignVCenter,
   IconBoolean,
+  IconStrikethrough,
+  IconUnderline,
   IconChevronLeft,
   IconChevronRight,
   IconClose,
@@ -110,7 +115,8 @@ function NumField({ label, value, min = -1e6, max = 1e6, disabled, onCommit }: N
       setDraft(fmt(value));
       return;
     }
-    const n = Number(raw.replace(',', '.'));
+    const equation = evalEquation(raw, value);
+    const n = equation ?? Number(raw.replace(',', '.'));
     if (!Number.isFinite(n)) {
       setDraft(fmt(value));
       return;
@@ -164,7 +170,7 @@ function NumField({ label, value, min = -1e6, max = 1e6, disabled, onCommit }: N
   return (
     <label
       className={`field scrub-field${scrubbing ? ' is-scrubbing' : ''}`}
-      title={disabled ? undefined : '左右拖动调整；↑↓ 微调；Shift ×10，Alt ×0.1'}
+      title={disabled ? undefined : '左右拖动调整；↑↓ 微调；Shift ×10，Alt ×0.1；可输算式 +10 / *2 / ^2 / (x/2)+6'}
       onPointerDown={startScrub}
       onPointerMove={moveScrub}
       onPointerUp={endScrub}
@@ -185,6 +191,8 @@ function NumField({ label, value, min = -1e6, max = 1e6, disabled, onCommit }: N
           if (!editing.current) return;
           const n = Number(raw.replace(',', '.'));
           if (!raw.trim() || raw === '-' || raw === '.' || raw === '-.') return;
+          // 算式（+10 / *2 / (x/2)+6 / Mixed+100）只在失焦或回车时结算，避免边输边把当前值改小。
+          if (/[+\-*/^()xX]|mixed/i.test(raw.trim())) return;
           if (Number.isFinite(n) && n >= min && n <= max && n !== value) onCommit(n);
         }}
         onFocus={(e) => {
@@ -1462,6 +1470,7 @@ function LayoutChildSection({ node }: { node: SceneNode }) {
   const parent = node.parentId ? s.doc.nodes[node.parentId] : undefined;
   if (!parent?.layout) return null;
   const horizontal = parent.layout.mode === 'horizontal';
+  const absolute = node.layoutPositioning === 'absolute';
   const mainFill = Boolean(node.layoutGrow);
   const crossFill = node.layoutAlignSelf === 'stretch' || (!node.layoutAlignSelf && parent.layout.align === 'stretch');
   return (
@@ -1470,6 +1479,28 @@ function LayoutChildSection({ node }: { node: SceneNode }) {
         <h3 className="ins-title">布局尺寸</h3>
         <span className="type-chip">自动布局子层</span>
       </div>
+      <div className="auto-layout-checks">
+        <label className="auto-layout-check">
+          <input
+            type="checkbox"
+            checked={absolute}
+            disabled={node.locked}
+            onChange={(event) => {
+              const on = event.target.checked;
+              editor.applyPatch(node.id, {
+                layoutPositioning: on ? 'absolute' : undefined,
+                x: node.x,
+                y: node.y,
+                ...(on ? {} : { layoutGrow: undefined, layoutAlignSelf: undefined }),
+              });
+            }}
+          />
+          <span>忽略自动布局（绝对定位）</span>
+        </label>
+      </div>
+      {absolute ? (
+        <p className="ins-note">不参与流式排版，x / y 从父层左上算；可在原型里设为 Fixed / Sticky。</p>
+      ) : null}
       {parent.layout.mode === 'grid' ? (
         <>
           <div className="field-grid">
@@ -2117,9 +2148,34 @@ const TRANSITION_LABEL: Record<'instant' | 'dissolve' | 'slide' | 'smart', strin
 function PrototypeSection({ node }: { node: SceneNode }) {
   const s = useEditor();
   const page = s.doc.pages.find((item) => item.id === s.pageId) ?? s.doc.pages[0];
-  const frames = framesInPage(s.doc, page).filter((frame) => frame.id !== node.id);
+  const frames = framesInPage(s.doc, page).filter(
+    (frame) => frame.id !== node.id && !frame.isVariantSet && !frame.variantSetId,
+  );
   const linked = node.prototype?.targetId ?? '';
   const missing = Boolean(linked && !s.doc.nodes[linked]);
+  const parent = node.parentId ? s.doc.nodes[node.parentId] : undefined;
+  const scrollingParent =
+    parent?.type === 'frame' && (parent.scrollOverflow ?? 'none') !== 'none' ? parent : null;
+  const fixedBlocked = Boolean(scrollingParent?.layout && node.layoutPositioning !== 'absolute');
+  const stickyBlocked = Boolean(scrollingParent && scrollingParent.scrollOverflow === 'horizontal');
+  const overlayDest = node.type === 'frame' && overlayDestinationIds(s.doc.nodes).has(node.id);
+  // 互动组件：从选中层往上找最近的实例，取它主组件所属变体集里的其它变体作为“切换变体”的目标。
+  const variantTargets: { id: string; name: string }[] = (() => {
+    let cursor: SceneNode | undefined = node;
+    while (cursor) {
+      const master = cursor.componentOf ? s.doc.nodes[cursor.componentOf] : undefined;
+      const setId = master?.variantSetId;
+      const set = setId ? s.doc.nodes[setId] : undefined;
+      if (set && set.isVariantSet) {
+        return set.children
+          .map((id) => s.doc.nodes[id])
+          .filter((child): child is SceneNode => Boolean(child) && child.id !== master?.id)
+          .map((child) => ({ id: child.id, name: child.name }));
+      }
+      cursor = cursor.parentId ? s.doc.nodes[cursor.parentId] : undefined;
+    }
+    return [];
+  })();
 
   return (
     <section className="ins-section">
@@ -2127,8 +2183,106 @@ function PrototypeSection({ node }: { node: SceneNode }) {
         <h3 className="ins-title">原型</h3>
         <span className="style-count">{linked ? TRIGGER_LABEL[node.prototype?.trigger ?? 'click'] : '无交互'}</span>
       </div>
+      {node.type === 'frame' ? (
+        <>
+          <SelectField
+            label="滚动"
+            value={node.scrollOverflow ?? 'none'}
+            disabled={node.locked}
+            options={[
+              { value: 'none', label: '不滚动' },
+              { value: 'vertical', label: '垂直' },
+              { value: 'horizontal', label: '水平' },
+              { value: 'both', label: '双向' },
+            ]}
+            onChange={(value) =>
+              editor.applyPatch(node.id, {
+                scrollOverflow: value === 'none' ? undefined : (value as 'vertical' | 'horizontal' | 'both'),
+              })
+            }
+          />
+          <label className="auto-layout-check">
+            <input
+              type="checkbox"
+              checked={node.clipContent}
+              disabled={node.locked}
+              onChange={(event) => editor.applyPatch(node.id, { clipContent: event.target.checked })}
+            />
+            <span>裁剪超出画板的内容</span>
+          </label>
+          {(node.scrollOverflow ?? 'none') !== 'none' ? (
+            <p className="ins-note">演示时滚轮沿选定方向滚动；内容外沿越大，滚动范围越大。</p>
+          ) : null}
+        </>
+      ) : null}
+      {scrollingParent ? (
+        <>
+          <label className="proto-target-row">
+            <span className="field-label">滚动位置</span>
+            <select
+              className="proto-select"
+              value={node.scrollPosition ?? 'scroll'}
+              disabled={node.locked}
+              aria-label="滚动位置"
+              onChange={(event) => {
+                const value = event.currentTarget.value as 'scroll' | 'fixed' | 'sticky';
+                editor.applyPatch(node.id, { scrollPosition: value === 'scroll' ? undefined : value });
+              }}
+            >
+              <option value="scroll">随父层滚动</option>
+              <option value="fixed" disabled={fixedBlocked}>
+                Fixed（固定）
+              </option>
+              <option value="sticky" disabled={stickyBlocked}>
+                Sticky（吸顶）
+              </option>
+            </select>
+          </label>
+          {fixedBlocked ? (
+            <p className="ins-note">父级是自动布局：先勾选“忽略自动布局”，才能设为 Fixed。</p>
+          ) : stickyBlocked ? (
+            <p className="ins-note">Sticky 需要父画板至少能垂直滚动。</p>
+          ) : (
+            <p className="ins-note">固定层始终停在原位；吸顶层滚到顶边后停住，父层滚出时一起离开。</p>
+          )}
+        </>
+      ) : null}
+      <SelectField
+        label="动作"
+        value={node.prototype?.action ?? 'navigate'}
+        disabled={node.locked}
+        options={prototypeActionLabels.map(({ value, label }) => ({ value, label }))}
+        onChange={(value) => editor.setPrototypeAction(node.id, value as 'navigate' | 'back' | 'open-overlay' | 'swap-overlay' | 'close-overlay' | 'change-variant')}
+      />
+      {node.prototype?.action === 'change-variant' ? (
+        <p className="ins-note">
+          {variantTargets.length > 0
+            ? '互动组件：演示时按触发方式把当前实例切到目标变体，状态在本次演示内记住。'
+            : '选中层不在变体实例里，先给它套一个变体实例（或选中实例内的图层）再设置。'}
+        </p>
+      ) : null}
+      {node.prototype?.action === 'close-overlay' || node.prototype?.action === 'back' ? (
+        <p className="ins-note">这个动作不需要目标画板；从浮层里的按钮触发“关闭浮层”，或回到上一屏。</p>
+      ) : null}
       <label className="proto-target-row">
-        <span className="field-label">点击跳转</span>
+        <span className="field-label">{node.prototype?.action === 'change-variant' ? '目标变体' : '点击跳转'}</span>
+        {node.prototype?.action === 'change-variant' ? (
+          <select
+            className="proto-select"
+            value={linked}
+            disabled={node.locked || variantTargets.length === 0}
+            aria-label="变体切换目标"
+            onChange={(event) => editor.setPrototypeTarget(node.id, event.currentTarget.value)}
+          >
+            <option value="">{variantTargets.length === 0 ? '当前实例没有其它变体' : '无'}</option>
+            {missing && <option value={linked}>目标已失效</option>}
+            {variantTargets.map((variant) => (
+              <option key={variant.id} value={variant.id}>
+                {variant.name}
+              </option>
+            ))}
+          </select>
+        ) : (
         <select
           className="proto-select"
           value={linked}
@@ -2144,6 +2298,7 @@ function PrototypeSection({ node }: { node: SceneNode }) {
             </option>
           ))}
         </select>
+        )}
       </label>
       {linked ? (
         <>
@@ -2159,7 +2314,8 @@ function PrototypeSection({ node }: { node: SceneNode }) {
               ]}
               onChange={(value) => editor.setPrototypeOption(node.id, { trigger: value as 'click' | 'hover' | 'press' })}
             />
-            <SelectField
+            {node.prototype?.action !== 'change-variant' ? (
+              <SelectField
               label="转场"
               value={node.prototype?.transition ?? 'instant'}
               disabled={node.locked}
@@ -2170,9 +2326,10 @@ function PrototypeSection({ node }: { node: SceneNode }) {
                 { value: 'smart', label: '智能动画' },
               ]}
               onChange={(value) => editor.setPrototypeOption(node.id, { transition: value as 'instant' | 'dissolve' | 'slide' | 'smart' })}
-            />
+              />
+            ) : null}
           </div>
-          {node.prototype?.transition === 'slide' ? (
+          {node.prototype?.action !== 'change-variant' && node.prototype?.transition === 'slide' ? (
             <SelectField
               label="方向"
               value={node.prototype.direction ?? 'left'}
@@ -2186,7 +2343,7 @@ function PrototypeSection({ node }: { node: SceneNode }) {
               onChange={(value) => editor.setPrototypeOption(node.id, { direction: value as 'left' | 'right' | 'up' | 'down' })}
             />
           ) : null}
-          {node.prototype?.transition && node.prototype.transition !== 'instant' ? (
+          {node.prototype?.action !== 'change-variant' && node.prototype?.transition && node.prototype.transition !== 'instant' ? (
             <div className="field-grid">
               <NumField
                 label="时长ms"
@@ -2199,6 +2356,76 @@ function PrototypeSection({ node }: { node: SceneNode }) {
               <Row label="效果" value={TRANSITION_LABEL[node.prototype.transition]} />
             </div>
           ) : null}
+          <label className="auto-layout-check">
+            <input
+              type="checkbox"
+              checked={node.prototype?.preserveScroll === true}
+              disabled={node.locked}
+              onChange={(event) =>
+                editor.setPrototypeOption(node.id, { preserveScroll: event.currentTarget.checked ? true : undefined })
+              }
+            />
+            <span>保持滚动位置</span>
+          </label>
+        </>
+      ) : null}
+      {node.type === 'frame' && overlayDest ? (
+        <>
+          <div className="ins-subtitle">浮层</div>
+          <SelectField
+            label="位置"
+            value={(node.overlay ?? defaultOverlaySettings()).position}
+            disabled={node.locked}
+            options={overlayPositions.map(({ position, label }) => ({ value: position, label }))}
+            onChange={(value) => editor.setOverlaySettings(node.id, { position: value as OverlaySettings['position'] })}
+          />
+          {node.overlay?.position === 'manual' ? (
+            <div className="field-grid">
+              <NumField
+                label="X"
+                value={node.overlay?.offsetX ?? 0}
+                min={-4000}
+                max={4000}
+                disabled={node.locked}
+                onCommit={(n) => editor.setOverlaySettings(node.id, { offsetX: n })}
+              />
+              <NumField
+                label="Y"
+                value={node.overlay?.offsetY ?? 0}
+                min={-4000}
+                max={4000}
+                disabled={node.locked}
+                onCommit={(n) => editor.setOverlaySettings(node.id, { offsetY: n })}
+              />
+            </div>
+          ) : null}
+          <SelectField
+            label="背后遮罩"
+            value={(node.overlay ?? defaultOverlaySettings()).background ?? 'none'}
+            disabled={node.locked}
+            options={overlayBackgrounds.map(({ value, label }) => ({ value, label }))}
+            onChange={(value) => editor.setOverlaySettings(node.id, { background: value as 'none' | 'dim' | 'blur' })}
+          />
+          {(node.overlay ?? defaultOverlaySettings()).background !== 'none' ? (
+            <NumField
+              label="遮罩强度%"
+              value={Math.round(((node.overlay ?? defaultOverlaySettings()).backgroundOpacity ?? 0.4) * 100)}
+              min={0}
+              max={100}
+              disabled={node.locked}
+              onCommit={(n) => editor.setOverlaySettings(node.id, { backgroundOpacity: Math.max(0, Math.min(1, n / 100)) })}
+            />
+          ) : null}
+          <label className="auto-layout-check">
+            <input
+              type="checkbox"
+              checked={(node.overlay ?? defaultOverlaySettings()).closeOnClickOutside === true}
+              disabled={node.locked}
+              onChange={(event) => editor.setOverlaySettings(node.id, { closeOnClickOutside: event.target.checked })}
+            />
+            <span>点击浮层外部关闭</span>
+          </label>
+          <p className="ins-note">浮层设置跟着这个画板走：任何指向它的“打开浮层”连接都复用同一套位置与遮罩。</p>
         </>
       ) : null}
       <div className="ins-action-row component-actions">
@@ -3020,6 +3247,48 @@ function ShapeInspector({ node }: { node: SceneNode }) {
               整体
             </button>
           </div>
+          <div className="field-grid">
+            <SelectField
+              label="换行"
+              value={node.wrapStyle ?? 'auto'}
+              disabled={node.locked}
+              options={[
+                { value: 'auto', label: '自动' },
+                { value: 'balance', label: '均衡' },
+                { value: 'pretty', label: '末行避孤' },
+              ]}
+              onChange={(value) =>
+                editor.applyPatch(node.id, {
+                  wrapStyle: value === 'auto' ? undefined : (value as 'balance' | 'pretty'),
+                })
+              }
+            />
+            <button
+              type="button"
+              className={`text-toggle ${node.truncateText ? 'is-on' : ''}`}
+              aria-pressed={Boolean(node.truncateText)}
+              disabled={node.locked}
+              onClick={() =>
+                editor.applyPatch(node.id, {
+                  truncateText: node.truncateText ? undefined : true,
+                  maxLines: node.maxLines ?? 1,
+                  textAutoResize: node.truncateText ? node.textAutoResize : 'fixed',
+                })
+              }
+            >
+              截断文本
+            </button>
+          </div>
+          {node.truncateText ? (
+            <NumField
+              label="最多行"
+              value={node.maxLines ?? 1}
+              min={1}
+              max={100}
+              disabled={node.locked}
+              onCommit={(n) => editor.applyPatch(node.id, { maxLines: Math.max(1, Math.min(100, Math.floor(n))) })}
+            />
+          ) : null}
           <div className="text-meta">
             <LineField
               label="字体"
@@ -3096,6 +3365,82 @@ function ShapeInspector({ node }: { node: SceneNode }) {
             >
               <IconAlignRight size={15} />
             </button>
+            <button
+              type="button"
+              className={`text-align-btn ${node.align === 'justify' ? 'is-on' : ''}`}
+              title="两端对齐"
+              aria-label="两端对齐"
+              aria-pressed={node.align === 'justify'}
+              disabled={node.locked}
+              onClick={() => editor.applyPatch(node.id, { align: 'justify' })}
+            >
+              <IconAlignJustify size={15} />
+            </button>
+          </div>
+          <div className="text-align-row" role="group" aria-label="文本垂直对齐">
+            <button
+              type="button"
+              className={`text-align-btn ${(node.verticalAlign ?? 'top') === 'top' ? 'is-on' : ''}`}
+              title="顶部对齐"
+              aria-label="顶部对齐"
+              aria-pressed={(node.verticalAlign ?? 'top') === 'top'}
+              disabled={node.locked}
+              onClick={() => editor.applyPatch(node.id, { verticalAlign: undefined })}
+            >
+              <IconAlignTop size={15} />
+            </button>
+            <button
+              type="button"
+              className={`text-align-btn ${node.verticalAlign === 'middle' ? 'is-on' : ''}`}
+              title="垂直居中"
+              aria-label="垂直居中"
+              aria-pressed={node.verticalAlign === 'middle'}
+              disabled={node.locked}
+              onClick={() => editor.applyPatch(node.id, { verticalAlign: 'middle' })}
+            >
+              <IconAlignVCenter size={15} />
+            </button>
+            <button
+              type="button"
+              className={`text-align-btn ${node.verticalAlign === 'bottom' ? 'is-on' : ''}`}
+              title="底部对齐"
+              aria-label="底部对齐"
+              aria-pressed={node.verticalAlign === 'bottom'}
+              disabled={node.locked}
+              onClick={() => editor.applyPatch(node.id, { verticalAlign: 'bottom' })}
+            >
+              <IconAlignBottom size={15} />
+            </button>
+            <button
+              type="button"
+              className={`text-align-btn ${node.textDecoration === 'underline' ? 'is-on' : ''}`}
+              title="下划线"
+              aria-label="下划线"
+              aria-pressed={node.textDecoration === 'underline'}
+              disabled={node.locked}
+              onClick={() =>
+                editor.applyPatch(node.id, {
+                  textDecoration: node.textDecoration === 'underline' ? undefined : 'underline',
+                })
+              }
+            >
+              <IconUnderline size={15} />
+            </button>
+            <button
+              type="button"
+              className={`text-align-btn ${node.textDecoration === 'strikethrough' ? 'is-on' : ''}`}
+              title="删除线"
+              aria-label="删除线"
+              aria-pressed={node.textDecoration === 'strikethrough'}
+              disabled={node.locked}
+              onClick={() =>
+                editor.applyPatch(node.id, {
+                  textDecoration: node.textDecoration === 'strikethrough' ? undefined : 'strikethrough',
+                })
+              }
+            >
+              <IconStrikethrough size={15} />
+            </button>
           </div>
           <div className="field-grid text-meta">
             <NumField
@@ -3114,6 +3459,55 @@ function ShapeInspector({ node }: { node: SceneNode }) {
               onClick={() => editor.applyPatch(node.id, { italic: !node.italic })}
             >
               斜体
+            </button>
+          </div>
+          <div className="text-meta">
+            <SelectField
+              label="大小写"
+              value={node.letterCase ?? 'none'}
+              disabled={node.locked}
+              options={[
+                { value: 'none', label: '原始' },
+                { value: 'upper', label: '全部大写' },
+                { value: 'lower', label: '全部小写' },
+                { value: 'capitalize', label: '首字母大写' },
+                { value: 'smallCaps', label: '小型大写' },
+              ]}
+              onChange={(value) =>
+                editor.applyPatch(node.id, { letterCase: value === 'none' ? undefined : (value as 'upper' | 'lower' | 'capitalize' | 'smallCaps') })
+              }
+            />
+          </div>
+          <div className="field-grid text-meta is-triple">
+            <button
+              type="button"
+              className={`text-toggle ${node.hangingPunctuation ? 'is-on' : ''}`}
+              aria-pressed={Boolean(node.hangingPunctuation)}
+              disabled={node.locked}
+              title="行首标点悬挂到文本框外"
+              onClick={() => editor.applyPatch(node.id, { hangingPunctuation: node.hangingPunctuation ? undefined : true })}
+            >
+              悬挂标点
+            </button>
+            <button
+              type="button"
+              className={`text-toggle ${node.hangingLists ? 'is-on' : ''}`}
+              aria-pressed={Boolean(node.hangingLists)}
+              disabled={node.locked}
+              title="项目符号/序号悬挂到文本框外"
+              onClick={() => editor.applyPatch(node.id, { hangingLists: node.hangingLists ? undefined : true })}
+            >
+              悬挂列表
+            </button>
+            <button
+              type="button"
+              className={`text-toggle ${node.verticalTrim ? 'is-on' : ''}`}
+              aria-pressed={Boolean(node.verticalTrim)}
+              disabled={node.locked}
+              title="垂直裁剪：去掉字体上下留白"
+              onClick={() => editor.applyPatch(node.id, { verticalTrim: node.verticalTrim ? undefined : true })}
+            >
+              垂直裁剪
             </button>
           </div>
           <div className="field-grid text-meta is-triple">
@@ -3144,6 +3538,24 @@ function ShapeInspector({ node }: { node: SceneNode }) {
               max={200}
               disabled={node.locked}
               onCommit={(n) => editor.applyPatch(node.id, { paragraphSpacing: n === 0 ? undefined : n })}
+            />
+          </div>
+          <div className="field-grid text-meta">
+            <NumField
+              label="首行缩进"
+              value={node.paragraphIndent ?? 0}
+              min={0}
+              max={500}
+              disabled={node.locked}
+              onCommit={(n) => editor.applyPatch(node.id, { paragraphIndent: n === 0 ? undefined : n })}
+            />
+            <NumField
+              label="列表间距"
+              value={node.listSpacing ?? 0}
+              min={0}
+              max={500}
+              disabled={node.locked}
+              onCommit={(n) => editor.applyPatch(node.id, { listSpacing: n === 0 ? undefined : n })}
             />
           </div>
         </section>
@@ -3842,3 +4254,4 @@ export function RightPanel() {
     </aside>
   );
 }
+
