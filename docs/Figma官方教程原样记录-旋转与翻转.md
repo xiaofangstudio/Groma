@@ -118,3 +118,30 @@
 - 单测 `src/core/numeric.test.ts` 4 项（四则、幂与括号、Mixed、非法算式/普通数字返回 null）。
 - 真实 EXE `翻转验收.groma`：X 120 → 输 `+10` 得 130；旋转 0 → 输 `27` 得 27 → 输 `*2` 得 54；W 300 → 输 `(x/2)+6` 得 156；Y 380 → 输 `mixed+100` 得 480。截图 `shots/equation-check.png`。
 - 边界：多选且数值不一致时，字段显示为单个值的语义（尚未做 `Mixed` 占位显示），算式只按当前展示值算；跨多选批量加减需要后续把 `Mixed` 状态带进 `NumField`。
+
+## Change the rotation origin（2026-12-02 补完）
+
+> When rotating objects, Figma uses the horizontal and vertical center of the current selection as the point of rotation by default. You can change an object’s rotation origin so that it will rotate around a different point.
+>
+> 1. Select the object you want to rotate.
+> 2. Use the keyboard shortcut to reveal the rotation origin target: **Mac:** `Option R` / **Windows:** `Alt R`
+> 3. Click and drag the target to move the rotation origin.
+
+官方配图：`docs/tutorial-assets/figma-2026-12-01-flip/figma-40-rotation-origin.jpg`（目标点画在图层内，拖到哪就以哪为轴）。
+
+### Groma 落地
+
+- 数据：`SceneNode.rotationOrigin?: { x: number; y: number }`，存相对自身包围盒的比例（0–1），缺省 `0.5/0.5`；`schema` 拒绝越界与非数字。
+- 几何：`core/geometry.ts` 的 `rotationPivot(node)` 统一取轴并夹到 0–1；画布命中、选中框、旋转拖手全部改绕该点。
+- 渲染：Canvas（`draw.ts` 的 `frameAabb` / `applyNodeRotation` / path 分支 / 选中框手柄）、SVG（path transform 与外层 `<g rotate>`）、HTML 导出（`transform-origin` 百分比）、CSS 导出（`transform-origin`）、布尔运算（`rotateRingAroundCenter`）全部跟随 `rotationOrigin`。
+- 交互：选中单个图层后按 `Alt+R` 显示目标点，拖动即改原点；再按一次收起。原点可贴到任意 0–1 位置，旋转后 X/Y 仍按未旋转包围盒显示（与 Figma 的 Note 一致）。
+- 验收：`tools/cdp-pivot-audit.mjs` 在真实 EXE 里拖手转 30° → `Alt+R` → 把目标点拖到左下方 → 画面绕新轴重新落位（灰色墨迹质心 648.8,1061.5 → 770.4,1116.2），标记同步移动，再按 `Alt+R` 收起。截图 `shots/pivot-marker.png`。
+
+### 差异
+
+| 项 | Figma | Groma |
+| --- | --- | --- |
+| 快捷键 | `Option/Alt + R` | 同 |
+| 目标点样式 | 十字准星 + 圆点 | 同 |
+| 旋转吸附 | Shift 15° | Shift 10°（既有约定） |
+| 导出 | Dev Mode 看 transform | HTML/CSS/SVG 直接写 `transform-origin` |

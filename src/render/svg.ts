@@ -1,6 +1,6 @@
 import type { GromaDoc, Paint, SceneNode } from '../core/types';
 import { fillStack } from '../core/fills';
-import { absoluteRect } from '../core/geometry';
+import { absoluteRect, rotationPivot } from '../core/geometry';
 import { nodePathContours, penPathData, roundedContourPathData } from '../core/pen';
 import { booleanRectShape, nodeWorldRings } from '../core/boolean';
 import { maskIndexForParent, maskTypeOf } from '../core/mask';
@@ -305,10 +305,11 @@ function emitNode(
       const sourceH = Math.max(0.01, node.pathH ?? r.h);
       const sx = r.w / sourceW;
       const sy = r.h / sourceH;
+      const pivot = rotationPivot(node);
       const rot = node.rotation ? ` rotate(${n(node.rotation)})` : '';
       const scale = sx !== 1 || sy !== 1 ? ` scale(${n(sx)} ${n(sy)})` : '';
       const transform = node.rotation
-        ? `translate(${n(x + r.w / 2)} ${n(y + r.h / 2)})${rot} translate(${n(-r.w / 2)} ${n(-r.h / 2)})${scale}`
+        ? `translate(${n(x + r.w * pivot.x)} ${n(y + r.h * pivot.y)})${rot} translate(${n(-r.w * pivot.x)} ${n(-r.h * pivot.y)})${scale}`
         : `translate(${n(x)} ${n(y)})${scale}`;
       const head =
         node.shapeKind === 'arrow' && node.arrowHeadData && node.strokes?.[0] && node.strokes[0].opacity > 0 && node.strokes[0].width > 0
@@ -476,8 +477,9 @@ function emitNode(
     node.type !== 'page';
   const flipX = node.flipX ? -1 : 1;
   const flipY = node.flipY ? -1 : 1;
-  const cx = x + r.w / 2;
-  const cy = y + r.h / 2;
+  const pivotPoint = rotationPivot(node);
+  const cx = x + r.w * pivotPoint.x;
+  const cy = y + r.h * pivotPoint.y;
   const flippedBody = flipX === 1 && flipY === 1
     ? body
     : `<g transform="translate(${n(cx)} ${n(cy)}) scale(${flipX} ${flipY}) translate(${n(-cx)} ${n(-cy)})">${body}</g>`;

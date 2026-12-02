@@ -1,3 +1,9 @@
+> 2026-12-02 第十五批：11 项「选择 / 替换 / 排序 / 改名」链路一次落地——**粘贴并替换** `Ctrl+Shift+R`、**相同描边**、**相同效果**、**相同字体**、**匹配图层**、**反选** `Ctrl+Shift+A`、**选择所有兄弟层**、**选择父级** `Shift+Enter`、**Tab / Shift+Tab 切兄弟层**、**反转图层顺序**、**图层名双击就地改名**。快速操作由 15 项扩到 26 项，图层右键补 4 项。4 个官方来源、逐条映射与 11 张配图见 `docs/Figma官方教程原样记录-第二批十一项.md`。真实 EXE 10 项断言全过（相同描边/效果/字体/匹配图层各 2 层、反选 3 层、兄弟 3 层、父级「小组」、Tab 往返、顺序反转、改名、粘贴替换 X160/Y20 不漂移）。未做：目标 frame 自动居中、近似属性匹配、反选进入画板内部、跨父级反转。
+> 2026-12-02 第十四批：10 个教程主题一次落地——**原位粘贴** `Ctrl+Shift+V`、**顺/逆时针 90°** `Shift+R` / `Alt+Shift+R`、**数字键不透明度**（1–9/0，两位连按）、**Alt+眼睛隐藏其他**、**Alt+锁锁定其他**、**选择所有相同填充**、**对齐到像素网格**、**Tidy up**、**选择容器直接子层**、**快速操作面板** `Ctrl+/`（15 项）。10 个独立来源、逐条原文与 10 张配图见 `docs/Figma官方教程原样记录-十项批量.md`。真实 EXE 全部通过（像素 `40.4/120.6/80.5/60.2 → 40/121/81/60`、整理 B=96/C=172、隐藏/锁定各 8 层、子层 9、快速操作 15 项）。未做：粘贴目标 frame 自动居中、任意角度输入、持续像素吸附、二维 Tidy up、按描边/效果/字体匹配、递归选子层、插件命令。
+> 2026-12-02 第十三批：官方 `Sample colors with the eyedropper tool` 的**吸管工具**已落地——`I` 切换、悬停预览 HEX、点击套到选中层的纯色填充/描边、空选点击复制到剪贴板，图片与画板背景都可取样。原文与 3 张官方配图见 `docs/Figma官方教程原样记录-吸管工具.md`。未做：Shift 套用颜色样式/变量、Ctrl+Shift+Enter 新建样式、Tab 切颜色模型、跨应用全屏取样。
+> 2026-12-02 第十二批：官方 `Resize layers with the scale tool` 的**缩放工具**已落地——`K` 激活、拖四角等比缩放、右栏缩放面板（3×3 方向锚点、0.5/1/2× 预设、倍数输入、W/H 自动跟随）；文字、描边、圆角、虚线、效果与自动布局参数一起缩，锁定层跳过，组件实例只缩本体。原文与 2 张官方配图见 `docs/Figma官方教程原样记录-缩放工具.md`。未做：缩放后逐层约束重排、旋转层按旋转包围盒缩放。
+> 2026-12-02 第十一批：官方 `Create and manage prototype flows` 的**流程起点**已落地——顶层画板右栏勾选「流程起点」、填写流程描述；画板标签前出品牌黄播放三角；演示侧栏按显式起点列出全部流程并显示描述，没勾选时仍按连线自动推断。顺带修掉演示侧栏切流程后标题/描述不跟随的问题。原文与 2 张官方配图见 `docs/Figma官方教程原样记录-流程起点.md`。未做：拖拽流程名移动起点、连线自动建起点。
+> 2026-12-02 第十批：上一批遗留全部收口，并新增官方 `Set small and big nudge values`。**旋转原点** `Alt+R` 拖目标点（四种导出与布尔一起跟随）、**Match (optional)** 正则筛层、**双击画板名就地改名**、**单个属性复制**（右栏属性标题聚焦 + `Ctrl+C` / `Ctrl+V`）、**微调步长**（默认 1/10，可改并持久化）。逐条原文见 `docs/Figma官方教程原样记录-旋转与翻转.md`、`-重命名与样式.md`、`-微调步长.md`。本批没有遗留作业。
 # 全网 Figma 图文教程能力清单（Groma 对齐版）
 
 > 2026-12-01 第九批：官方 `Rename Layers` 与 `Copy and paste properties` 已落地——`Ctrl+R` / 右键批量改名（`{name}`、`{n}`、`{N}` + 起始序号 + 预览），`Ctrl+Alt+C` / `Ctrl+Alt+V` 跨层复制填充/描边/效果/混合/不透明度/圆角。逐条原文与 2 张官方配图见 `docs/Figma官方教程原样记录-重命名与样式.md`。未做：`Match (optional)` 正则、双击就地改名、单个属性复制。
@@ -17,6 +23,23 @@
 > 2026-11-30 第二批：官方教程的滚动/Overflow/Fixed/Sticky、自动布局 Ignore auto layout、文本 Truncate/Max lines/Wrap style 已落地，逐条原文与 15 张配图见 `docs/Figma官方教程原样记录-滚动与排版.md`。本清单第 5 节是这一批的映射与边界。
 
 > 整理：2026-11-29 ｜ 口径：只看教程文字与配图里实际出现的界面能力，不按 Figma 外观做皮；能一步闭环的搬进 Groma，已有但手感不一致的改成 Figma 式。B 站视频字幕接口被 robots.txt 拒绝，本清单只采用官方 Help Center、图文博客、教程 PDF 与可读搜索摘要。
+
+## 0 第十批十项（2026-12-02）
+
+| # | 能力 | 教程来源 |
+| --- | --- | --- |
+| 01 | 粘贴到原位 | https://help.figma.com/hc/en-us/articles/4409078832791-Copy-and-paste-objects |
+| 02 | 顺/逆时针旋转 90° | https://help.figma.com/hc/en-us/articles/360039956914-Adjust-alignment-rotation-position-and-dimensions |
+| 03 | 数字键不透明度 | https://webdesign.tutsplus.com/tutorials/essential-figma-shortcuts--cms-35478 |
+| 04 | Alt+眼睛隐藏其他 | https://help.figma.com/hc/en-us/articles/360041112614-Toggle-visibility-to-hide-layers |
+| 05 | Alt+锁锁定其他 | https://help.figma.com/hc/en-us/articles/360041596573 |
+| 06 | 选择所有相同填充 | https://help.figma.com/hc/en-us/articles/23570416033943-Use-the-actions-menu-in-Figma-Design |
+| 07 | 对齐到像素网格 | https://help.figma.com/hc/en-us/articles/360041065034-Adjust-your-zoom-and-view-options |
+| 08 | Tidy up 整理所选图层 | https://help.figma.com/hc/en-us/articles/360040450233-Arrange-layers-with-Smart-selection |
+| 09 | 快速操作面板 | https://help.figma.com/hc/en-us/articles/360040328653-Use-shortcuts-and-quick-actions |
+| 10 | 选择容器直接子层 | https://help.figma.com/hc/en-us/articles/360040449873-Select-layers-and-objects |
+
+逐条原文要点、Groma 入口、真实 EXE 数据与配图见 `docs/Figma官方教程原样记录-十项批量.md`。
 
 ## 1 教程样本
 

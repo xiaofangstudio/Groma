@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildLayerNames } from './rename';
+import { buildLayerNames, matchLayerName } from './rename';
 
 describe('批量改名', () => {
   it('当前名称与升序编号', () => {
@@ -17,5 +17,18 @@ describe('批量改名', () => {
 
   it('空模板返回 null', () => {
     expect(buildLayerNames(['A'], '   ')).toBeNull();
+  });
+});
+
+describe('改名筛选 Match（可选）', () => {
+  it('空模式全放行，正则按名字筛', () => {
+    expect(matchLayerName('图标 1', '')).toBe(true);
+    expect(matchLayerName('图标 1', '^图标')).toBe(true);
+    expect(matchLayerName('按钮 2', '^图标')).toBe(false);
+    expect(matchLayerName('Icon-A', 'icon')).toBe(true);
+  });
+
+  it('非法正则视为不匹配而不是抛错', () => {
+    expect(matchLayerName('图标', '[')).toBe(false);
   });
 });

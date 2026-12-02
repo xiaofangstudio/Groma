@@ -114,6 +114,19 @@ describe('设备与流程', () => {
     expect(flows.map((flow) => flow.id)).toEqual(['start']);
   });
 
+  it('显式流程起点优先，并带出流程描述', () => {
+    const one = frame('one', 0, 0);
+    const two = frame('two', 600, 0);
+    one.flowStart = true;
+    one.flowDescription = '注册主流程';
+    two.flowStart = true;
+    const doc = docOf([one, two]);
+    const flows = presentationFlows(doc, doc.pages[0]);
+    expect(flows.map((flow) => flow.id)).toEqual(['one', 'two']);
+    expect(flows[0].description).toBe('注册主流程');
+    expect(flows[1].description).toBe('无描述');
+  });
+
   it('画布顺序先 x 后 y', () => {
     const doc = docOf([frame('b', 900, 0), frame('a', 0, 500), frame('c', 0, 100)]);
     expect(presentationOrder(doc, doc.pages[0])).toEqual(['c', 'a', 'b']);

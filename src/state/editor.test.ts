@@ -1410,4 +1410,34 @@ describe('翻转图层', () => {
     expect(getState().doc.nodes[a].flipY).toBeFalsy();
     expect(getState().doc.nodes[b].flipY).toBeFalsy();
   });
+
+  it('吸管取色改已有纯色填充，并保留渐变里的其它层', () => {
+    const a = editor.addNode({ type: 'rect', parentId: rootId(), x: 10, y: 10, w: 80, h: 40, fill: '#8E8E8E' });
+    editor.select(a);
+    editor.applySampledColor('#27AE60');
+    expect(getState().doc.nodes[a].fills![0]).toMatchObject({ type: 'solid', color: '#27AE60' });
+    editor.undo();
+    expect(getState().doc.nodes[a].fills![0]).toMatchObject({ type: 'solid', color: '#8E8E8E' });
+  });
+
+  it('吸管取色遇到只有描边的图层改描边，非法色值不动', () => {
+    const a = editor.addNode({
+      type: 'rect',
+      parentId: rootId(),
+      x: 10,
+      y: 10,
+      w: 80,
+      h: 40,
+    });
+    editor.applyPatch(a, {
+      fills: [],
+      strokes: [{ color: '#221C00', opacity: 1, width: 2, dash: [], cap: 'butt', join: 'miter' }],
+    });
+    editor.select(a);
+    editor.applySampledColor('#not-a-color');
+    expect(getState().doc.nodes[a].strokes![0].color).toBe('#221C00');
+    editor.applySampledColor('#F2B705');
+    expect(getState().doc.nodes[a].strokes![0].color).toBe('#F2B705');
+  });
 });
+

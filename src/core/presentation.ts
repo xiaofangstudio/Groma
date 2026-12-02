@@ -43,6 +43,16 @@ export function findPresentationDevice(id: string): PresentationDevice {
  */
 export function presentationFlows(doc: GromaDoc, page: Page): PresentationFlow[] {
   const frames = topLevelFrames(doc, page).filter((frame) => !frame.isVariantSet);
+  // 显式勾选的流程起点优先：一个顶层画板只能有一个起点，描述随画板保存。
+  const explicit = frames.filter((frame) => frame.flowStart === true);
+  if (explicit.length) {
+    return explicit.map((frame) => ({
+      id: frame.id,
+      name: frame.name || '流程',
+      description: frame.flowDescription?.trim() || '无描述',
+      frameIds: [frame.id],
+    }));
+  }
   const targets = new Set<string>();
   const linked = new Set<string>();
   for (const frame of frames) {

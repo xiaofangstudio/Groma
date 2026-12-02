@@ -452,7 +452,11 @@ export function PrototypePlayer() {
       : '';
   const smart = motion?.kind === 'smart' ? motion : null;
   const frameIndex = Math.max(0, order.indexOf(frame.id));
-  const flowIndex = Math.max(0, flows.findIndex((flow) => flow.id === startId) + 1);
+  // 当前所处流程取当前画板所在的流程，而不是打开演示时选中的起点，点侧栏切流程后标题与描述才会跟着变。
+  const activeFlow =
+    flows.find((flow) => flow.id === currentId) ??
+    flows.find((flow) => flow.frameIds.includes(currentId ?? '')) ??
+    flows[Math.max(0, flows.findIndex((flow) => flow.id === startId))];
 
   const renderHotspot = (node: SceneNode, targetId: string, keyPrefix: string, style: CSSProperties) => {
     const target = doc.nodes[targetId];
@@ -926,7 +930,7 @@ export function PrototypePlayer() {
             <IconComment size={16} />
           </button>
           <span className="pv-top-spacer" />
-          <span className="pv-flow-label">{flows[flowIndex - 1]?.name ?? frame.name}</span>
+          <span className="pv-flow-label">{activeFlow?.name ?? frame.name}</span>
           <button type="button" className="pv-share" disabled title="Groma 暂无云端分享，等待账号体系">
             <IconShare size={14} />
             分享原型
@@ -967,18 +971,18 @@ export function PrototypePlayer() {
                 key={flow.id}
                 type="button"
                 className="pv-flow"
-                aria-pressed={flow.id === startId}
+                aria-pressed={activeFlow?.id === flow.id}
                 onClick={() => {
                   setCurrentId(flow.id);
                   setHistory([]);
                   setMotion(null);
                 }}
               >
-                <span className="pv-flow-check">{flow.id === startId ? '✓' : ''}</span>
+                <span className="pv-flow-check">{activeFlow?.id === flow.id ? '✓' : ''}</span>
                 <span className="pv-flow-name">{flow.name || `流程 ${index + 1}`}</span>
               </button>
             ))}
-            <div className="pv-flow-desc">{flows[flowIndex - 1]?.description ?? '无描述'}</div>
+            <div className="pv-flow-desc">{activeFlow?.description ?? '无描述'}</div>
           </aside>
         ) : null}
         <div className="pv-viewport" ref={viewRef}>

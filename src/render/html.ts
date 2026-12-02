@@ -1,5 +1,5 @@
 import type { GromaDoc, Paint, SceneNode } from '../core/types';
-import { absolutePosition } from '../core/geometry';
+import { absolutePosition, rotationPivot } from '../core/geometry';
 import { activeEffects } from '../core/effects';
 import { cornerRadiiOf } from '../core/corners';
 import { visibleFills } from '../core/fills';
@@ -143,7 +143,9 @@ function nodeMarkup(doc: GromaDoc, node: SceneNode, rootX: number, rootY: number
   const flipX = node.flipX ? -1 : 1;
   const flipY = node.flipY ? -1 : 1;
   const transforms = [node.rotation ? `rotate(${num(node.rotation)}deg)` : '', flipX === 1 && flipY === 1 ? '' : `scale(${flipX},${flipY})`].filter(Boolean).join(' ');
-  const common = `position:absolute;left:${num(left)}px;top:${num(top)}px;width:${num(node.w)}px;height:${num(node.h)}px;opacity:${num(node.opacity)};${radiusStyle(node)}${effectFilter(node)}${transforms ? `transform:${transforms};transform-origin:center center;` : ''}`;
+  const pivot = rotationPivot(node);
+  const origin = `${num(pivot.x * 100)}% ${num(pivot.y * 100)}%`;
+  const common = `position:absolute;left:${num(left)}px;top:${num(top)}px;width:${num(node.w)}px;height:${num(node.h)}px;opacity:${num(node.opacity)};${radiusStyle(node)}${effectFilter(node)}${transforms ? `transform:${transforms};transform-origin:${origin};` : ''}`;
   if (node.type === 'text') {
     return textMarkup(node, common);
   }

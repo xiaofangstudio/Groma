@@ -8,6 +8,7 @@ import {
   hitTest,
   hitTestDeep,
   marqueeSelection,
+  rotationPivot,
   snapRotationDegrees,
 } from './geometry';
 import type { SceneNode } from './types';
@@ -195,5 +196,31 @@ describe('拖手旋转吸附', () => {
     expect(snapRotationDegrees(-3, true)).toBe(0);
     expect(snapRotationDegrees(364, true)).toBe(0);
     expect(snapRotationDegrees(725, true)).toBe(10);
+  });
+});
+
+describe('旋转原点', () => {
+  it('缺省居中，越界夹到 0–1', () => {
+    const node = makeChild('r', 'p', 0, 0, 100, 50);
+    expect(rotationPivot(node)).toEqual({ x: 0.5, y: 0.5 });
+    expect(rotationPivot({ ...node, rotationOrigin: { x: -0.2, y: 1.6 } })).toEqual({ x: 0, y: 1 });
+  });
+
+  it('绕非中心原点旋转后命中跟随原点', () => {
+    const doc = createDoc();
+    const page = doc.pages[0];
+    const root = doc.nodes[page.rootId];
+    const frame = doc.nodes[root.children[0]];
+    const rect: SceneNode = {
+      ...makeChild('r', frame.id, 100, 100, 100, 100),
+      rotation: 90,
+      rotationOrigin: { x: 0, y: 0.5 },
+    };
+    doc.nodes.r = rect;
+    doc.nodes[frame.id] = { ...frame, children: [...frame.children, 'r'] };
+
+    // 绕左边中点转 90° 后，方块落在 x 50–150、y 150–250；旧的中心旋转会落在 100–200 的方形里。
+    expect(hitTest(doc, page, 145, 245)?.id).toBe('r');
+    expect(hitTest(doc, page, 195, 195)?.id).not.toBe('r');
   });
 });

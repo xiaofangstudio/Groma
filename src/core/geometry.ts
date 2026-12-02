@@ -10,6 +10,14 @@ export function snapRotationDegrees(value: number, shift: boolean): number {
   return ((snapped % 360) + 360) % 360;
 }
 
+/** 旋转原点：相对自身包围盒的比例（0–1），缺省 0.5/0.5 即中心。 */
+export function rotationPivot(node: { rotationOrigin?: { x: number; y: number } }): { x: number; y: number } {
+  const origin = node.rotationOrigin;
+  const fx = origin && Number.isFinite(origin.x) ? Math.min(1, Math.max(0, origin.x)) : 0.5;
+  const fy = origin && Number.isFinite(origin.y) ? Math.min(1, Math.max(0, origin.y)) : 0.5;
+  return { x: fx, y: fy };
+}
+
 export function absolutePosition(doc: GromaDoc, nodeId: string): { x: number; y: number } {
   let x = 0;
   let y = 0;
@@ -88,8 +96,9 @@ function walkHit(
   let hy = py;
   if (node.rotation) {
     // 选中框已经按 rotation 画斜了，命中也要先把点逆旋转回节点自己的坐标。
-    const cx = ax + node.w / 2;
-    const cy = ay + node.h / 2;
+    const pivot = rotationPivot(node);
+    const cx = ax + node.w * pivot.x;
+    const cy = ay + node.h * pivot.y;
     const rad = (node.rotation * Math.PI) / 180;
     const cos = Math.cos(rad);
     const sin = Math.sin(rad);

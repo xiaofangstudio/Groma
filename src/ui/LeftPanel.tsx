@@ -47,6 +47,70 @@ function NodeIcon({ node, type }: { node?: SceneNode; type?: NodeType }) {
   return <IconPage size={14} />;
 }
 
+const LayerName = memo(function LayerName({ node }: { node: SceneNode }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(node.name);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!editing) setDraft(node.name);
+  }, [node.name, editing]);
+
+  useEffect(() => {
+    if (editing) {
+      inputRef.current?.focus();
+      inputRef.current?.select();
+    }
+  }, [editing]);
+
+  const commit = () => {
+    const name = draft.trim();
+    if (name && name !== node.name) editor.renameNode(node.id, name);
+    setEditing(false);
+  };
+
+  if (editing) {
+    return (
+      <input
+        ref={inputRef}
+        className="layer-name-input"
+        value={draft}
+        spellCheck={false}
+        aria-label="图层名称"
+        onClick={(e) => e.stopPropagation()}
+        onDoubleClick={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            commit();
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            setDraft(node.name);
+            setEditing(false);
+          }
+        }}
+      />
+    );
+  }
+  return (
+    <span
+      className="layer-name"
+      title={`${node.name}（双击改名）`}
+      onDoubleClick={(e) => {
+        e.stopPropagation();
+        setDraft(node.name);
+        setEditing(true);
+      }}
+    >
+      {node.name}
+    </span>
+  );
+});
+
 const LayerNode = memo(function LayerNode({
   node,
   depth,
@@ -104,8 +168,7 @@ const LayerNode = memo(function LayerNode({
           {children.length > 0 && <IconChevronRight size={11} />}
         </button>
         <NodeIcon node={node} />
-        <span className="layer-name" title={node.name}>{node.name}</span>
-        {node.isVariantSet && <span className="mask-chip">变体集</span>}
+        <LayerName node={node} />        {node.isVariantSet && <span className="mask-chip">变体集</span>}
         {node.variantSetId && <span className="mask-chip">变体</span>}
         {node.isComponent && !node.variantSetId && <span className="mask-chip">组件</span>}
         {node.componentOf && <span className="mask-chip">实例</span>}
@@ -114,17 +177,23 @@ const LayerNode = memo(function LayerNode({
         <span className="layer-actions" onClick={(e) => e.stopPropagation()}>
           <button
             className={`layer-act${node.visible ? '' : ' is-on'}`}
-            title={node.visible ? '隐藏' : '显示'}
+            title={node.visible ? '隐藏（Alt+点击隐藏其他）' : '显示（Alt+点击隐藏其他）'}
             aria-label={node.visible ? '隐藏' : '显示'}
-            onClick={() => editor.applyPatch(node.id, { visible: !node.visible })}
+            onClick={(e) => {
+              if (e.altKey) editor.hideOtherSiblings(node.id);
+              else editor.applyPatch(node.id, { visible: !node.visible });
+            }}
           >
             {node.visible ? <IconEye size={13} /> : <IconEyeOff size={13} />}
           </button>
           <button
             className={`layer-act${node.locked ? ' is-on' : ''}`}
-            title={node.locked ? '解锁' : '锁定'}
+            title={node.locked ? '解锁（Alt+点击锁定其他）' : '锁定（Alt+点击锁定其他）'}
             aria-label={node.locked ? '解锁' : '锁定'}
-            onClick={() => editor.applyPatch(node.id, { locked: !node.locked })}
+            onClick={(e) => {
+              if (e.altKey) editor.lockOtherSiblings(node.id);
+              else editor.applyPatch(node.id, { locked: !node.locked });
+            }}
           >
             {node.locked ? <IconLock size={13} /> : <IconUnlock size={13} />}
           </button>
@@ -1167,6 +1236,53 @@ export function LeftPanel() {
             }}
           >
             复制图层<span className="page-menu-key">Ctrl+D</span>
+          </button>
+          <button role="menuitem" onClick={() => { setLayerMenu(null); editor.pasteClipboard(true); }}>
+            粘贴到原位<span className="page-menu-key">Ctrl+Shift+V</span>
+          </button>
+          <button role="menuitem" onClick={() => { setLayerMenu(null); editor.pasteToReplace(); }}>
+            粘贴并替换<span className="page-menu-key">Ctrl+Shift+R</span>
+          </button>
+          <div className="page-menu-sep" />
+          <button role="menuitem" onClick={() => { setLayerMenu(null); editor.rotateSelected(-90); }}>
+            顺时针旋转 90°<span className="page-menu-key">Shift+R</span>
+          </button>
+          <button role="menuitem" onClick={() => { setLayerMenu(null); editor.rotateSelected(90); }}>
+            逆时针旋转 90°<span className="page-menu-key">Alt+Shift+R</span>
+          </button>
+          <div className="page-menu-sep" />
+          <button role="menuitem" onClick={() => { setLayerMenu(null); editor.selectAllWithSameFill(); }}>
+            选择所有相同填充
+          </button>
+          <button role="menuitem" onClick={() => { setLayerMenu(null); editor.selectAllWithSameStroke(); }}>
+            选择所有相同描边
+          </button>
+          <button role="menuitem" onClick={() => { setLayerMenu(null); editor.selectAllWithSameFont(); }}>
+            选择所有相同字体
+          </button>
+          <button
+            role="menuitem"
+            disabled={s.doc.nodes[layerMenu.nodeId].children.length === 0}
+            onClick={() => { setLayerMenu(null); editor.selectChildrenOfSelection(); }}
+          >
+            选择容器内所有子层
+          </button>
+          <button role="menuitem" onClick={() => { setLayerMenu(null); editor.alignSelectionToPixelGrid(); }}>
+            对齐到像素网格
+          </button>
+          <button
+            role="menuitem"
+            disabled={s.selectedIds.length < 2}
+            onClick={() => { setLayerMenu(null); editor.tidySelected(); }}
+          >
+            整理所选图层
+          </button>
+          <button
+            role="menuitem"
+            disabled={s.selectedIds.length < 2}
+            onClick={() => { setLayerMenu(null); editor.reverseSelectedOrder(); }}
+          >
+            反转图层顺序
           </button>
           <div className="page-menu-sep" />
           <button role="menuitem" onClick={() => { setLayerMenu(null); editor.moveSelectedToEdge('front'); }}>

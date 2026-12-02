@@ -29,6 +29,9 @@ import {
   IconPolygon,
   IconRect,
   IconRedo,
+  IconEyedropper,
+  IconScale,
+  IconSearch,
   IconSection,
   IconSlice,
   IconStar,
@@ -67,12 +70,13 @@ interface ToolGroup {
 const MOVE_TOOLS: ToolItem[] = [
   { tool: 'move', label: '移动工具', key: 'V', icon: <IconCursor size={15} /> },
   { tool: 'hand', label: '抓手工具', key: 'H', icon: <IconHand size={15} /> },
+  { tool: 'scale', label: '缩放工具', key: 'K', icon: <IconScale size={15} /> },
 ];
 
 const FRAME_TOOLS: ToolItem[] = [
   { tool: 'frame', label: '画板工具', key: 'F', icon: <IconFrame size={15} /> },
   { tool: 'section', label: '区块工具', key: 'S', icon: <IconSection size={15} /> },
-  { tool: 'slice', label: '切片工具', key: 'K', icon: <IconSlice size={15} /> },
+  { tool: 'slice', label: '切片工具', key: 'Shift K', icon: <IconSlice size={15} /> },
 ];
 
 const SHAPE_TOOLS: ToolItem[] = [
@@ -85,7 +89,7 @@ const SHAPE_TOOLS: ToolItem[] = [
 ];
 
 const TOOL_GROUPS: ToolGroup[] = [
-  { id: 'move', label: '移动与抓手', tools: MOVE_TOOLS },
+  { id: 'move', label: '移动、抓手与缩放', tools: MOVE_TOOLS },
   { id: 'frame', label: '画板与区块', tools: FRAME_TOOLS },
   { id: 'shape', label: '形状', tools: SHAPE_TOOLS },
 ];
@@ -93,6 +97,7 @@ const TOOL_GROUPS: ToolGroup[] = [
 const BARE_TOOLS: ToolItem[] = [
   { tool: 'text', label: '文字工具', key: 'T', icon: <IconText size={15} /> },
   { tool: 'pen', label: '钢笔工具', key: 'P', icon: <IconPen size={15} /> },
+  { tool: 'eyedropper', label: '吸管工具', key: 'I', icon: <IconEyedropper size={15} /> },
 ];
 
 export function TopBar() {
@@ -467,6 +472,14 @@ export function TopBar() {
             onClick={() => editor.redo()}
           >
             <IconRedo size={15} />
+          </button>
+          <button
+            className="tool-btn quick-open-btn"
+            title="快速操作 Ctrl+/"
+            aria-label="快速操作"
+            onClick={() => window.dispatchEvent(new Event('groma:quick-actions'))}
+          >
+            <IconSearch size={15} />
           </button>
           {showVector && (
             <>

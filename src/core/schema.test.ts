@@ -727,3 +727,35 @@ describe('场景校验', () => {
     expect(firstError(swapOverride)).toContain('swapTo');
   });
 });
+
+describe('流程起点', () => {
+  it('只允许画板，描述必须依附流程起点', () => {
+    const doc = brokenDoc();
+    const id = doc.nodes[doc.pages[0].rootId].children[0];
+    doc.nodes[id].flowStart = 'yes' as unknown as boolean;
+    expect(firstError(doc)).toContain('flowStart');
+
+    const desc = brokenDoc();
+    const id2 = desc.nodes[desc.pages[0].rootId].children[0];
+    desc.nodes[id2].flowDescription = '孤立描述';
+    expect(firstError(desc)).toContain('flowDescription');
+  });
+});
+
+describe('旋转原点', () => {
+  it('接受 0–1 比例并拒绝越界或非数字', () => {
+    const doc = brokenDoc();
+    const root = doc.nodes[doc.pages[0].rootId];
+    const id = root.children[0];
+    doc.nodes[id].rotationOrigin = { x: 0, y: 1 };
+    expect(validateDoc(doc).ok).toBe(true);
+
+    const bad = structuredClone(doc);
+    bad.nodes[id].rotationOrigin = { x: 1.4, y: 0.5 };
+    expect(firstError(bad)).toContain('rotationOrigin');
+
+    const nan = structuredClone(doc);
+    nan.nodes[id].rotationOrigin = { x: Number.NaN, y: 0.5 };
+    expect(firstError(nan)).toContain('rotationOrigin');
+  });
+});

@@ -75,3 +75,32 @@
 - 批量改名：选中「待旋转矩形 / 缺角矩形 / 字母 F」三个子层，`Ctrl+R` 打开弹窗（截图 `shots/rename-dialog.png`），预览从「原名 → 原名」变「原名 → 图标 1/2/3」；回车应用后图层名变为 `图标 1`、`图标 2`、`图标 3`，弹窗自动关闭（截图 `shots/rename-after.png`，脚本 `tools/cdp-rename-audit.mjs`）。
 - 复制样式：选中黄色 `#F2B705` 的「缺角矩形」→ `Ctrl+Alt+C`；选中灰色 `#8E8E8E` 的「待旋转矩形」→ `Ctrl+Alt+V`，填充变为 `#F2B705`，左上圆角一并带过来（截图 `shots/style-paste.png`，脚本 `tools/cdp-style-audit.mjs`）。
 - 单测：`src/core/rename.test.ts` 4 项（当前名称 + 升序、降序、无占位符同名、空模板返回 null）；`src/core/style.test.ts` 3 项（只取外观、不带几何、空节点返回 null）。
+
+## Match（可选）、画板双击改名、单属性复制（2026-12-02 补完）
+
+> **Tip!** You can rename a single frame or flow starting point right from the canvas by double-clicking its current name.
+
+### 1. Match (optional)
+
+Figma 的 Rename layers 弹窗在 Preview 和 Rename to 之间有 `Match (optional)` 输入，用正则只改匹配的图层。
+
+Groma：`core/rename.ts` 新增 `matchLayerName(name, pattern)`（空模式全放行，大小写不敏感，非法正则视为不匹配）；`RenameDialog` 加「匹配（可选）」输入，预览和标题计数都按匹配结果走；`editor.renameSelectedLayers(template, start, match)` 在选区里再筛一次。验收：`cdp-rename-audit` 同款工程里输入 `^图标` 只改图标层。
+
+### 2. 画板名双击就地改名
+
+Groma：画布上双击画板左上角那行 12px 名称，原位出现输入框（`.canvas-board-rename`），Enter/失焦提交、Esc 取消，写入走 `editor.renameNode`，可一步撤销；图层树同步更新。验收：真实 EXE 双击「翻转板」→ 改「画板改名验收」，图层树与画布标签同时变化（`shots/board-rename.png`）。
+
+### 3. 单个属性复制
+
+> To copy and paste properties: Select the layer with the properties you want to copy. In the right sidebar, click on a property to select it. Use the keyboard shortcut to copy: Mac `Command C` / Windows `Ctrl C`. Select the layer you want to paste the properties to, then paste.
+
+Groma：右栏「填充 / 描边 / 图层混合」标题可聚焦（点击后品牌黄高亮），聚焦时 `Ctrl+C` 只复制这一条属性（`editor.copyProperty(key)`），`Ctrl+V` 贴到当前选中的全部图层（`editor.pasteProperty()`），不夹杂其它外观。验收：`cdp-pivot-audit` 里把「缺角矩形」的填充复制给「待旋转矩形」，颜色 `#8E8E8E → #F2B705`（`shots/property-copy.png`）。
+
+### 差异
+
+| 项 | Figma | Groma |
+| --- | --- | --- |
+| Match | 正则 | 同（非法正则不匹配） |
+| 画板改名 | 双击名称 | 同 |
+| 单属性范围 | 单条 paint / 单条 effect | 以「填充栈 / 描边栈 / 混合模式」整条为单位 |
+| 粘贴目标 | 当前选中层 | 同（多选逐个贴） |

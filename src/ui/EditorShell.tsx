@@ -9,6 +9,8 @@ import { CanvasView } from './CanvasView';
 import { StatusBar } from './StatusBar';
 import { PrototypePlayer } from './PrototypePlayer';
 import { RenameDialog } from './RenameDialog';
+import { NudgeDialog } from './NudgeDialog';
+import { QuickActions } from './QuickActions';
 
 function isTyping(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -19,6 +21,10 @@ export function EditorShell() {
   const s = useEditor();
   const { doc, projectId } = s;
   const [renameOpen, setRenameOpen] = useState(false);
+  const [nudgeOpen, setNudgeOpen] = useState(false);
+  const [quickOpen, setQuickOpen] = useState(false);
+  const opacityBuffer = useRef('');
+  const opacityAt = useRef(0);
   const savedDocRef = useRef(doc);
   const savedProjectRef = useRef(projectId);
 
@@ -27,8 +33,16 @@ export function EditorShell() {
     const onRename = () => {
       if (getState().selectedIds.length > 0) setRenameOpen(true);
     };
+    const onNudge = () => setNudgeOpen(true);
+    const onQuick = () => setQuickOpen(true);
     window.addEventListener('groma:rename', onRename);
-    return () => window.removeEventListener('groma:rename', onRename);
+    window.addEventListener('groma:nudge', onNudge);
+    window.addEventListener('groma:quick-actions', onQuick);
+    return () => {
+      window.removeEventListener('groma:rename', onRename);
+      window.removeEventListener('groma:nudge', onNudge);
+      window.removeEventListener('groma:quick-actions', onQuick);
+    };
   }, []);
 
   // 自动保存：改动停下 600ms 后落盘，写前由 Rust 侧做快照。
@@ -96,9 +110,22 @@ export function EditorShell() {
 
       if (isTyping(e.target)) return;
 
+      if (e.shiftKey && e.key === 'Enter') {
+        e.preventDefault();
+        editor.selectParentLayer();
+        return;
+      }
+
+      if (!mod && !e.altKey && e.key === 'Tab' && getState().selectedIds.length === 1) {
+        e.preventDefault();
+        editor.selectSibling(e.shiftKey ? 'previous' : 'next');
+        return;
+      }
+
       if (!mod && e.key.startsWith('Arrow')) {
         e.preventDefault();
-        const step = e.shiftKey ? 10 : 1;
+        const nudges = editor.getNudges();
+        const step = e.shiftKey ? nudges.big : nudges.small;
         if (e.key === 'ArrowLeft') editor.nudgeSelected(-step, 0);
         else if (e.key === 'ArrowRight') editor.nudgeSelected(step, 0);
         else if (e.key === 'ArrowUp') editor.nudgeSelected(0, -step);
@@ -107,7 +134,10 @@ export function EditorShell() {
       }
 
       if (mod) {
-        if (e.shiftKey && e.code === 'BracketRight') {
+        if (e.shiftKey && key === 'r') {
+          e.preventDefault();
+          editor.pasteToReplace();
+        } else if (e.shiftKey && e.code === 'BracketRight') {
           e.preventDefault();
           editor.moveSelectedToEdge('front');
         } else if (e.shiftKey && e.code === 'BracketLeft') {
@@ -128,7 +158,8 @@ export function EditorShell() {
           editor.redo();
         } else if (key === 'a') {
           e.preventDefault();
-          editor.selectAll();
+          if (e.shiftKey) editor.selectInverse();
+          else editor.selectAll();
         } else if (key === 'c' && e.altKey) {
           e.preventDefault();
           editor.copyStyle();
@@ -142,8 +173,13 @@ export function EditorShell() {
             e.preventDefault();
             editor.deleteSelected();
           }
+        } else if (key === 'v' && e.shiftKey) {
+          if (editor.pasteClipboard(true)) e.preventDefault();
         } else if (key === 'v') {
           if (editor.pasteClipboard()) e.preventDefault();
+        } else if (key === '/') {
+          e.preventDefault();
+          setQuickOpen((open) => !open);
         } else if (key === 'd') {
           e.preventDefault();
           editor.duplicateSelected();
@@ -170,6 +206,24 @@ export function EditorShell() {
         return;
       }
 
+      // Figma 数字键不透明度：1–9 为 10%–90%，0 为 100%；快速连按两位得到 34% 这类精确值。
+      if (!e.shiftKey && !e.altKey && /^[0-9]$/.test(key) && getState().selectedIds.length > 0) {
+        e.preventDefault();
+        const now = Date.now();
+        const buffered = opacityBuffer.current;
+        let percent: number;
+        if (buffered && now - opacityAt.current < 700 && buffered.length === 1) {
+          percent = Number(buffered + key);
+          opacityBuffer.current = '';
+        } else {
+          percent = key === '0' ? 100 : Number(key) * 10;
+          opacityBuffer.current = key;
+        }
+        opacityAt.current = now;
+        editor.setSelectedOpacity(percent);
+        return;
+      }
+
       if (e.shiftKey) {
         if (e.code === 'Digit0') {
           e.preventDefault();
@@ -178,6 +232,9 @@ export function EditorShell() {
           e.preventDefault();
           if (e.code === 'Digit2') editor.fitSelection();
           else editor.fitAll();
+        } else if (key === 'r') {
+          e.preventDefault();
+          editor.rotateSelected(e.altKey ? 90 : -90);
         } else if (key === 'g') {
           e.preventDefault();
           editor.toggleLayoutGrids();
@@ -193,6 +250,9 @@ export function EditorShell() {
         } else if (key === 'v') {
           e.preventDefault();
           editor.flipSelected('y');
+        } else if (key === 'k') {
+          e.preventDefault();
+          editor.setTool('slice');
         }
         return;
       }
@@ -207,10 +267,14 @@ export function EditorShell() {
       else if (key === 'g') editor.setTool('polygon');
       else if (key === 'y') editor.setTool('star');
       else if (key === 'p') editor.setTool('pen');
-      else if (key === 'k') editor.setTool('slice');
+      else if (key === 'k') editor.setTool('scale');
       else if (key === 't') editor.setTool('text');
       else if (key === 'h') editor.setTool('hand');
-      else if (e.key === 'Escape') editor.clearSelection();
+      else if (key === 'i') editor.setTool(getState().tool === 'eyedropper' ? 'move' : 'eyedropper');
+      else if (e.key === 'Escape') {
+        if (getState().tool === 'eyedropper') editor.setTool('move');
+        else editor.clearSelection();
+      }
       else if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault();
         editor.deleteSelected();
@@ -234,6 +298,8 @@ export function EditorShell() {
       <StatusBar />
       {s.prototypeStartId && <PrototypePlayer />}
       {renameOpen && <RenameDialog onClose={() => setRenameOpen(false)} />}
+      {nudgeOpen && <NudgeDialog onClose={() => setNudgeOpen(false)} />}
+      {quickOpen && <QuickActions selectedIds={s.selectedIds} onClose={() => setQuickOpen(false)} />}
     </div>
   );
 }

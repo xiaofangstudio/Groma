@@ -1,5 +1,5 @@
 import polygonClipping, { type MultiPolygon, type Polygon, type Ring } from 'polygon-clipping';
-import { absolutePosition } from './geometry';
+import { absolutePosition, rotationPivot } from './geometry';
 import { penContoursGeometry, pathContoursToWorld, type PenAnchor } from './pen';
 import type { GromaDoc, Paint, PathContour, SceneNode, Stroke, StrokeJoin } from './types';
 
@@ -148,8 +148,9 @@ function parametricRing(node: SceneNode, origin: { x: number; y: number }): Ring
 /** 节点旋转以自身包围盒中心为轴，与画布渲染一致；布尔运算必须带上，否则旋转后的形状会被当成未转。 */
 function rotateRingAroundCenter(ring: Ring, node: SceneNode, origin: { x: number; y: number }): Ring {
   if (!node.rotation) return ring;
-  const cx = origin.x + node.w / 2;
-  const cy = origin.y + node.h / 2;
+  const pivot = rotationPivot(node);
+  const cx = origin.x + node.w * pivot.x;
+  const cy = origin.y + node.h * pivot.y;
   const rad = (node.rotation * Math.PI) / 180;
   const cos = Math.cos(rad);
   const sin = Math.sin(rad);

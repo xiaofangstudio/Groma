@@ -8,6 +8,7 @@ import { defaultAutoLayout, supportsAutoLayout } from '../core/autoLayout';
 import { nextLayoutGrid } from '../core/layoutGrid';
 import { defaultOverlaySettings, overlayBackgrounds, overlayDestinationIds, overlayPositions, prototypeActionLabels } from '../core/overlay';
 import { STYLE_KIND_LABEL, canCreateStyle, styleMatchesNode } from '../core/styles';
+import type { StyleKey } from '../core/style';
 import { nodeCss } from '../core/css';
 import { evalEquation } from '../core/numeric';
 import { copyText } from './clipboard';
@@ -2185,6 +2186,31 @@ function PrototypeSection({ node }: { node: SceneNode }) {
       </div>
       {node.type === 'frame' ? (
         <>
+          {parent?.type === 'page' ? (
+            <>
+              <label className="auto-layout-check">
+                <input
+                  type="checkbox"
+                  checked={node.flowStart === true}
+                  disabled={node.locked}
+                  onChange={(event) => editor.setFlowStart(node.id, event.target.checked, node.flowDescription)}
+                />
+                流程起点
+              </label>
+              {node.flowStart ? (
+                <input
+                  className="flow-desc-input"
+                  placeholder="流程描述（可选）"
+                  defaultValue={node.flowDescription ?? ''}
+                  disabled={node.locked}
+                  onBlur={(event) => editor.setFlowStart(node.id, true, event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') event.currentTarget.blur();
+                  }}
+                />
+              ) : null}
+            </>
+          ) : null}
           <SelectField
             label="滚动"
             value={node.scrollOverflow ?? 'none'}
@@ -3034,12 +3060,12 @@ function FrameInspector({ node }: { node: SceneNode }) {
       </section>
 
       <section className="ins-section">
-        <h3 className="ins-title">填充</h3>
+        <PropTitle title="填充" propKey="fills" />
         <FillEditor node={node} fallbackColor="#FFFFFF" />
       </section>
 
       <section className="ins-section">
-        <h3 className="ins-title">图层混合</h3>
+        <PropTitle title="图层混合" propKey="blendMode" />
         <BlendField node={node} />
       </section>
 
@@ -3562,7 +3588,7 @@ function ShapeInspector({ node }: { node: SceneNode }) {
       )}
 
       <section className="ins-section">
-        <h3 className="ins-title">填充</h3>
+        <PropTitle title="填充" propKey="fills" />
         <FillEditor
           node={node}
           fallbackColor={isText ? '#221C00' : node.type === 'section' ? '#FFFFFF' : '#D9D9D9'}
@@ -3572,12 +3598,12 @@ function ShapeInspector({ node }: { node: SceneNode }) {
       </section>
 
       <section className="ins-section">
-        <h3 className="ins-title">图层混合</h3>
+        <PropTitle title="图层混合" propKey="blendMode" />
         <BlendField node={node} />
       </section>
 
       <section className="ins-section">
-        <h3 className="ins-title">描边</h3>
+        <PropTitle title="描边" propKey="strokes" />
         {stroke ? (
           <>
             <ColorField
@@ -3815,7 +3841,7 @@ function ImageInspector({ node }: { node: SceneNode }) {
       <PrototypeSection node={node} />
 
       <section className="ins-section">
-        <h3 className="ins-title">图层混合</h3>
+        <PropTitle title="图层混合" propKey="blendMode" />
         <BlendField node={node} />
       </section>
 
@@ -4123,7 +4149,7 @@ function GroupInspector({ node }: { node: SceneNode }) {
       <EffectsEditor node={node} />
 
       <section className="ins-section">
-        <h3 className="ins-title">图层混合</h3>
+        <PropTitle title="图层混合" propKey="blendMode" />
         <BlendField node={node} />
       </section>
 
@@ -4207,6 +4233,122 @@ function LayerOrderBar() {
   );
 }
 
+/** 可聚焦的属性标题：点一下聚焦，Ctrl+C 复制这一条属性、Ctrl+V 贴到选中图层（Figma 同款）。 */
+function PropTitle({ title, propKey }: { title: string; propKey: StyleKey }) {
+  const [focused, setFocused] = useState(false);
+  return (
+    <h3
+      tabIndex={0}
+      className={`ins-title prop-focus${focused ? ' is-focused' : ''}`}
+      title="点击聚焦后 Ctrl+C 复制该属性，Ctrl+V 贴到选中图层"
+      onClick={(e) => {
+        e.currentTarget.focus();
+        setFocused(true);
+      }}
+      onBlur={() => setFocused(false)}
+      onKeyDown={(e) => {
+        if (!(e.ctrlKey || e.metaKey)) return;
+        const k = e.key.toLowerCase();
+        if (k !== 'c' && k !== 'v') return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (k === 'c') {
+          editor.copyProperty(propKey);
+          setFocused(true);
+        } else {
+          editor.pasteProperty();
+        }
+      }}
+    >
+      {title}
+    </h3>
+  );
+}
+
+function ScaleInspector({ ids }: { ids: string[] }) {
+  const s = useEditor();
+  const bounds = selectionBounds(s.doc, ids);
+  const [draft, setDraft] = useState('');
+  const [anchorKey, setAnchorKey] = useState('tl');
+  if (!bounds) return null;
+  const anchorCol = anchorKey[1] === 'l' ? 0 : anchorKey[1] === 'c' ? 0.5 : 1;
+  const anchorRow = anchorKey[0] === 't' ? 0 : anchorKey[0] === 'm' ? 0.5 : 1;
+  const anchorLabel: Record<string, string> = {
+    tl: '左上', tc: '上中', tr: '右上',
+    ml: '左中', mc: '中心', mr: '右中',
+    bl: '左下', bc: '下中', br: '右下',
+  };
+  const apply = (factor: number) => {
+    if (!Number.isFinite(factor) || factor <= 0) return;
+    editor.scaleSelection(factor, { x: bounds.x + bounds.w * anchorCol, y: bounds.y + bounds.h * anchorRow });
+  };
+  const applyField = () => {
+    const raw = draft.trim().replace(/[x×]/gi, '');
+    if (!raw) return;
+    apply(Number(raw));
+    setDraft('');
+  };
+  return (
+    <section className="ins-section scale-panel">
+      <div className="ins-title-row">
+        <h3 className="ins-title">缩放</h3>
+        <span className="style-count">Scale · K</span>
+      </div>
+      <div className="scale-anchor">
+        <span className="scale-factor-label">方向</span>
+        <div className="scale-anchor-grid" role="group" aria-label="缩放方向">
+          {['tl', 'tc', 'tr', 'ml', 'mc', 'mr', 'bl', 'bc', 'br'].map((key) => (
+            <button
+              key={key}
+              type="button"
+              className={`scale-anchor-dot${anchorKey === key ? ' is-on' : ''}`}
+              title={anchorLabel[key]}
+              aria-label={anchorLabel[key]}
+              aria-pressed={anchorKey === key}
+              onClick={() => setAnchorKey(key)}
+            />
+          ))}
+        </div>
+      </div>
+      <div className="scale-presets">
+        {[0.5, 1, 2].map((factor) => (
+          <button key={factor} type="button" className="scale-preset" onClick={() => apply(factor)}>
+            {factor}×
+          </button>
+        ))}
+      </div>
+      <div className="scale-factor-row">
+        <span className="scale-factor-label">倍数</span>
+        <input
+          className="scale-factor-input"
+          placeholder="输入后回车"
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') applyField();
+          }}
+          onBlur={applyField}
+        />
+      </div>
+      <div className="field-grid">
+        <NumField
+          label="W"
+          value={Math.round(bounds.w)}
+          min={1}
+          onCommit={(value) => apply(value / Math.max(1, bounds.w))}
+        />
+        <NumField
+          label="H"
+          value={Math.round(bounds.h)}
+          min={1}
+          onCommit={(value) => apply(value / Math.max(1, bounds.h))}
+        />
+      </div>
+      <p className="ins-hint">拖画布四角等比缩放；文字、描边、圆角、效果与自动布局一起缩。</p>
+    </section>
+  );
+}
+
 export function RightPanel() {
   const s = useEditor();
   const node = s.selectedId ? (s.doc.nodes[s.selectedId] ?? null) : null;
@@ -4234,6 +4376,7 @@ export function RightPanel() {
       </div>
       <LayerOrderBar />
       <div className="inspector-scroll">
+        {s.tool === 'scale' && s.selectedIds.length > 0 ? <ScaleInspector ids={s.selectedIds} /> : null}
         {!multiple && node && node.type !== 'page' && <InstanceOverrideSection node={node} />}
         {multiple ? (
           <MultiInspector ids={s.selectedIds} />

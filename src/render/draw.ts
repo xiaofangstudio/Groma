@@ -1,6 +1,6 @@
 import type { GromaDoc, Page, SceneNode } from '../core/types';
 import { fillStack, isPaintVisible } from '../core/fills';
-import { absoluteRect, selectionBounds } from '../core/geometry';
+import { absoluteRect, rotationPivot, selectionBounds } from '../core/geometry';
 import { nodePathContours, penPathData, roundedContourPathData } from '../core/pen';
 import { booleanRectShape, nodeWorldRings } from '../core/boolean';
 import { maskIndexForParent, maskTypeOf } from '../core/mask';
@@ -164,15 +164,16 @@ function frameAabb(node: SceneNode): { left: number; top: number; right: number;
   if (!node.rotation) {
     return { left: node.x, top: node.y, right: node.x + w, bottom: node.y + h };
   }
-  const cx = node.x + w / 2;
-  const cy = node.y + h / 2;
+  const pivot = rotationPivot(node);
+  const cx = node.x + w * pivot.x;
+  const cy = node.y + h * pivot.y;
   const cos = Math.cos((node.rotation * Math.PI) / 180);
   const sin = Math.sin((node.rotation * Math.PI) / 180);
   const corners = [
-    [-w / 2, -h / 2],
-    [w / 2, -h / 2],
-    [w / 2, h / 2],
-    [-w / 2, h / 2],
+    [node.x - cx, node.y - cy],
+    [node.x + w - cx, node.y - cy],
+    [node.x + w - cx, node.y + h - cy],
+    [node.x - cx, node.y + h - cy],
   ].map(([x, y]) => [cx + x * cos - y * sin, cy + x * sin + y * cos]);
   return {
     left: Math.min(...corners.map(([x]) => x)),
@@ -624,7 +625,19 @@ function drawFrame(
     ctx.font = '12px "Segoe UI", "Microsoft YaHei UI", sans-serif';
     ctx.fillStyle = '#6D685E';
     ctx.textBaseline = 'alphabetic';
-    ctx.fillText(node.name, x, y - 8);
+    if (node.flowStart) {
+      ctx.fillStyle = '#F2B705';
+      ctx.beginPath();
+      ctx.moveTo(x, y - 19);
+      ctx.lineTo(x + 9, y - 14.5);
+      ctx.lineTo(x, y - 10);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#6D685E';
+      ctx.fillText(node.name, x + 13, y - 8);
+    } else {
+      ctx.fillText(node.name, x, y - 8);
+    }
   }
 
   if (node.clipContent) {
@@ -648,13 +661,22 @@ function applyNodeRotation(
 ) {
   const flipX = node.flipX ? -1 : 1;
   const flipY = node.flipY ? -1 : 1;
+  const pivot = rotationPivot(node);
+  const px = x + w * pivot.x;
+  const py = y + h * pivot.y;
   if (!node.rotation && flipX === 1 && flipY === 1) return;
-  const cx = x + w / 2;
-  const cy = y + h / 2;
-  ctx.translate(cx, cy);
-  if (node.rotation) ctx.rotate((node.rotation * Math.PI) / 180);
-  if (flipX !== 1 || flipY !== 1) ctx.scale(flipX, flipY);
-  ctx.translate(-cx, -cy);
+  if (node.rotation) {
+    ctx.translate(px, py);
+    ctx.rotate((node.rotation * Math.PI) / 180);
+    ctx.translate(-px, -py);
+  }
+  if (flipX !== 1 || flipY !== 1) {
+    const cx = x + w / 2;
+    const cy = y + h / 2;
+    ctx.translate(cx, cy);
+    ctx.scale(flipX, flipY);
+    ctx.translate(-cx, -cy);
+  }
 }
 
 function drawShape(
@@ -813,10 +835,11 @@ function drawVectorPath(
 
   ctx.save();
   ctx.globalAlpha = node.opacity;
-  ctx.translate(x + w / 2, y + h / 2);
+  const pivot = rotationPivot(node);
+  ctx.translate(x + w * pivot.x, y + h * pivot.y);
   if (node.rotation) ctx.rotate((node.rotation * Math.PI) / 180);
-  ctx.translate(-w / 2, -h / 2);
   ctx.scale(sx, sy);
+  ctx.translate(-pivot.x * sourceW, -pivot.y * sourceH);
   const contours = node.pathContours?.length ? nodePathContours(node) : [];
   if (contours.length > 0) {
     // 布尔结果已经是一个标准矩形时，直接按“一个整体矩形”加圆角；
@@ -1652,14 +1675,15 @@ function drawSelection(
   ctx.setLineDash([]);
   for (const node of nodes) {
     const r = absoluteRect(doc, node.id);
-    const cx = (r.x + r.w / 2) * v.scale + v.x;
-    const cy = (r.y + r.h / 2) * v.scale + v.y;
+    const pivot = rotationPivot(node);
+    const cx = (r.x + r.w * pivot.x) * v.scale + v.x;
+    const cy = (r.y + r.h * pivot.y) * v.scale + v.y;
     const w = r.w * v.scale + 1;
     const h = r.h * v.scale + 1;
     ctx.save();
     ctx.translate(cx, cy);
     if (node.rotation) ctx.rotate((node.rotation * Math.PI) / 180);
-    ctx.strokeRect(-w / 2 - 0.5, -h / 2 - 0.5, w, h);
+    ctx.strokeRect(-r.w * pivot.x * v.scale - 0.5, -r.h * pivot.y * v.scale - 0.5, w, h);
     ctx.restore();
   }
 
@@ -1669,18 +1693,23 @@ function drawSelection(
     const y = r.y * v.scale + v.y;
     const w = r.w * v.scale;
     const h = r.h * v.scale;
-    const cx = x + w / 2;
-    const cy = y + h / 2;
+    const pivot = rotationPivot(nodes[0]);
+    const cx = x + w * pivot.x;
+    const cy = y + h * pivot.y;
     const hs = 8;
+    const left = -pivot.x * w;
+    const top = -pivot.y * h;
+    const right = (1 - pivot.x) * w;
+    const bottom = (1 - pivot.y) * h;
     const corners: Array<[number, number]> = [
-      [-w / 2, -h / 2],
-      [w / 2, -h / 2],
-      [-w / 2, h / 2],
-      [w / 2, h / 2],
-      [0, -h / 2],
-      [w / 2, 0],
-      [0, h / 2],
-      [-w / 2, 0],
+      [left, top],
+      [right, top],
+      [left, bottom],
+      [right, bottom],
+      [0, top],
+      [right, 0],
+      [0, bottom],
+      [left, 0],
     ];
     ctx.save();
     ctx.translate(cx, cy);
@@ -1700,12 +1729,12 @@ function drawSelection(
       ctx.lineWidth = 1.2;
       if (typeof ctx.arc === 'function') {
         ctx.beginPath();
-        ctx.arc(-w / 2 + inset, -h / 2 + inset, 4.5, 0, Math.PI * 2);
+        ctx.arc(left + inset, top + inset, 4.5, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
       } else {
-        ctx.fillRect(-w / 2 + inset - 4, -h / 2 + inset - 4, 8, 8);
-        ctx.strokeRect(-w / 2 + inset - 4, -h / 2 + inset - 4, 8, 8);
+        ctx.fillRect(left + inset - 4, top + inset - 4, 8, 8);
+        ctx.strokeRect(left + inset - 4, top + inset - 4, 8, 8);
       }
     }
     ctx.restore();

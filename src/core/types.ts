@@ -379,6 +379,8 @@ export interface SceneNode {
   flipX?: boolean;
   /** 垂直翻转：绕自身包围盒中心镜像，可与旋转叠加；缺省不翻转。 */
   flipY?: boolean;
+  /** 旋转原点：相对自身包围盒的比例（0–1），缺省 0.5/0.5 即中心。 */
+  rotationOrigin?: { x: number; y: number };
   opacity: number;
   /** 图层混合模式；缺省正常。 */
   blendMode?: BlendMode;
@@ -427,6 +429,9 @@ export interface SceneNode {
   componentProperties?: ComponentProperty[];
   /** 点击热区：触发后跳到同一文档里的目标画板。 */
   prototype?: PrototypeLink;
+  /** 顶层画板的流程起点（Figma 的 Flow starting point），可带流程描述。 */
+  flowStart?: boolean;
+  flowDescription?: string;
   /** 该画板作为浮层出现时的位置与遮罩设置。 */
   overlay?: OverlaySettings;
   /** 已绑定的命名样式；直接改对应属性会解除绑定。 */

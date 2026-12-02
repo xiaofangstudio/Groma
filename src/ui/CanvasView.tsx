@@ -24,6 +24,7 @@ import {
   hitTest,
   hitTestDeep,
   marqueeSelection,
+  rotationPivot,
   selectionBounds,
   snapRotationDegrees,
   topLevelSelection,
@@ -126,19 +127,20 @@ function firstGradientFill(node: SceneNode | null): { index: number; fill: Gradi
   return { index, fill: node.fills[index] as GradientFill };
 }
 
-/** 节点局部坐标 → 世界坐标；绕节点中心应用自己的旋转，和画布渲染一致。 */
+/** 节点局部坐标 → 世界坐标；绕 rotationOrigin（缺省中心）应用自己的旋转，和画布渲染一致。 */
 function nodeLocalToWorld(
   abs: Rect,
   rotation: number,
   point: { x: number; y: number },
+  pivot: { x: number; y: number } = { x: 0.5, y: 0.5 },
 ): { x: number; y: number } {
   const angle = (rotation * Math.PI) / 180;
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);
-  const cx = abs.x + abs.w / 2;
-  const cy = abs.y + abs.h / 2;
-  const dx = point.x - abs.w / 2;
-  const dy = point.y - abs.h / 2;
+  const cx = abs.x + abs.w * pivot.x;
+  const cy = abs.y + abs.h * pivot.y;
+  const dx = point.x - abs.w * pivot.x;
+  const dy = point.y - abs.h * pivot.y;
   return { x: cx + dx * cos - dy * sin, y: cy + dx * sin + dy * cos };
 }
 
@@ -147,15 +149,16 @@ function worldToNodeLocal(
   abs: Rect,
   rotation: number,
   point: { x: number; y: number },
+  pivot: { x: number; y: number } = { x: 0.5, y: 0.5 },
 ): { x: number; y: number } {
   const angle = (rotation * Math.PI) / 180;
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);
-  const cx = abs.x + abs.w / 2;
-  const cy = abs.y + abs.h / 2;
+  const cx = abs.x + abs.w * pivot.x;
+  const cy = abs.y + abs.h * pivot.y;
   const dx = point.x - cx;
   const dy = point.y - cy;
-  return { x: abs.w / 2 + dx * cos + dy * sin, y: abs.h / 2 - dx * sin + dy * cos };
+  return { x: abs.w * pivot.x + dx * cos + dy * sin, y: abs.h * pivot.y - dx * sin + dy * cos };
 }
 
 function pointToViewport(
@@ -163,8 +166,9 @@ function pointToViewport(
   rotation: number,
   viewport: Viewport,
   point: { x: number; y: number },
+  pivot: { x: number; y: number } = { x: 0.5, y: 0.5 },
 ): { x: number; y: number } {
-  const world = nodeLocalToWorld(abs, rotation, point);
+  const world = nodeLocalToWorld(abs, rotation, point, pivot);
   return { x: world.x * viewport.scale + viewport.x, y: world.y * viewport.scale + viewport.y };
 }
 
@@ -177,6 +181,7 @@ interface GradientDrag {
   stopIndex?: number;
   abs: Rect;
   rotation: number;
+  pivot: { x: number; y: number };
   fill: GradientFill;
   pointerLocal: { x: number; y: number };
 }
@@ -187,6 +192,14 @@ interface RotateDrag {
   centerWorld: { x: number; y: number };
   startAngle: number;
   startRotation: number;
+}
+
+interface RotationOriginDrag {
+  pointerId: number;
+  id: string;
+  abs: Rect;
+  rotation: number;
+  pivot: { x: number; y: number };
 }
 
 
@@ -208,6 +221,16 @@ interface MoveDrag {
   snapTargets: Rect[];
   altClone?: boolean;
   cloned?: boolean;
+}
+
+interface ScaleDrag {
+  pointerId: number;
+  ids: string[];
+  handle: 'tl' | 'tr' | 'bl' | 'br';
+  bounds: { x: number; y: number; w: number; h: number };
+  anchor: { x: number; y: number };
+  dir: { x: number; y: number };
+  factor: number;
 }
 
 interface ResizeDrag {
@@ -337,10 +360,12 @@ export function CanvasView() {
   const panRef = useRef<PanDrag | null>(null);
   const moveRef = useRef<MoveDrag | null>(null);
   const resizeRef = useRef<ResizeDrag | null>(null);
+  const scaleRef = useRef<ScaleDrag | null>(null);
   const cornerRadiusRef = useRef<CornerRadiusDrag | null>(null);
   const cropRef = useRef<CropDrag | null>(null);
   const gradientRef = useRef<GradientDrag | null>(null);
   const rotateRef = useRef<RotateDrag | null>(null);
+  const rotationOriginRef = useRef<RotationOriginDrag | null>(null);
   const drawRef = useRef<DrawDrag | null>(null);
   const penRef = useRef<PenSession | null>(null);
   const penHandleRef = useRef<PenHandleDrag | null>(null);
@@ -377,8 +402,12 @@ export function CanvasView() {
   const [guideDraft, setGuideDraft] = useState<GuideDraft | null>(null);
   const [hoverGuide, setHoverGuide] = useState<number | null>(null);
   const [rotateHover, setRotateHover] = useState(false);
+  const [rotationOriginOpen, setRotationOriginOpen] = useState(false);
+  const [boardRename, setBoardRename] = useState<{ id: string; left: number; top: number; width: number; value: string } | null>(null);
   const [assetTick, setAssetTick] = useState(0);
+  const [scalePreview, setScalePreview] = useState<{ bounds: { x: number; y: number; w: number; h: number }; factor: number; anchor: { x: number; y: number } } | null>(null);
   const [measureHoverId, setMeasureHoverId] = useState<string | null>(null);
+  const [eyeHover, setEyeHover] = useState<{ clientX: number; clientY: number; color: string; hint: string } | null>(null);
   const lastPointerRef = useRef<{ x: number; y: number } | null>(null);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
 
@@ -563,6 +592,10 @@ export function CanvasView() {
     canvas.style.height = `${height}px`;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
+    if (current.tool === 'scale') {
+      ctx.clearRect(0, 0, pw, ph);
+      return;
+    }
     drawSelectionLayer(ctx, current.doc, current.selectedIds, v, { w: width, h: height, dpr }, {
       pixelGrid: current.pixelGrid,
       measure:
@@ -789,7 +822,7 @@ export function CanvasView() {
     if (!canvas || viewSize.w === 0 || viewSize.h === 0) return;
     const dpr = pickDpr();
     paintSelection(viewport, dpr);
-  }, [doc, viewport, selectedIds, viewSize.w, viewSize.h, s.pixelGrid, measureHoverId]);
+  }, [doc, viewport, selectedIds, viewSize.w, viewSize.h, s.pixelGrid, measureHoverId, s.tool]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -803,7 +836,7 @@ export function CanvasView() {
     };
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
-      if (panRef.current || moveRef.current || resizeRef.current || drawRef.current) return;
+      if (panRef.current || moveRef.current || resizeRef.current || scaleRef.current || drawRef.current) return;
       const r = canvas.getBoundingClientRect();
       const cx = e.clientX - r.left - RULER;
       const cy = e.clientY - r.top - RULER;
@@ -857,6 +890,16 @@ export function CanvasView() {
         if (!spaceRef.current) {
           spaceRef.current = true;
           setSpaceDown(true);
+        }
+      }
+      if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'r' || e.key === 'R')) {
+        const s = getState();
+        const node = s.selectedIds.length === 1 ? s.doc.nodes[s.selectedIds[0]] : null;
+        if (node && !node.locked && node.type !== 'group' && node.type !== 'page') {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          setRotationOriginOpen((open) => !open);
+          return;
         }
       }
       if (penRef.current && (e.key === 'Enter' || e.key === 'Escape')) {
@@ -951,8 +994,25 @@ export function CanvasView() {
     return { x: e.clientX - r.left - RULER, y: e.clientY - r.top - RULER };
   }
 
-  /** 画布上的渐变手柄：线性拖端点改角度、拖整条线移位置；径向拖圆心 / 外圈。 */
-  function gradientGeometry() {
+  /** 吸管取样：直接读主画布像素，包含画板底色与图片；坐标按设备像素比换算。 */
+  function sampleCanvasColor(p: { x: number; y: number }): string | null {
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext('2d');
+    if (!canvas || !ctx) return null;
+    const dpr = dprRef.current || 1;
+    const x = Math.round((p.x + RULER) * dpr);
+    const y = Math.round((p.y + RULER) * dpr);
+    if (x < 0 || y < 0 || x >= canvas.width || y >= canvas.height) return null;
+    try {
+      const [r, g, b] = ctx.getImageData(x, y, 1, 1).data;
+      const hex = (value: number) => value.toString(16).padStart(2, '0');
+      return `#${hex(r)}${hex(g)}${hex(b)}`.toUpperCase();
+    } catch {
+      return null;
+    }
+  }
+
+  /** 画布上的渐变手柄：线性拖端点改角度、拖整条线移位置；径向拖圆心 / 外圈。 */  function gradientGeometry() {
     const current = getState();
     if (current.tool !== 'move' || current.selectedIds.length !== 1) return null;
     const id = current.selectedIds[0];
@@ -962,16 +1022,17 @@ export function CanvasView() {
     if (!found) return null;
     const abs = absoluteRect(current.doc, id);
     const rotation = node.rotation ?? 0;
+    const pivot = rotationPivot(node);
     const v = current.viewport;
-    const base = { id, abs, rotation, fillIndex: found.index, fill: found.fill };
+    const base = { id, abs, rotation, pivot, fillIndex: found.index, fill: found.fill };
     if (found.fill.type === 'linear') {
       const paint = found.fill;
-      const start = pointToViewport(abs, rotation, v, { x: paint.x1, y: paint.y1 });
-      const end = pointToViewport(abs, rotation, v, { x: paint.x2, y: paint.y2 });
+      const start = pointToViewport(abs, rotation, v, { x: paint.x1, y: paint.y1 }, pivot);
+      const end = pointToViewport(abs, rotation, v, { x: paint.x2, y: paint.y2 }, pivot);
       const stops = paint.stops.map((stop, index) => ({
         index,
         stop,
-        point: pointToViewport(abs, rotation, v, linearGradientPoint(paint, stop.offset)),
+        point: pointToViewport(abs, rotation, v, linearGradientPoint(paint, stop.offset), pivot),
       }));
       const mid = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
       const length = Math.hypot(end.x - start.x, end.y - start.y);
@@ -980,8 +1041,8 @@ export function CanvasView() {
       const move = { x: mid.x + normalX * 20, y: mid.y + normalY * 20 };
       return { ...base, kind: 'linear' as const, start, end, mid, move, stops };
     }
-    const center = pointToViewport(abs, rotation, v, { x: found.fill.cx, y: found.fill.cy });
-    const edge = pointToViewport(abs, rotation, v, { x: found.fill.cx + Math.max(1, found.fill.r), y: found.fill.cy });
+    const center = pointToViewport(abs, rotation, v, { x: found.fill.cx, y: found.fill.cy }, pivot);
+    const edge = pointToViewport(abs, rotation, v, { x: found.fill.cx + Math.max(1, found.fill.r), y: found.fill.cy }, pivot);
     return { ...base, kind: 'radial' as const, center, edge, mid: center };
   }
 
@@ -1048,6 +1109,36 @@ export function CanvasView() {
     return null;
   }
 
+  /** Scale 工具四角命中：白底方块手柄，命中范围比普通缩放手柄略大。 */
+  function scaleHandleAt(worldX: number, worldY: number): ScaleDrag['handle'] | null {
+    const current = getState();
+    if (current.tool !== 'scale' || !current.selectedIds.length) return null;
+    const bounds = selectionBounds(current.doc, current.selectedIds);
+    if (!bounds) return null;
+    const v = current.viewport;
+    const corners: Array<[ScaleDrag['handle'], number, number]> = [
+      ['tl', bounds.x, bounds.y],
+      ['tr', bounds.x + bounds.w, bounds.y],
+      ['bl', bounds.x, bounds.y + bounds.h],
+      ['br', bounds.x + bounds.w, bounds.y + bounds.h],
+    ];
+    for (const [name, wx, wy] of corners) {
+      const sx = wx * v.scale + v.x;
+      const sy = wy * v.scale + v.y;
+      if (Math.abs(worldX * v.scale + v.x - sx) <= 9 && Math.abs(worldY * v.scale + v.y - sy) <= 9) return name;
+    }
+    return null;
+  }
+
+  function scaleFactorAt(drag: ScaleDrag, x: number, y: number): number {
+    const dx = x - drag.anchor.x;
+    const dy = y - drag.anchor.y;
+    const len2 = drag.dir.x * drag.dir.x + drag.dir.y * drag.dir.y;
+    if (len2 <= 0.0001) return drag.factor;
+    const raw = (dx * drag.dir.x + dy * drag.dir.y) / len2;
+    return Math.min(100, Math.max(0.01, raw));
+  }
+
   /** 旋转命中区：选中框四角外侧的一圈（Figma 同款，不画多余手柄）。 */
   function rotationGeometry() {
     const current = getState();
@@ -1057,9 +1148,12 @@ export function CanvasView() {
     if (!node || node.locked || node.type === 'group' || node.type === 'page') return null;
     const r = absoluteRect(current.doc, id);
     const v = current.viewport;
-    const center = { x: (r.x + r.w / 2) * v.scale + v.x, y: (r.y + r.h / 2) * v.scale + v.y };
-    const halfW = (r.w * v.scale) / 2;
-    const halfH = (r.h * v.scale) / 2;
+    const pivot = rotationPivot(node);
+    const center = { x: (r.x + r.w * pivot.x) * v.scale + v.x, y: (r.y + r.h * pivot.y) * v.scale + v.y };
+    const left = r.w * pivot.x * v.scale;
+    const right = r.w * (1 - pivot.x) * v.scale;
+    const top = r.h * pivot.y * v.scale;
+    const bottom = r.h * (1 - pivot.y) * v.scale;
     const angle = ((node.rotation ?? 0) * Math.PI) / 180;
     const cos = Math.cos(angle);
     const sin = Math.sin(angle);
@@ -1070,8 +1164,8 @@ export function CanvasView() {
       [-1, 1],
       [1, 1],
     ]) {
-      const lx = sx * halfW;
-      const ly = sy * halfH;
+      const lx = sx < 0 ? -left : right;
+      const ly = sy < 0 ? -top : bottom;
       corners.push({
         sx,
         sy,
@@ -1079,7 +1173,7 @@ export function CanvasView() {
         y: center.y + lx * sin + ly * cos,
       });
     }
-    return { id, node, abs: r, center, halfW, halfH, corners, angle, cos, sin };
+    return { id, node, abs: r, center, pivot, left, right, top, bottom, corners, angle, cos, sin };
   }
 
   function rotationHitAt(point: { x: number; y: number }) {
@@ -1090,13 +1184,58 @@ export function CanvasView() {
     const lx = dx * geometry.cos + dy * geometry.sin;
     const ly = -dx * geometry.sin + dy * geometry.cos;
     // 只在框外、且贴着某个角的 6–26px 环带里命中，避免和角点缩放抢事件。
-    const outside = Math.abs(lx) > geometry.halfW + 1 || Math.abs(ly) > geometry.halfH + 1;
+    const outside =
+      lx < -geometry.left - 1 || lx > geometry.right + 1 || ly < -geometry.top - 1 || ly > geometry.bottom + 1;
     if (!outside) return null;
     for (const corner of geometry.corners) {
       const distance = Math.hypot(point.x - corner.x, point.y - corner.y);
       if (distance >= 6 && distance <= 26) return geometry;
     }
     return null;
+  }
+
+  /** 画板名命中区：画板左上方那行 12px 标签，双击就地改名。 */
+  function boardLabelAt(world: { x: number; y: number }) {
+    const current = getState();
+    const page = current.doc.pages.find((pg) => pg.id === current.pageId) ?? current.doc.pages[0];
+    const root = current.doc.nodes[page.rootId];
+    if (!root) return null;
+    const v = current.viewport;
+    let found: SceneNode | null = null;
+    for (const id of root.children) {
+      const node = current.doc.nodes[id];
+      if (!node || node.visible === false || (node.type !== 'frame' && node.type !== 'section')) continue;
+      const abs = absoluteRect(current.doc, id);
+      const labelH = 22 / Math.max(0.05, v.scale);
+      const labelW = Math.min(440, Math.max(60, node.name.length * 8 + 16)) / Math.max(0.05, v.scale);
+      if (world.x >= abs.x - 2 && world.x <= abs.x + labelW && world.y <= abs.y - 1 && world.y >= abs.y - labelH) {
+        found = node;
+      }
+    }
+    return found;
+  }
+
+  /** 旋转原点标记：Alt+R 打开后显示在选中层当前原点，可拖动。 */
+  function rotationOriginGeometry() {
+    const current = getState();
+    if (!rotationOriginOpen || current.tool !== 'move' || current.selectedIds.length !== 1) return null;
+    const id = current.selectedIds[0];
+    const node = current.doc.nodes[id];
+    if (!node || node.locked || node.type === 'group' || node.type === 'page') return null;
+    const r = absoluteRect(current.doc, id);
+    const v = current.viewport;
+    const pivot = rotationPivot(node);
+    const point = {
+      x: (r.x + r.w * pivot.x) * v.scale + v.x,
+      y: (r.y + r.h * pivot.y) * v.scale + v.y,
+    };
+    return { id, node, abs: r, pivot, rotation: node.rotation ?? 0, point };
+  }
+
+  function rotationOriginHitAt(point: { x: number; y: number }) {
+    const geometry = rotationOriginGeometry();
+    if (!geometry) return null;
+    return Math.hypot(point.x - geometry.point.x, point.y - geometry.point.y) <= 11 ? geometry : null;
   }
 
   /** 画布左上角圆角手柄：拖动它等于在右栏改“圆角”。 */
@@ -1109,7 +1248,7 @@ export function CanvasView() {
     const v = current.viewport;
     const inset = Math.min(11, (r.w * v.scale) / 3, (r.h * v.scale) / 3);
     const local = { x: inset / Math.max(v.scale, 0.01), y: inset / Math.max(v.scale, 0.01) };
-    const screen = pointToViewport(r, node.rotation ?? 0, v, local);
+    const screen = pointToViewport(r, node.rotation ?? 0, v, local, rotationPivot(node));
     if (Math.hypot(point.x - screen.x, point.y - screen.y) > 9) return null;
     const startRadius = node.cornerRadii?.length
       ? Math.max(...node.cornerRadii)
@@ -1543,6 +1682,21 @@ export function CanvasView() {
 
     if (e.button !== 0) return;
 
+    if (current.tool === 'eyedropper') {
+      e.preventDefault();
+      const color = sampleCanvasColor(p);
+      if (color) {
+        if (current.selectedIds.length > 0) {
+          editor.applySampledColor(color);
+          setEyeHover({ clientX: e.clientX, clientY: e.clientY, color, hint: '已应用' });
+        } else {
+          void navigator.clipboard?.writeText(color).catch(() => undefined);
+          setEyeHover({ clientX: e.clientX, clientY: e.clientY, color, hint: '已复制' });
+        }
+      }
+      return;
+    }
+
     if (current.tool === 'move' && current.cropId) {
       const cropHit = cropHitAt(current, world.x, world.y);
       if (cropHit) {
@@ -1566,12 +1720,28 @@ export function CanvasView() {
     }
 
     if (current.tool === 'move') {
+      const originHit = rotationOriginHitAt(p);
+      if (originHit) {
+        e.preventDefault();
+        rotationOriginRef.current = {
+          pointerId: e.pointerId,
+          id: originHit.id,
+          abs: originHit.abs,
+          rotation: originHit.rotation,
+          pivot: originHit.pivot,
+        };
+        setHoverGuideIndex(null);
+        editor.beginTransaction(originHit.id);
+        setInteracting(true);
+        e.currentTarget.setPointerCapture(e.pointerId);
+        return;
+      }
       const rotateHit = rotationHitAt(p);
       if (rotateHit) {
         e.preventDefault();
         const centerWorld = {
-          x: rotateHit.abs.x + rotateHit.abs.w / 2,
-          y: rotateHit.abs.y + rotateHit.abs.h / 2,
+          x: rotateHit.abs.x + rotateHit.abs.w * rotateHit.pivot.x,
+          y: rotateHit.abs.y + rotateHit.abs.h * rotateHit.pivot.y,
         };
         rotateRef.current = {
           pointerId: e.pointerId,
@@ -1615,8 +1785,9 @@ export function CanvasView() {
           stopIndex: gradientHit.handle === 'stop' ? gradientHit.stopIndex : undefined,
           abs: gradientHit.geometry.abs,
           rotation: gradientHit.geometry.rotation,
+          pivot: gradientHit.geometry.pivot,
           fill: gradientHit.geometry.fill,
-          pointerLocal: worldToNodeLocal(gradientHit.geometry.abs, gradientHit.geometry.rotation, world),
+          pointerLocal: worldToNodeLocal(gradientHit.geometry.abs, gradientHit.geometry.rotation, world, gradientHit.geometry.pivot),
         };
         setHoverGuideIndex(null);
         editor.beginTransaction(gradientHit.geometry.id);
@@ -1670,6 +1841,44 @@ export function CanvasView() {
     if (current.tool === 'pen') {
       e.preventDefault();
       penDown(e, world, current, statePage, root);
+      return;
+    }
+
+    if (current.tool === 'scale') {
+      e.preventDefault();
+      const handle = scaleHandleAt(world.x, world.y);
+      const bounds = selectionBounds(current.doc, current.selectedIds);
+      if (handle && bounds) {
+        const anchors: Record<ScaleDrag['handle'], { x: number; y: number }> = {
+          tl: { x: bounds.x + bounds.w, y: bounds.y + bounds.h },
+          tr: { x: bounds.x, y: bounds.y + bounds.h },
+          bl: { x: bounds.x + bounds.w, y: bounds.y },
+          br: { x: bounds.x, y: bounds.y },
+        };
+        const corners: Record<ScaleDrag['handle'], { x: number; y: number }> = {
+          tl: { x: bounds.x, y: bounds.y },
+          tr: { x: bounds.x + bounds.w, y: bounds.y },
+          bl: { x: bounds.x, y: bounds.y + bounds.h },
+          br: { x: bounds.x + bounds.w, y: bounds.y + bounds.h },
+        };
+        const anchor = anchors[handle];
+        scaleRef.current = {
+          pointerId: e.pointerId,
+          ids: [...current.selectedIds],
+          handle,
+          bounds,
+          anchor,
+          dir: { x: corners[handle].x - anchor.x, y: corners[handle].y - anchor.y },
+          factor: 1,
+        };
+        setScalePreview({ bounds, factor: 1, anchor });
+        setInteracting(true);
+        e.currentTarget.setPointerCapture(e.pointerId);
+        return;
+      }
+      const hit = hitTest(current.doc, statePage, world.x, world.y);
+      if (hit) editor.select(hit.id, e.shiftKey || e.ctrlKey || e.metaKey);
+      else editor.clearSelection();
       return;
     }
 
@@ -1826,6 +2035,23 @@ export function CanvasView() {
 
   function onPointerMove(e: React.PointerEvent<HTMLCanvasElement>) {
     const current = getState();
+    if (current.tool === 'eyedropper') {
+      const point = contentPoint(e);
+      const color = sampleCanvasColor(point);
+      setEyeHover(color ? { clientX: e.clientX, clientY: e.clientY, color, hint: current.selectedIds.length > 0 ? '点击应用' : '点击复制' } : null);
+      e.currentTarget.style.cursor = 'crosshair';
+    } else if (eyeHover) {
+      setEyeHover(null);
+    }
+    if (current.tool === 'scale') {
+      const point = contentPoint(e);
+      const world = screenToWorld(current.viewport, point.x, point.y);
+      const corner = scaleHandleAt(world.x, world.y);
+      e.currentTarget.style.cursor =
+        corner === 'tl' || corner === 'br' ? 'nwse-resize' : corner === 'tr' || corner === 'bl' ? 'nesw-resize' : 'default';
+    } else if (e.currentTarget.style.cursor.includes('resize')) {
+      e.currentTarget.style.cursor = '';
+    }
     const cornerDrag = cornerRadiusRef.current;
     if (cornerDrag && cornerDrag.pointerId === e.pointerId) {
       const p = contentPoint(e);
@@ -1848,6 +2074,28 @@ export function CanvasView() {
       editor.updateSilent(cropDrag.id, { imageCrop: cropRound(cropNext(cropDrag, world.x, world.y)) });
       return;
     }
+    const originDrag = rotationOriginRef.current;
+    if (originDrag && originDrag.pointerId === e.pointerId) {
+      const p = contentPoint(e);
+      const world = screenToWorld(current.viewport, p.x, p.y);
+      const abs = originDrag.abs;
+      const angle = (originDrag.rotation * Math.PI) / 180;
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      const cx = abs.x + abs.w * originDrag.pivot.x;
+      const cy = abs.y + abs.h * originDrag.pivot.y;
+      const dx = world.x - cx;
+      const dy = world.y - cy;
+      const localX = abs.w * originDrag.pivot.x + dx * cos + dy * sin;
+      const localY = abs.h * originDrag.pivot.y - dx * sin + dy * cos;
+      const nx = Math.min(1, Math.max(0, localX / Math.max(1, abs.w)));
+      const ny = Math.min(1, Math.max(0, localY / Math.max(1, abs.h)));
+      editor.updateSilent(originDrag.id, {
+        rotationOrigin: { x: Math.round(nx * 1000) / 1000, y: Math.round(ny * 1000) / 1000 },
+      });
+      return;
+    }
+
     const rotateDrag = rotateRef.current;
     if (rotateDrag && rotateDrag.pointerId === e.pointerId) {
       const p = contentPoint(e);
@@ -1863,7 +2111,7 @@ export function CanvasView() {
     if (gradientDrag && gradientDrag.pointerId === e.pointerId) {
       const p = contentPoint(e);
       const world = screenToWorld(current.viewport, p.x, p.y);
-      const local = worldToNodeLocal(gradientDrag.abs, gradientDrag.rotation, world);
+      const local = worldToNodeLocal(gradientDrag.abs, gradientDrag.rotation, world, gradientDrag.pivot);
       const base = gradientDrag.fill;
       let next = base;
       if (base.type === 'linear') {
@@ -2109,11 +2357,21 @@ export function CanvasView() {
       return;
     }
 
+    const scale = scaleRef.current;
+    if (scale && scale.pointerId === e.pointerId) {
+      const factor = scaleFactorAt(scale, world.x, world.y);
+      scale.factor = factor;
+      setScalePreview({ bounds: scale.bounds, factor, anchor: scale.anchor });
+      return;
+    }
+
     const resize = resizeRef.current;
     if (resize && resize.pointerId === e.pointerId) {
       const horizontal = resize.handle.includes('l') || resize.handle.includes('r');
       const vertical = resize.handle.includes('t') || resize.handle.includes('b');
-      const rotation = current.doc.nodes[resize.id]?.rotation ?? 0;
+      const resizeNode = current.doc.nodes[resize.id];
+      const rotation = resizeNode?.rotation ?? 0;
+      const resizePivot = resizeNode ? rotationPivot(resizeNode) : { x: 0.5, y: 0.5 };
       let { x, y, w, h } = resize.abs;
       if (rotation !== 0) {
         const angle = (rotation * Math.PI) / 180;
@@ -2121,13 +2379,13 @@ export function CanvasView() {
         const sin = Math.sin(angle);
         const oldW = resize.abs.w;
         const oldH = resize.abs.h;
-        const cx = resize.abs.x + oldW / 2;
-        const cy = resize.abs.y + oldH / 2;
+        const cx = resize.abs.x + oldW * resizePivot.x;
+        const cy = resize.abs.y + oldH * resizePivot.y;
         const dx = world.x - cx;
         const dy = world.y - cy;
-        // 指针换算回节点未旋转的局部坐标，再按局部轴改宽高。
-        const localX = dx * cos + dy * sin + oldW / 2;
-        const localY = -dx * sin + dy * cos + oldH / 2;
+        // 指针换算回节点未旋转的局部坐标（原点为旋转原点），再按局部轴改宽高。
+        const localX = dx * cos + dy * sin + oldW * resizePivot.x;
+        const localY = -dx * sin + dy * cos + oldH * resizePivot.y;
         let w = oldW;
         let h = oldH;
         if (horizontal) w = Math.max(1, resize.handle.includes('l') ? oldW - localX : localX);
@@ -2139,21 +2397,21 @@ export function CanvasView() {
           if (widthChange >= heightChange) h = Math.max(1, w / ratio);
           else w = Math.max(1, h * ratio);
         }
-        // 固定对边/对角，圆心按局部增量平移，避免旋转后拉伸把另一条边也带走。
-        const fixedX = resize.handle.includes('l') ? oldW / 2 : resize.handle.includes('r') ? -oldW / 2 : 0;
-        const fixedY = resize.handle.includes('t') ? oldH / 2 : resize.handle.includes('b') ? -oldH / 2 : 0;
+        // 固定对边/对角，按旋转原点换算，避免旋转后拉伸把另一条边也带走。
+        const fixedX = resize.handle.includes('l') ? oldW * (1 - resizePivot.x) : resize.handle.includes('r') ? -oldW * resizePivot.x : 0;
+        const fixedY = resize.handle.includes('t') ? oldH * (1 - resizePivot.y) : resize.handle.includes('b') ? -oldH * resizePivot.y : 0;
         const fixedWorld = {
           x: cx + fixedX * cos - fixedY * sin,
           y: cy + fixedX * sin + fixedY * cos,
         };
-        const nextFixedX = resize.handle.includes('l') ? w / 2 : resize.handle.includes('r') ? -w / 2 : 0;
-        const nextFixedY = resize.handle.includes('t') ? h / 2 : resize.handle.includes('b') ? -h / 2 : 0;
+        const nextFixedX = resize.handle.includes('l') ? w * (1 - resizePivot.x) : resize.handle.includes('r') ? -w * resizePivot.x : 0;
+        const nextFixedY = resize.handle.includes('t') ? h * (1 - resizePivot.y) : resize.handle.includes('b') ? -h * resizePivot.y : 0;
         const nextCenter = {
           x: fixedWorld.x - (nextFixedX * cos - nextFixedY * sin),
           y: fixedWorld.y - (nextFixedX * sin + nextFixedY * cos),
         };
-        x = nextCenter.x - w / 2;
-        y = nextCenter.y - h / 2;
+        x = nextCenter.x - w * resizePivot.x;
+        y = nextCenter.y - h * resizePivot.y;
         editor.updateSilent(resize.id, {
           x: Math.round(x - resize.parentAbs.x),
           y: Math.round(y - resize.parentAbs.y),
@@ -2268,6 +2526,14 @@ export function CanvasView() {
       }
       return;
     }
+    if (rotationOriginRef.current?.pointerId === e.pointerId) {
+      rotationOriginRef.current = null;
+      editor.endTransaction();
+      setInteracting(false);
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    }
     if (rotateRef.current?.pointerId === e.pointerId) {
       rotateRef.current = null;
       editor.endTransaction();
@@ -2353,6 +2619,22 @@ export function CanvasView() {
       moveRef.current = null;
       editor.endTransaction();
     }
+    if (scaleRef.current?.pointerId === e.pointerId) {
+      const drag = scaleRef.current;
+      const point = contentPoint(e);
+      const state = getState();
+      const world = screenToWorld(state.viewport, point.x, point.y);
+      const factor = scaleFactorAt(drag, world.x, world.y);
+      scaleRef.current = null;
+      setScalePreview(null);
+      setInteracting(false);
+      if (Math.abs(factor - 1) > 0.002) editor.scaleSelection(factor, drag.anchor);
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+      return;
+    }
+
     if (resizeRef.current?.pointerId === e.pointerId) {
       resizeRef.current = null;
       editor.endTransaction();
@@ -2488,6 +2770,11 @@ export function CanvasView() {
       editor.cancelTransaction();
       setInteracting(false);
     }
+    if (rotationOriginRef.current) {
+      rotationOriginRef.current = null;
+      editor.cancelTransaction();
+      setInteracting(false);
+    }
     if (rotateRef.current) {
       rotateRef.current = null;
       editor.cancelTransaction();
@@ -2531,6 +2818,11 @@ export function CanvasView() {
       setInteracting(false);
       editor.cancelTransaction();
     }
+    if (scaleRef.current) {
+      scaleRef.current = null;
+      setScalePreview(null);
+      setInteracting(false);
+    }
     if (resizeRef.current) {
       resizeRef.current = null;
       setInteracting(false);
@@ -2560,6 +2852,22 @@ export function CanvasView() {
     if (p.x < 0 || p.y < 0) return;
     const current = getState();
     const world = screenToWorld(current.viewport, p.x, p.y);
+    if (current.tool === 'move') {
+      const labelFrame = boardLabelAt(world);
+      if (labelFrame) {
+        const abs = absoluteRect(current.doc, labelFrame.id);
+        const v = current.viewport;
+        setBoardRename({
+          id: labelFrame.id,
+          left: abs.x * v.scale + v.x + RULER,
+          top: Math.max(0, abs.y * v.scale + v.y + RULER - 23),
+          width: Math.min(280, Math.max(96, labelFrame.name.length * 7.5 + 30)),
+          value: labelFrame.name,
+        });
+        e.preventDefault();
+        return;
+      }
+    }
     const statePage = current.doc.pages.find((pg) => pg.id === current.pageId) ?? current.doc.pages[0];
     const hit = hitTestDeep(current.doc, statePage, world.x, world.y);
     if (!hit) return;
@@ -2600,7 +2908,9 @@ export function CanvasView() {
         ? rotateHover
           ? rotateCursor
           : guideCursor ?? 'default'
-        : 'crosshair';
+        : s.tool === 'scale'
+          ? 'default'
+          : 'crosshair';
   const selectedType = selectedIds.length === 1 ? doc.nodes[selectedIds[0]]?.type : null;
   const selectionCount = selectedIds.length;
   const selectedPenNode =
@@ -2618,8 +2928,31 @@ export function CanvasView() {
     `${guide.axis === 'x' ? 'X' : 'Y'} ${Math.round(guide.position)}`;
 
   const gradientOverlay = gradientGeometry();
+  const rotationOriginOverlay = rotationOriginGeometry();
   const gradientOverlayW = Math.max(0, viewSize.w - RULER);
   const gradientOverlayH = Math.max(0, viewSize.h - RULER);
+  const scaleBounds = s.tool === 'scale' ? selectionBounds(doc, selectedIds) : null;
+  const scaleBox = scaleBounds
+    ? {
+        left: RULER + scaleBounds.x * s.viewport.scale + s.viewport.x,
+        top: RULER + scaleBounds.y * s.viewport.scale + s.viewport.y,
+        width: scaleBounds.w * s.viewport.scale,
+        height: scaleBounds.h * s.viewport.scale,
+      }
+    : null;
+  const scalePreviewBox = scalePreview
+    ? (() => {
+        const { bounds, factor, anchor } = scalePreview;
+        const x = anchor.x + (bounds.x - anchor.x) * factor;
+        const y = anchor.y + (bounds.y - anchor.y) * factor;
+        return {
+          left: RULER + x * s.viewport.scale + s.viewport.x,
+          top: RULER + y * s.viewport.scale + s.viewport.y,
+          width: bounds.w * factor * s.viewport.scale,
+          height: bounds.h * factor * s.viewport.scale,
+        };
+      })()
+    : null;
 
   return (
     <div className="canvas-host" ref={hostRef}>
@@ -2637,6 +2970,7 @@ export function CanvasView() {
           setRotateHover(false);
           setCursor(null);
           setMeasureHoverId(null);
+          setEyeHover(null);
           if (penRef.current) setPenHover(null);
         }}
         onDoubleClick={onDoubleClick}
@@ -2648,6 +2982,64 @@ export function CanvasView() {
         aria-hidden="true"
         style={{ display: s.pixelGrid || selectedIds.length > 0 ? 'block' : 'none' }}
       />
+      {scaleBox && (
+        <div className="scale-overlay" style={scaleBox} aria-hidden="true">
+          <span className="scale-size">
+            {Math.round(scaleBounds?.w ?? 0)} × {Math.round(scaleBounds?.h ?? 0)}
+          </span>
+          {(['tl', 'tr', 'bl', 'br'] as const).map((corner) => (
+            <span key={corner} className={`scale-handle is-${corner}`} />
+          ))}
+          {scalePreview && scalePreviewBox ? (
+            <span
+              className="scale-preview-label"
+              style={{
+                left: scalePreviewBox.left + scalePreviewBox.width / 2 - scaleBox.left,
+                top: scalePreviewBox.top + scalePreviewBox.height + 10 - scaleBox.top,
+              }}
+            >
+              ×{scalePreview.factor.toFixed(3).replace(/0+$/, '').replace(/\.$/, '')}
+            </span>
+          ) : null}
+        </div>
+      )}
+      {scalePreviewBox && (
+        <div className="scale-preview-box" style={scalePreviewBox} aria-hidden="true" />
+      )}
+      {eyeHover && (
+        <div
+          className="eyedropper-hud"
+          style={{ left: eyeHover.clientX + 16, top: eyeHover.clientY + 18 }}
+          aria-hidden="true"
+        >
+          <span className="eyedropper-swatch" style={{ background: eyeHover.color }} />
+          <span className="eyedropper-value">{eyeHover.color}</span>
+          <span className="eyedropper-hint">{eyeHover.hint}</span>
+        </div>
+      )}
+      {boardRename && (
+        <input
+          className="canvas-board-rename"
+          autoFocus
+          value={boardRename.value}
+          aria-label="画板名称"
+          style={{ left: boardRename.left, top: boardRename.top, width: boardRename.width }}
+          onChange={(e) => setBoardRename((current) => (current ? { ...current, value: e.target.value } : current))}
+          onBlur={() => {
+            if (boardRename.value.trim()) editor.renameNode(boardRename.id, boardRename.value);
+            setBoardRename(null);
+          }}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === 'Enter') {
+              if (boardRename.value.trim()) editor.renameNode(boardRename.id, boardRename.value);
+              setBoardRename(null);
+            } else if (e.key === 'Escape') {
+              setBoardRename(null);
+            }
+          }}
+        />
+      )}
       {contextMenu && (
         <div
           ref={contextMenuRef}
@@ -2676,6 +3068,9 @@ export function CanvasView() {
               </button>
               <button type="button" className="canvas-context-item" onClick={() => { setContextMenu(null); window.dispatchEvent(new CustomEvent('groma:rename')); }}>
                 <span>重命名图层</span><kbd>Ctrl+R</kbd>
+              </button>
+              <button type="button" className="canvas-context-item" onClick={() => { setContextMenu(null); window.dispatchEvent(new CustomEvent('groma:nudge')); }}>
+                <span>微调步长…</span>
               </button>
               <button type="button" className="canvas-context-item" onClick={() => { setContextMenu(null); editor.copyStyle(); }}>
                 <span>复制样式</span><kbd>Ctrl+Alt+C</kbd>
@@ -2919,6 +3314,41 @@ export function CanvasView() {
           </svg>
         );
       })()}
+      {rotationOriginOverlay && (
+        <svg
+          className="gradient-overlay rotation-origin-overlay"
+          aria-hidden="true"
+          width={gradientOverlayW}
+          height={gradientOverlayH}
+          viewBox={`0 0 ${gradientOverlayW} ${gradientOverlayH}`}
+          style={{ left: RULER, top: RULER }}
+        >
+          <line
+            x1={rotationOriginOverlay.point.x - 13}
+            y1={rotationOriginOverlay.point.y}
+            x2={rotationOriginOverlay.point.x + 13}
+            y2={rotationOriginOverlay.point.y}
+            stroke="rgba(34, 28, 0, 0.86)"
+            strokeWidth={1.2}
+          />
+          <line
+            x1={rotationOriginOverlay.point.x}
+            y1={rotationOriginOverlay.point.y - 13}
+            x2={rotationOriginOverlay.point.x}
+            y2={rotationOriginOverlay.point.y + 13}
+            stroke="rgba(34, 28, 0, 0.86)"
+            strokeWidth={1.2}
+          />
+          <circle
+            cx={rotationOriginOverlay.point.x}
+            cy={rotationOriginOverlay.point.y}
+            r={6.5}
+            fill="#FFFFFF"
+            stroke="#221C00"
+            strokeWidth={1.4}
+          />
+        </svg>
+      )}
       {gradientOverlay && (
         <svg
           className="gradient-overlay"
@@ -3228,3 +3658,4 @@ export function CanvasView() {
     </div>
   );
 }
+

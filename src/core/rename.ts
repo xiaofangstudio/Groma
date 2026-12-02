@@ -14,3 +14,14 @@ export function buildLayerNames(names: string[], template: string, start = 1): s
       .replace(/\{N\}/g, String(base + total - 1 - index)),
   );
 }
+
+/** Figma 弹窗里的 Match（可选）：按正则筛出要改名的图层，非法正则视为不匹配。 */
+export function matchLayerName(name: string, pattern: string): boolean {
+  const p = pattern.trim();
+  if (!p) return true;
+  try {
+    return new RegExp(p, 'i').test(name);
+  } catch {
+    return false;
+  }
+}

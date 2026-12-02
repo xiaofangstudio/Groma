@@ -312,6 +312,19 @@ function validateNode(node: SceneNode, key: string, assets: Record<string, Image
   for (const field of ['flipX', 'flipY'] as const) {
     if (node[field] !== undefined && typeof node[field] !== 'boolean') issues.push(`节点 ${key} 的 ${field} 必须是布尔值`);
   }
+  if (node.rotationOrigin !== undefined) {
+    const origin = node.rotationOrigin;
+    const valid =
+      origin &&
+      typeof origin === 'object' &&
+      isFiniteNumber(origin.x) &&
+      isFiniteNumber(origin.y) &&
+      origin.x >= 0 &&
+      origin.x <= 1 &&
+      origin.y >= 0 &&
+      origin.y <= 1;
+    if (!valid) issues.push(`节点 ${key} 的 rotationOrigin 必须是 0–1 的 x/y 比例`);
+  }
   if (isFiniteNumber(node.w) && node.w < 0) issues.push(`节点 ${key} 的宽度不能为负`);
   if (isFiniteNumber(node.h) && node.h < 0) issues.push(`节点 ${key} 的高度不能为负`);
   if (isFiniteNumber(node.opacity) && (node.opacity < 0 || node.opacity > 1)) {
@@ -399,6 +412,16 @@ function validateNode(node: SceneNode, key: string, assets: Record<string, Image
   }
   if (node.scrollOverflow !== undefined && node.type !== 'frame') {
     issues.push(`节点 ${key} 的 scrollOverflow 只支持画板`);
+  }
+  if (node.flowStart !== undefined) {
+    if (typeof node.flowStart !== 'boolean') issues.push(`节点 ${key} 的 flowStart 必须是布尔值`);
+    if (node.type !== 'frame') issues.push(`节点 ${key} 只有画板能作为流程起点`);
+  }
+  if (node.flowDescription !== undefined && typeof node.flowDescription !== 'string') {
+    issues.push(`节点 ${key} 的 flowDescription 必须是字符串`);
+  }
+  if (node.flowDescription !== undefined && !node.flowStart) {
+    issues.push(`节点 ${key} 的 flowDescription 需要先设为流程起点`);
   }
   if (
     node.scrollPosition !== undefined &&

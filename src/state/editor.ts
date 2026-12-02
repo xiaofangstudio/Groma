@@ -9,15 +9,16 @@ import {
   removePage as removePageFromDoc,
   renamePage as renamePageInDoc,
 } from '../core/pages';
-import type { ComponentNumericField, ComponentProperty, GromaDoc, Guide, ImageAsset, InstanceOverride, LibrarySource, NodeType, OverlaySettings, PathAnchor, PrototypeLink, Rect, SceneNode, Stroke, Style, StyleKind, VariableType } from '../core/types';
+import type { ComponentNumericField, ComponentProperty, GromaDoc, Guide, ImageAsset, InstanceOverride, LibrarySource, NodeType, OverlaySettings, Paint, PathAnchor, PrototypeLink, Rect, SceneNode, Stroke, Style, StyleKind, VariableType } from '../core/types';
 import { canCreateStyle, styleApplyPatch, styleFromNode, styleName, styleValuesPatch } from '../core/styles';
 import { clampScale, fitRect, zoomAt, type Viewport } from '../core/viewport';
 import type { ProjectUiState } from './project-ui';
 import type { ImportedNode, SvgImport } from '../io/importSvg';
 import { alignDeltas, alignToParentDeltas, distributeDeltas, type AlignMode, type DistributeMode } from '../core/align';
-import { buildLayerNames } from '../core/rename';
-import { pickStyle, type NodeStyle } from '../core/style';
+import { buildLayerNames, matchLayerName } from '../core/rename';
+import { pickStyle, type NodeStyle, type StyleKey } from '../core/style';
 import { absolutePosition, absoluteRect, deepestFrame, selectionBounds, topLevelSelection } from '../core/geometry';
+import { scaleSelectionPatches } from '../core/scale';
 import { shapePath, type ShapeKind } from '../core/shapes';
 import { nodePathContours, penContoursGeometry, type PenAnchor, type PenContour } from '../core/pen';
 import { vectorActionBuild, type BooleanOp, type VectorAction } from '../core/boolean';
@@ -30,7 +31,7 @@ import { ancestorInstance, instancePath, mergeInstanceOverride, nodeAtPath, over
 import { componentPropertyOwner } from '../core/componentProperties';
 import { activeModeId, canAliasVariable, canBindVariable, defaultValueForType, materializeNodeVariables, materializeVariables, variableById, type VariableProp } from '../core/variables';
 
-export type Tool = 'move' | 'hand' | 'frame' | 'section' | 'rect' | 'ellipse' | 'text' | 'line' | 'arrow' | 'polygon' | 'star' | 'slice' | 'pen';
+export type Tool = 'move' | 'hand' | 'scale' | 'eyedropper' | 'frame' | 'section' | 'rect' | 'ellipse' | 'text' | 'line' | 'arrow' | 'polygon' | 'star' | 'slice' | 'pen';
 export type PrototypeMode = 'present' | 'inline';
 export type SaveState = 'local' | 'saving' | 'saved' | 'error';
 
@@ -140,6 +141,22 @@ interface NodeClipboardItem {
 interface NodeClipboard {
   projectId: string | null;
   items: NodeClipboardItem[];
+}
+
+/** 当前页所有可见/隐藏图层（不含页面根），按图层树深度优先。 */
+function pageNodes(doc: GromaDoc, pageId: string): SceneNode[] {
+  const page = doc.pages.find((item) => item.id === pageId) ?? doc.pages[0];
+  const root = doc.nodes[page.rootId];
+  if (!root) return [];
+  const out: SceneNode[] = [];
+  const walk = (id: string) => {
+    const node = doc.nodes[id];
+    if (!node || node.type === 'page') return;
+    out.push(node);
+    for (const childId of node.children) walk(childId);
+  };
+  for (const childId of root.children) walk(childId);
+  return out;
 }
 
 function freshState(): EditorState {
@@ -287,6 +304,19 @@ function commitPathContours(id: string, contours: PenContour[], silent: boolean,
 }
 
 let styleClipboard: NodeStyle | null = null;
+let propertyClipboard: { key: StyleKey; value: unknown } | null = null;
+
+/** 微调步长：Figma 默认小步 1、大步 10，可在右键菜单里改。 */
+function readNudge(key: string, fallback: number): number {
+  try {
+    const value = Number(localStorage.getItem(key));
+    return Number.isFinite(value) && value > 0 ? value : fallback;
+  } catch {
+    return fallback;
+  }
+}
+let nudgeSmall = readNudge('groma:nudge-small', 1);
+let nudgeBig = readNudge('groma:nudge-big', 10);
 
 export function getState(): EditorState {
   return state;
@@ -1976,10 +2006,10 @@ export const editor = {
   },
 
   /** 粘贴应用内剪贴板；同工程同一页尽量落回原父级，跨页或父级已删除则落到当前页根。 */
-  pasteClipboard() {
+  pasteClipboard(inPlace = false) {
     const clip = nodeClipboard;
     if (!clip || clip.items.length === 0 || clip.projectId !== state.projectId) return false;
-    const offset = 12 * (pasteSeq + 1);
+    const offset = inPlace ? 0 : 12 * (pasteSeq + 1);
     let created: string[] = [];
     set((s) => {
       const page = s.doc.pages.find((item) => item.id === s.pageId) ?? s.doc.pages[0];
@@ -2030,6 +2060,415 @@ export const editor = {
     });
     if (created.length > 0) pasteSeq += 1;
     return created.length > 0;
+  },
+
+  /** Figma Shift+R / Alt+Shift+R：绕自身中心顺/逆时针转 90°，可连续叠加。 */
+  rotateSelected(degrees: number) {
+    const ids = topLevelSelection(state.doc, state.selectedIds);
+    const movable = ids.map((id) => state.doc.nodes[id]).filter((node): node is SceneNode => Boolean(node && !node.locked));
+    if (movable.length === 0) return false;
+    const nextRotation = (value: number) => {
+      const wrapped = (((value + degrees + 180) % 360) + 360) % 360 - 180;
+      return Object.is(wrapped, -0) ? 0 : Math.round(wrapped * 1000) / 1000;
+    };
+    this.beginTransaction(movable.map((node) => node.id));
+    this.updateManySilent(movable.map((node) => ({ id: node.id, patch: { rotation: nextRotation(node.rotation) } })));
+    this.endTransaction();
+    return true;
+  },
+
+  /** 数字键 1–9 / 0：整层不透明度按 10% 步进，0 为 100%。 */
+  setSelectedOpacity(percent: number) {
+    const value = Math.max(0, Math.min(100, Math.round(percent)));
+    const ids = topLevelSelection(state.doc, state.selectedIds);
+    const nodes = ids.map((id) => state.doc.nodes[id]).filter((node): node is SceneNode => Boolean(node && !node.locked));
+    if (nodes.length === 0) return false;
+    this.beginTransaction(nodes.map((node) => node.id));
+    this.updateManySilent(nodes.map((node) => ({ id: node.id, patch: { opacity: value / 100 } })));
+    this.endTransaction();
+    return true;
+  },
+
+  /** Figma Alt+眼睛：只保留当前层可见，同父级其他层全部隐藏。 */
+  hideOtherSiblings(id: string) {
+    const node = state.doc.nodes[id];
+    const parent = node?.parentId ? state.doc.nodes[node.parentId] : null;
+    if (!node || !parent) return false;
+    const others = parent.children
+      .filter((childId) => childId !== id && state.doc.nodes[childId]?.visible)
+      .map((childId) => state.doc.nodes[childId]);
+    if (others.length === 0) return false;
+    this.beginTransaction(others.map((item) => item.id));
+    this.updateManySilent(others.map((item) => ({ id: item.id, patch: { visible: false } })));
+    this.endTransaction();
+    return true;
+  },
+
+  /** Figma Alt+锁：同父级其他层全部锁定，当前层保持原状态。 */
+  lockOtherSiblings(id: string) {
+    const node = state.doc.nodes[id];
+    const parent = node?.parentId ? state.doc.nodes[node.parentId] : null;
+    if (!node || !parent) return false;
+    const others = parent.children
+      .filter((childId) => childId !== id && !state.doc.nodes[childId]?.locked)
+      .map((childId) => state.doc.nodes[childId]);
+    if (others.length === 0) return false;
+    this.beginTransaction(others.map((item) => item.id));
+    this.updateManySilent(others.map((item) => ({ id: item.id, patch: { locked: true } })));
+    this.endTransaction();
+    return true;
+  },
+
+  /** 选中与当前层填充完全一致的所有图层（对应 Figma Select all with same fill）。 */
+  selectAllWithSameFill() {
+    const base = state.selectedIds
+      .map((id) => state.doc.nodes[id])
+      .find((node) => node && node.fills.length > 0);
+    if (!base) return false;
+    const key = JSON.stringify(base.fills);
+    const page = state.doc.pages.find((item) => item.id === state.pageId) ?? state.doc.pages[0];
+    const root = state.doc.nodes[page.rootId];
+    if (!root) return false;
+    const matches: string[] = [];
+    const walk = (id: string) => {
+      const node = state.doc.nodes[id];
+      if (!node || node.type === 'page') return;
+      if (node.fills.length > 0 && JSON.stringify(node.fills) === key) matches.push(node.id);
+      for (const childId of node.children) walk(childId);
+    };
+    for (const childId of root.children) walk(childId);
+    if (matches.length === 0) return false;
+    this.selectMany(matches);
+    return true;
+  },
+
+  /** 选中与当前层描边栈完全一致的所有图层。 */
+  selectAllWithSameStroke() {
+    const base = state.selectedIds
+      .map((id) => state.doc.nodes[id])
+      .find((node) => node && (node.strokes?.length ?? 0) > 0);
+    if (!base) return false;
+    const key = JSON.stringify(base.strokes ?? []);
+    const matches = pageNodes(state.doc, state.pageId)
+      .filter((node) => (node.strokes?.length ?? 0) > 0 && JSON.stringify(node.strokes ?? []) === key)
+      .map((node) => node.id);
+    if (matches.length === 0) return false;
+    this.selectMany(matches);
+    return true;
+  },
+
+  /** 选中与当前层效果栈完全一致的所有图层。 */
+  selectAllWithSameEffect() {
+    const base = state.selectedIds
+      .map((id) => state.doc.nodes[id])
+      .find((node) => node && (node.effects?.length ?? 0) > 0);
+    if (!base) return false;
+    const key = JSON.stringify(base.effects ?? []);
+    const matches = pageNodes(state.doc, state.pageId)
+      .filter((node) => (node.effects?.length ?? 0) > 0 && JSON.stringify(node.effects ?? []) === key)
+      .map((node) => node.id);
+    if (matches.length === 0) return false;
+    this.selectMany(matches);
+    return true;
+  },
+
+  /** 选中与当前文本字体（字族 / 字重 / 斜体）一致的所有文本图层。 */
+  selectAllWithSameFont() {
+    const base = state.selectedIds
+      .map((id) => state.doc.nodes[id])
+      .find((node) => node?.type === 'text' && Boolean(node.fontFamily));
+    if (!base) return false;
+    const key = JSON.stringify([base.fontFamily, base.fontWeight ?? 400, Boolean(base.italic)]);
+    const matches = pageNodes(state.doc, state.pageId)
+      .filter((node) => node.type === 'text' && node.fontFamily
+        && JSON.stringify([node.fontFamily, node.fontWeight ?? 400, Boolean(node.italic)]) === key)
+      .map((node) => node.id);
+    if (matches.length === 0) return false;
+    this.selectMany(matches);
+    return true;
+  },
+
+  /** 选中与当前层同名同类型的所有图层（Figma Actions 的 Select matching layers）。 */
+  selectMatchingLayers() {
+    const base = state.selectedIds
+      .map((id) => state.doc.nodes[id])
+      .find(Boolean);
+    if (!base) return false;
+    const matches = pageNodes(state.doc, state.pageId)
+      .filter((node) => node.type === base.type && node.name === base.name)
+      .map((node) => node.id);
+    if (matches.length === 0) return false;
+    this.selectMany(matches);
+    return true;
+  },
+
+  /** 反选当前页顶层图层（Ctrl+Shift+A）。 */
+  selectInverse() {
+    const page = state.doc.pages.find((item) => item.id === state.pageId) ?? state.doc.pages[0];
+    const root = state.doc.nodes[page.rootId];
+    if (!root) return false;
+    const current = new Set(state.selectedIds);
+    const matches = root.children.filter((id) => !current.has(id) && !state.doc.nodes[id]?.locked);
+    if (matches.length === 0) return false;
+    this.selectMany(matches);
+    return true;
+  },
+
+  /** 选中当前层同父级的全部兄弟层。 */
+  selectAllSiblings() {
+    const parents = new Set<string>();
+    for (const id of state.selectedIds) {
+      const parentId = state.doc.nodes[id]?.parentId;
+      if (parentId && state.doc.nodes[parentId]) parents.add(parentId);
+    }
+    if (parents.size === 0) return false;
+    const matches: string[] = [];
+    for (const parentId of parents) {
+      const parent = state.doc.nodes[parentId];
+      if (!parent) continue;
+      for (const childId of parent.children) {
+        if (state.doc.nodes[childId] && !matches.includes(childId)) matches.push(childId);
+      }
+    }
+    if (matches.length === 0) return false;
+    this.selectMany(matches);
+    return true;
+  },
+
+  /** 选中当前图层的父级；父级是页面根时忽略。 */
+  selectParentLayer() {
+    if (state.selectedIds.length === 0) return false;
+    const parents = new Set<string>();
+    for (const id of state.selectedIds) {
+      const parentId = state.doc.nodes[id]?.parentId;
+      const parent = parentId ? state.doc.nodes[parentId] : null;
+      if (parent && parent.type !== 'page') parents.add(parent.id);
+    }
+    if (parents.size === 0) return false;
+    this.selectMany([...parents]);
+    return true;
+  },
+
+  /** 在图层树里切到下一个/上一个兄弟层（Tab / Shift+Tab），按面板显示顺序循环。 */
+  selectSibling(direction: 'next' | 'previous') {
+    if (state.selectedIds.length !== 1) return false;
+    const node = state.doc.nodes[state.selectedIds[0]];
+    const parent = node?.parentId ? state.doc.nodes[node.parentId] : null;
+    if (!node || !parent || parent.children.length < 2) return false;
+    const index = parent.children.indexOf(node.id);
+    if (index < 0) return false;
+    // 图层树显示顺序是 children 的反向：向下（next）对应索引 -1。
+    const delta = direction === 'next' ? -1 : 1;
+    const nextIndex = (index + delta + parent.children.length) % parent.children.length;
+    const next = state.doc.nodes[parent.children[nextIndex]];
+    if (!next || next.locked) return false;
+    this.select(next.id);
+    return true;
+  },
+
+  /** 反转同级所选图层的堆叠顺序，保持各自坐标不动。 */
+  reverseSelectedOrder() {
+    let applied = false;
+    set((s) => {
+      const ids = topLevelSelection(s.doc, s.selectedIds).filter((id) => Boolean(s.doc.nodes[id]?.parentId));
+      if (ids.length < 2) return s;
+      const groups = new Map<string, Set<string>>();
+      for (const id of ids) {
+        const parentId = s.doc.nodes[id]?.parentId;
+        if (!parentId) continue;
+        const group = groups.get(parentId) ?? new Set<string>();
+        group.add(id);
+        groups.set(parentId, group);
+      }
+      let next = s.doc;
+      const beforeNodes: Record<string, SceneNode> = {};
+      const afterNodes: Record<string, SceneNode> = {};
+      let changed = false;
+      for (const [parentId, group] of groups) {
+        if (group.size < 2) continue;
+        const parent = next.nodes[parentId];
+        if (!parent) continue;
+        const slots = parent.children
+          .map((id, index) => (group.has(id) ? index : -1))
+          .filter((index) => index >= 0);
+        if (slots.length < 2) continue;
+        const values = slots.map((index) => parent.children[index]).reverse();
+        const children = [...parent.children];
+        slots.forEach((slot, index) => { children[slot] = values[index]; });
+        const after = { ...parent, children };
+        next = { ...next, nodes: { ...next.nodes, [parentId]: after } };
+        beforeNodes[parentId] = parent;
+        afterNodes[parentId] = after;
+        changed = true;
+      }
+      if (!changed) return s;
+      applied = true;
+      const entry: HistoryEntry = {
+        kind: 'structure',
+        beforeNodes,
+        afterNodes,
+        undoRemove: [],
+        redoRemove: [],
+        selectionBefore: s.selectedIds,
+        selectionAfter: s.selectedIds,
+      };
+      return { ...s, doc: next, past: [...s.past, entry].slice(-200), future: [] };
+    });
+    return applied;
+  },
+
+  /** Ctrl+Shift+R：用剪贴板内容替换所选对象，保留原位置并继承原约束。 */
+  pasteToReplace() {
+    const clip = nodeClipboard;
+    if (!clip || clip.items.length === 0 || clip.projectId !== state.projectId) return false;
+    let created: string[] = [];
+    set((s) => {
+      const targets = topLevelSelection(s.doc, s.selectedIds)
+        .map((id) => {
+          const node = s.doc.nodes[id];
+          const parent = node?.parentId ? s.doc.nodes[node.parentId] : null;
+          if (!node || !parent || node.locked) return null;
+          return { node, parent, index: parent.children.indexOf(id) };
+        })
+        .filter((item): item is { node: SceneNode; parent: SceneNode; index: number } => Boolean(item));
+      if (targets.length === 0) return s;
+
+      const removed = new Set(targets.map((item) => item.node.id));
+      const nodes: Record<string, SceneNode> = { ...s.doc.nodes };
+      for (const target of targets) {
+        const subtree = collectSubtree(s.doc, target.node.id);
+        for (const key of Object.keys(subtree)) delete nodes[key];
+      }
+      for (const parentId of new Set(targets.map((item) => item.parent.id))) {
+        const parent = nodes[parentId];
+        if (!parent) continue;
+        nodes[parentId] = { ...parent, children: parent.children.filter((id) => !removed.has(id)) };
+      }
+
+      const roots: string[] = [];
+      const ordered = [...targets].sort((a, b) => a.index - b.index);
+      for (let i = 0; i < ordered.length; i += 1) {
+        const target = ordered[i];
+        const entry = clip.items[i % clip.items.length];
+        const sourceRoot = entry.subtree[entry.rootId];
+        if (!sourceRoot) continue;
+        const idMap = new Map<string, string>();
+        for (const [oldId, oldNode] of Object.entries(entry.subtree)) idMap.set(oldId, newNodeId(oldNode.type));
+        const clones: Record<string, SceneNode> = {};
+        for (const [oldId, oldNode] of Object.entries(entry.subtree)) {
+          const cloneId = idMap.get(oldId) as string;
+          const isRoot = oldId === entry.rootId;
+          clones[cloneId] = {
+            ...oldNode,
+            id: cloneId,
+            parentId: isRoot ? target.parent.id : (idMap.get(oldNode.parentId ?? '') ?? target.parent.id),
+            children: oldNode.children.map((childId) => idMap.get(childId)).filter((x): x is string => Boolean(x)),
+            ...(isRoot ? { x: target.node.x, y: target.node.y, ...(target.node.constraints ? { constraints: target.node.constraints } : {}) } : {}),
+          };
+        }
+        const root = clones[idMap.get(entry.rootId) as string];
+        if (!root) continue;
+        const parent = nodes[target.parent.id];
+        if (!parent) continue;
+        const at = Math.max(0, Math.min(target.index, parent.children.length));
+        Object.assign(nodes, clones);
+        nodes[parent.id] = {
+          ...parent,
+          children: [...parent.children.slice(0, at), root.id, ...parent.children.slice(at)],
+        };
+        roots.push(root.id);
+      }
+      if (roots.length === 0) return s;
+      created = roots;
+      const nextDoc: GromaDoc = { ...s.doc, nodes };
+      return {
+        ...withSelection(s, roots),
+        doc: nextDoc,
+        past: [...s.past, { kind: 'doc', beforeDoc: s.doc, afterDoc: nextDoc } as HistoryEntry].slice(-200),
+        future: [],
+      };
+    });
+    return created.length > 0;
+  },
+
+  /** 选中当前容器的全部直接子层（对应 Figma 的逐级选择）。 */
+  selectChildrenOfSelection() {
+    if (state.selectedIds.length !== 1) return false;
+    const node = state.doc.nodes[state.selectedIds[0]];
+    if (!node || node.children.length === 0) return false;
+    const children = node.children.filter((id) => state.doc.nodes[id]);
+    if (children.length === 0) return false;
+    this.selectMany(children);
+    return true;
+  },
+
+  /** 把所选图层的 x/y/w/h 四舍五入到整像素（对应 Snap to pixel grid）。 */
+  alignSelectionToPixelGrid() {
+    const ids = topLevelSelection(state.doc, state.selectedIds);
+    const nodes = ids.map((id) => state.doc.nodes[id]).filter((node): node is SceneNode => Boolean(node && !node.locked));
+    if (nodes.length === 0) return false;
+    const patches = nodes
+      .map((node) => ({
+        id: node.id,
+        patch: {
+          x: Math.round(node.x),
+          y: Math.round(node.y),
+          w: Math.max(1, Math.round(node.w)),
+          h: Math.max(1, Math.round(node.h)),
+        },
+      }))
+      .filter((_item, index) => {
+        const node = nodes[index];
+        return node.x !== Math.round(node.x) || node.y !== Math.round(node.y) || node.w !== Math.max(1, Math.round(node.w)) || node.h !== Math.max(1, Math.round(node.h));
+      });
+    if (patches.length === 0) return false;
+    this.beginTransaction(nodes.map((node) => node.id));
+    this.updateManySilent(patches);
+    this.endTransaction();
+    return true;
+  },
+
+  /** Figma Tidy up：同父级多选时按主方向排成一行/一列，沿用最常见的正间距。 */
+  tidySelected() {
+    const ids = topLevelSelection(state.doc, state.selectedIds);
+    if (ids.length < 2) return false;
+    const nodes = ids.map((id) => state.doc.nodes[id]).filter((node): node is SceneNode => Boolean(node && !node.locked));
+    if (nodes.length < 2) return false;
+    const parentId = nodes[0].parentId;
+    if (!parentId || nodes.some((node) => node.parentId !== parentId)) return false;
+    if (state.doc.nodes[parentId]?.layout) return false;
+    const minX = Math.min(...nodes.map((node) => node.x));
+    const minY = Math.min(...nodes.map((node) => node.y));
+    const maxX = Math.max(...nodes.map((node) => node.x + node.w));
+    const maxY = Math.max(...nodes.map((node) => node.y + node.h));
+    const horizontal = maxX - minX >= maxY - minY;
+    const ordered = [...nodes].sort((a, b) => (horizontal ? a.x - b.x : a.y - b.y));
+    const gaps: number[] = [];
+    for (let index = 1; index < ordered.length; index += 1) {
+      const prev = ordered[index - 1];
+      const current = ordered[index];
+      const gap = horizontal ? current.x - (prev.x + prev.w) : current.y - (prev.y + prev.h);
+      if (gap > 0) gaps.push(Math.round(gap));
+    }
+    const counts = new Map<number, number>();
+    for (const gap of gaps) counts.set(gap, (counts.get(gap) ?? 0) + 1);
+    const best = [...counts.entries()].sort((a, b) => b[1] - a[1])[0];
+    const common = best && best[1] > 1 ? best[0] : 16;
+    const gap = Math.max(0, Math.min(200, common));
+    const patches: Array<{ id: string; patch: NodePatch }> = [];
+    let cursor = horizontal ? ordered[0].x : ordered[0].y;
+    const fixed = horizontal ? ordered[0].y : ordered[0].x;
+    for (const node of ordered) {
+      const x = horizontal ? cursor : fixed;
+      const y = horizontal ? fixed : cursor;
+      if (node.x !== x || node.y !== y) patches.push({ id: node.id, patch: { x, y } });
+      cursor += (horizontal ? node.w : node.h) + gap;
+    }
+    if (patches.length === 0) return false;
+    this.beginTransaction(ordered.map((node) => node.id));
+    this.updateManySilent(patches);
+    this.endTransaction();
+    return true;
   },
 
   importExternalComponent(sourceDoc: GromaDoc, sourceId: string, sourceRef: LibrarySource): string | null {
@@ -2640,6 +3079,98 @@ export const editor = {
     });
   },
 
+  /** 按比例缩放选区（Scale 工具）：位置、尺寸、文字、描边、圆角、效果与自动布局一起缩。 */
+  scaleSelection(factor: number, anchor?: { x: number; y: number }) {
+    set((s) => {
+      if (!s.selectedIds.length || !Number.isFinite(factor) || factor <= 0) return s;
+      const bounds = selectionBounds(s.doc, s.selectedIds);
+      if (!bounds) return s;
+      const beforeDoc = s.doc;
+      const patches = scaleSelectionPatches(s.doc, s.selectedIds, factor, anchor ?? { x: bounds.x, y: bounds.y });
+      if (!patches.length) return s;
+      const result = patchItems(s.doc, patches);
+      if (!result.items.length) return s;
+      const nextDoc = liveSyncMasters(result.doc, result.items.map((item) => item.id));
+      const synced = nextDoc !== result.doc;
+      return {
+        ...s,
+        doc: nextDoc,
+        past: [
+          ...s.past,
+          synced
+            ? ({ kind: 'doc', beforeDoc, afterDoc: nextDoc } as HistoryEntry)
+            : ({ kind: 'batch', items: result.items } as HistoryEntry),
+        ].slice(-200),
+        future: [],
+      };
+    });
+  },
+
+  /** 吸管取色：把画布上采到的颜色套到选中层；文字改字色，其余优先改已有纯色填充，没有填充则改描边或补一层。 */
+  applySampledColor(color: string) {
+    set((s) => {
+      if (!s.selectedIds.length || !/^#[0-9a-fA-F]{6}$/.test(color)) return s;
+      const patches: Array<{ id: string; patch: NodePatch }> = [];
+      for (const id of topLevelSelection(s.doc, s.selectedIds)) {
+        const node = s.doc.nodes[id];
+        if (!node || node.type === 'page' || node.locked) continue;
+        const fills = node.fills ?? [];
+        const solid = fills.findIndex((paint) => paint.type === 'solid');
+        if (solid >= 0) {
+          patches.push({
+            id,
+            patch: { fills: fills.map((paint, index) => (index === solid && paint.type === 'solid' ? { ...paint, color } : paint)) },
+          });
+          continue;
+        }
+        if (node.strokes?.length) {
+          patches.push({ id, patch: { strokes: node.strokes.map((stroke) => ({ ...stroke, color })) } });
+          continue;
+        }
+        const solidFill: Paint = { type: 'solid', color, opacity: 1 };
+        patches.push({ id, patch: { fills: [solidFill, ...fills] } });
+      }
+      if (!patches.length) return s;
+      const beforeDoc = s.doc;
+      const result = patchItems(s.doc, patches);
+      if (!result.items.length) return s;
+      const nextDoc = liveSyncMasters(result.doc, result.items.map((item) => item.id));
+      const synced = nextDoc !== result.doc;
+      return {
+        ...s,
+        doc: nextDoc,
+        past: [
+          ...s.past,
+          synced
+            ? ({ kind: 'doc', beforeDoc, afterDoc: nextDoc } as HistoryEntry)
+            : ({ kind: 'batch', items: result.items } as HistoryEntry),
+        ].slice(-200),
+        future: [],
+      };
+    });
+  },
+
+  /** 勾选/取消顶层画板的流程起点；取消时连同描述一起清掉。 */
+  setFlowStart(id: string, enabled: boolean, description?: string) {
+    set((s) => {
+      const node = s.doc.nodes[id];
+      if (!node || node.type !== 'frame' || node.locked) return s;
+      const parent = node.parentId ? s.doc.nodes[node.parentId] : undefined;
+      if (!parent || parent.type !== 'page') return s;
+      const patch = enabled
+        ? { flowStart: true, flowDescription: description?.trim() ? description.trim() : undefined }
+        : { flowStart: undefined, flowDescription: undefined };
+      const result = applyCommand(s.doc, { type: 'patch', id, patch });
+      if (!result.after) return s;
+      return {
+        ...s,
+        doc: result.doc,
+        past: [...s.past, { kind: 'patch', id, before: node, after: result.after } as HistoryEntry].slice(-200),
+        future: [],
+      };
+    });
+  },
+
   setPrototypeAction(id: string, action: PrototypeLink['action']) {
     set((s) => {
       const node = s.doc.nodes[id];
@@ -2838,6 +3369,27 @@ export const editor = {
     });
   },
 
+  /** 箭头微调步长（右键菜单「微调步长…」）。 */
+  getNudges(): { small: number; big: number } {
+    return { small: nudgeSmall, big: nudgeBig };
+  },
+
+  setNudges(small: number, big: number): boolean {
+    const clamp = (value: number, fallback: number) => {
+      const n = Math.round(Number(value));
+      return Number.isFinite(n) && n > 0 ? Math.min(9999, n) : fallback;
+    };
+    nudgeSmall = clamp(small, 1);
+    nudgeBig = clamp(big, 10);
+    try {
+      localStorage.setItem('groma:nudge-small', String(nudgeSmall));
+      localStorage.setItem('groma:nudge-big', String(nudgeBig));
+    } catch {
+      // 存不了就只在本次会话生效。
+    }
+    return true;
+  },
+
   nudgeSelected(dx: number, dy: number) {
     set((s) => {
       const ids = topLevelSelection(s.doc, s.selectedIds).filter((id) => !isAutoLayoutChild(s.doc, id));
@@ -2879,11 +3431,13 @@ export const editor = {
     return changed;
   },
 
-  /** 批量改名：模板里的 `{name}` `{n}` `{N}` 见 core/rename。 */
-  renameSelectedLayers(template: string, start = 1): boolean {
+  /** 批量改名：模板里的 `{name}` `{n}` `{N}` 见 core/rename；`match` 是可选正则筛选。 */
+  renameSelectedLayers(template: string, start = 1, match = ''): boolean {
     let changed = false;
     set((s) => {
-      const ids = topLevelSelection(s.doc, s.selectedIds).filter((id) => s.doc.nodes[id]?.type !== 'page');
+      const ids = topLevelSelection(s.doc, s.selectedIds)
+        .filter((id) => s.doc.nodes[id]?.type !== 'page')
+        .filter((id) => matchLayerName(s.doc.nodes[id]?.name ?? '', match));
       if (ids.length === 0) return s;
       const names = buildLayerNames(
         ids.map((id) => s.doc.nodes[id]?.name ?? ''),
@@ -2928,6 +3482,62 @@ export const editor = {
         s.doc,
         ids.map((id) => ({ id, patch: { ...style } })),
       );
+      if (result.items.length === 0) return s;
+      changed = true;
+      return {
+        ...s,
+        doc: result.doc,
+        past: [...s.past, { kind: 'batch', items: result.items } as HistoryEntry].slice(-200),
+        future: [],
+      };
+    });
+    return changed;
+  },
+
+  /** 单个属性复制：只搬右栏聚焦的那一条（例如整栈填充），不影响其它外观。 */
+  copyProperty(key: StyleKey): boolean {
+    const s = getState();
+    const ids = topLevelSelection(s.doc, s.selectedIds).filter((id) => s.doc.nodes[id]?.type !== 'page');
+    const node = ids.length ? s.doc.nodes[ids[0]] : null;
+    if (!node) return false;
+    const value = node[key];
+    if (value === undefined) return false;
+    propertyClipboard = { key, value: structuredClone(value) as unknown };
+    return true;
+  },
+
+  pasteProperty(): boolean {
+    if (!propertyClipboard) return false;
+    const { key, value } = propertyClipboard;
+    let changed = false;
+    set((s) => {
+      const ids = topLevelSelection(s.doc, s.selectedIds).filter((id) => s.doc.nodes[id]?.type !== 'page');
+      if (ids.length === 0) return s;
+      const result = patchItems(
+        s.doc,
+        ids.map((id) => ({ id, patch: { [key]: value } as NodePatch })),
+      );
+      if (result.items.length === 0) return s;
+      changed = true;
+      return {
+        ...s,
+        doc: result.doc,
+        past: [...s.past, { kind: 'batch', items: result.items } as HistoryEntry].slice(-200),
+        future: [],
+      };
+    });
+    return changed;
+  },
+
+  /** 单层改名（画板名就地改、图层名等）。 */
+  renameNode(id: string, name: string): boolean {
+    const trimmed = name.trim();
+    if (!trimmed) return false;
+    let changed = false;
+    set((s) => {
+      const node = s.doc.nodes[id];
+      if (!node || node.name === trimmed) return s;
+      const result = patchItems(s.doc, [{ id, patch: { name: trimmed } }]);
       if (result.items.length === 0) return s;
       changed = true;
       return {

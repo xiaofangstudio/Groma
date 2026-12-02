@@ -2,6 +2,7 @@ import type { GromaDoc, Paint, SceneNode, Stroke } from './types';
 import { activeEffects } from './effects';
 import { cornerRadiiOf } from './corners';
 import { visibleFills } from './fills';
+import { rotationPivot } from './geometry';
 
 function round(value: number): number {
   return Math.round(value * 1000) / 1000;
@@ -62,7 +63,9 @@ export function nodeCss(doc: GromaDoc, nodeId: string): string {
   if (node.opacity < 1) lines.push(`opacity: ${round(node.opacity)};`);
   if (node.rotation || node.flipX || node.flipY) {
     const parts = [node.rotation ? `rotate(${round(node.rotation)}deg)` : '', node.flipX ? 'scaleX(-1)' : '', node.flipY ? 'scaleY(-1)' : ''].filter(Boolean);
+    const pivot = rotationPivot(node);
     lines.push(`transform: ${parts.join(' ')};`);
+    lines.push(`transform-origin: ${round(pivot.x * 100)}% ${round(pivot.y * 100)}%;`);
   }
   if (node.visible === false) lines.push('display: none;');
   if (node.clipContent) lines.push('overflow: hidden;');

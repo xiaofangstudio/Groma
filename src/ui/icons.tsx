@@ -32,6 +32,27 @@ export function IconHand(props: IconProps) {
   );
 }
 
+export function IconScale(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <path d="M3.2 13.2 12.8 3.6" />
+      <path d="M8.6 3.4h4.6v4.6" />
+      <path d="M3.4 8.8v4.6h4.6" />
+    </svg>
+  );
+}
+
+export function IconEyedropper(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <path d="M3.2 12.8h2.6l6.1-6.1" />
+      <path d="m9.9 4.3 1.8 1.8" />
+      <path d="M10.7 3.5a2.1 2.1 0 0 1 3 3l-1.1 1.1-3-3 1.1-1.1z" />
+      <path d="M8.6 6.6 12 10" />
+    </svg>
+  );
+}
+
 export function IconPlay(props: IconProps) {
   return (
     <svg {...base(props)}>
