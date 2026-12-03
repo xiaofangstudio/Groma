@@ -7,6 +7,7 @@ import { externalComponents, type ExternalComponent } from '../core/library';
 import { listProjects, loadProject } from '../io/project';
 import type { GromaDoc, NodeType, Page, SceneNode } from '../core/types';
 import { PageThumbnail } from './PageThumbnail';
+import { copySelectionPng, copySelectionSvg } from './copyExport';
 import {
   IconChevronLeft,
   IconChevronRight,
@@ -1259,6 +1260,37 @@ export function LeftPanel() {
           </button>
           <button role="menuitem" onClick={() => { setLayerMenu(null); editor.selectAllWithSameFont(); }}>
             选择所有相同字体
+          </button>
+          <button
+            role="menuitem"
+            disabled={s.doc.nodes[layerMenu.nodeId].type !== 'text'}
+            onClick={() => { setLayerMenu(null); editor.selectAllWithSameText(); }}
+          >
+            选择所有相同文本
+          </button>
+          <button
+            role="menuitem"
+            disabled={!(s.doc.nodes[layerMenu.nodeId].isComponent || s.doc.nodes[layerMenu.nodeId].componentOf)}
+            onClick={() => { setLayerMenu(null); editor.selectAllInstances(); }}
+          >
+            选择所有实例
+          </button>
+          <button
+            role="menuitem"
+            disabled={Object.keys(s.doc.nodes[layerMenu.nodeId].instanceOverrides ?? {}).length === 0}
+            onClick={() => { setLayerMenu(null); editor.resetAllOverrides(); }}
+          >
+            重置全部实例覆盖
+          </button>
+          <div className="page-menu-sep" />
+          <button role="menuitem" onClick={() => { setLayerMenu(null); void copySelectionSvg(); }}>
+            复制为 SVG
+          </button>
+          <button role="menuitem" onClick={() => { setLayerMenu(null); void copySelectionPng(); }}>
+            复制为 PNG 2x
+          </button>
+          <button role="menuitem" onClick={() => { setLayerMenu(null); window.dispatchEvent(new CustomEvent('groma:find-replace')); }}>
+            查找与替换文本…<span className="page-menu-key">Ctrl+Shift+F</span>
           </button>
           <button
             role="menuitem"

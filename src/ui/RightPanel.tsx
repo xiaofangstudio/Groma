@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { editor, useEditor } from '../state/editor';
 import { getAssetDataUrl, getImageProjectId, importImageAsset } from '../io/images';
 import { exportTextFile, loadProject } from '../io/project';
@@ -11,6 +11,7 @@ import { STYLE_KIND_LABEL, canCreateStyle, styleMatchesNode } from '../core/styl
 import type { StyleKey } from '../core/style';
 import { nodeCss } from '../core/css';
 import { evalEquation } from '../core/numeric';
+import { collectSelectionColors } from '../core/selectionColors';
 import { copyText } from './clipboard';
 import { DEFAULT_BACKGROUND_BLUR, DEFAULT_DROP_SHADOW, DEFAULT_INNER_SHADOW, DEFAULT_LAYER_BLUR } from '../core/effects';
 import {
@@ -3970,6 +3971,105 @@ function AlignRow({ disabled }: { disabled?: boolean }) {
   );
 }
 
+function SelectionColorsSection({ ids }: { ids: string[] }) {
+  const s = useEditor();
+  const colors = useMemo(() => collectSelectionColors(s.doc, ids), [s.doc, ids]);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [draft, setDraft] = useState('');
+  const [notice, setNotice] = useState('');
+
+  const startEdit = (color: string) => {
+    setEditing(color);
+    setDraft(color);
+    setNotice('');
+  };
+
+  const commit = (color: string) => {
+    const next = normalizeHex(draft);
+    if (!next) {
+      setNotice('需要 #RRGGBB 格式');
+      return;
+    }
+    if (next === color) {
+      setEditing(null);
+      return;
+    }
+    const changed = editor.replaceSelectionColor(color, next);
+    setEditing(null);
+    setNotice(changed > 0 ? `已替换 ${changed} 个图层` : '没有匹配的图层');
+  };
+
+  if (colors.length === 0) {
+    return (
+      <section className="ins-section">
+        <h3 className="ins-title">选区颜色</h3>
+        <p className="ins-note">选中的图层里还没有纯色填充或描边。</p>
+      </section>
+    );
+  }
+
+  return (
+    <section className="ins-section">
+      <div className="ins-title-row">
+        <h3 className="ins-title">选区颜色</h3>
+        <span className="style-count">{colors.length} 种</span>
+      </div>
+      <div className="sel-color-list" role="list">
+        {colors.map((item) => (
+          <div
+            key={item.color}
+            className={`sel-color-row${editing === item.color ? ' is-editing' : ''}`}
+            role="listitem"
+            data-color={item.color}
+          >
+            <button
+              type="button"
+              className="sel-color-chip"
+              style={{ background: item.color }}
+              title={`点击替换 ${item.color}`}
+              aria-label={`替换颜色 ${item.color}`}
+              onClick={() => startEdit(item.color)}
+            />
+            {editing === item.color ? (
+              <>
+                <input
+                  className="sel-color-input"
+                  value={draft}
+                  spellCheck={false}
+                  aria-label="新颜色"
+                  autoFocus
+                  onChange={(e) => setDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') commit(item.color);
+                    if (e.key === 'Escape') setEditing(null);
+                  }}
+                  onBlur={(e) => {
+                    if (e.relatedTarget && (e.relatedTarget as HTMLElement).closest('.sel-color-row')) return;
+                    setEditing(null);
+                  }}
+                />
+                <button type="button" className="sel-color-apply" onClick={() => commit(item.color)}>
+                  应用
+                </button>
+              </>
+            ) : (
+              <>
+                <span className="sel-color-hex">{item.color}</span>
+                <span className="sel-color-count">
+                  ×{item.count}
+                </span>
+              </>
+            )}
+          </div>
+        ))}
+      </div>
+      <p className="ins-note">
+        {notice || `填充 ${colors.reduce((sum, item) => sum + item.fills, 0)} · 渐变 ${colors.reduce((sum, item) => sum + item.stops, 0)} · 描边 ${colors.reduce((sum, item) => sum + item.strokes, 0)}`}
+      </p>
+    </section>
+  );
+}
+
 function MultiInspector({ ids }: { ids: string[] }) {
   const s = useEditor();
   const top = topLevelSelection(s.doc, ids);
@@ -4028,6 +4128,8 @@ function MultiInspector({ ids }: { ids: string[] }) {
           </div>
         </div>
       </section>
+
+      <SelectionColorsSection ids={ids} />
 
       <section className="ins-section">
         <h3 className="ins-title">对齐</h3>

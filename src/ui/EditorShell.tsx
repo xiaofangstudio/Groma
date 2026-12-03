@@ -9,6 +9,7 @@ import { CanvasView } from './CanvasView';
 import { StatusBar } from './StatusBar';
 import { PrototypePlayer } from './PrototypePlayer';
 import { RenameDialog } from './RenameDialog';
+import { FindReplaceDialog } from './FindReplaceDialog';
 import { NudgeDialog } from './NudgeDialog';
 import { QuickActions } from './QuickActions';
 
@@ -23,6 +24,7 @@ export function EditorShell() {
   const [renameOpen, setRenameOpen] = useState(false);
   const [nudgeOpen, setNudgeOpen] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
+  const [findOpen, setFindOpen] = useState(false);
   const opacityBuffer = useRef('');
   const opacityAt = useRef(0);
   const savedDocRef = useRef(doc);
@@ -35,13 +37,16 @@ export function EditorShell() {
     };
     const onNudge = () => setNudgeOpen(true);
     const onQuick = () => setQuickOpen(true);
+    const onFind = () => setFindOpen(true);
     window.addEventListener('groma:rename', onRename);
     window.addEventListener('groma:nudge', onNudge);
     window.addEventListener('groma:quick-actions', onQuick);
+    window.addEventListener('groma:find-replace', onFind);
     return () => {
       window.removeEventListener('groma:rename', onRename);
       window.removeEventListener('groma:nudge', onNudge);
       window.removeEventListener('groma:quick-actions', onQuick);
+      window.removeEventListener('groma:find-replace', onFind);
     };
   }, []);
 
@@ -177,6 +182,9 @@ export function EditorShell() {
           if (editor.pasteClipboard(true)) e.preventDefault();
         } else if (key === 'v') {
           if (editor.pasteClipboard()) e.preventDefault();
+        } else if (key === 'f' && e.shiftKey) {
+          e.preventDefault();
+          setFindOpen(true);
         } else if (key === '/') {
           e.preventDefault();
           setQuickOpen((open) => !open);
@@ -298,6 +306,7 @@ export function EditorShell() {
       <StatusBar />
       {s.prototypeStartId && <PrototypePlayer />}
       {renameOpen && <RenameDialog onClose={() => setRenameOpen(false)} />}
+  {findOpen && <FindReplaceDialog onClose={() => setFindOpen(false)} />}
       {nudgeOpen && <NudgeDialog onClose={() => setNudgeOpen(false)} />}
       {quickOpen && <QuickActions selectedIds={s.selectedIds} onClose={() => setQuickOpen(false)} />}
     </div>

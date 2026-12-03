@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { editor, useEditor } from '../state/editor';
 import { IconSearch } from './icons';
+import { copySelectionPng, copySelectionSvg } from './copyExport';
 
 interface ActionItem {
   id: string;
@@ -236,6 +237,53 @@ export function QuickActions({ onClose, selectedIds }: { onClose: () => void; se
       enabled: selected > 0,
       disabledReason: '先选择图层',
       run: () => editor.fitSelection(),
+    },
+    {
+      id: 'find-replace',
+      label: '查找与替换文本…',
+      hint: '在当前页或选中范围内按文字查找，可逐处或全部替换',
+      shortcut: 'Ctrl+Shift+F',
+      run: () => window.dispatchEvent(new CustomEvent('groma:find-replace')),
+    },
+    {
+      id: 'select-same-text',
+      label: '选中所有相同文本',
+      hint: '与当前文本图层文字完全一致的图层一起选中',
+      enabled: selected === 1 && s.doc.nodes[selectedIds[0]]?.type === 'text',
+      disabledReason: '只选中一个文本图层时可用',
+      run: () => editor.selectAllWithSameText(),
+    },
+    {
+      id: 'select-all-instances',
+      label: '选中所有实例',
+      hint: '按主组件收集同页的全部实例',
+      enabled: selected === 1 && Boolean(s.doc.nodes[selectedIds[0]]?.isComponent || s.doc.nodes[selectedIds[0]]?.componentOf),
+      disabledReason: '只选中一个组件或实例时可用',
+      run: () => editor.selectAllInstances(),
+    },
+    {
+      id: 'reset-all-overrides',
+      label: '重置全部实例覆盖',
+      hint: '清掉选中实例上所有被改过的属性，回到主组件样式',
+      enabled: selectedIds.some((id) => Object.keys(s.doc.nodes[id]?.instanceOverrides ?? {}).length > 0),
+      disabledReason: '选中的实例没有被覆盖的属性',
+      run: () => editor.resetAllOverrides(),
+    },
+    {
+      id: 'copy-as-svg',
+      label: '复制为 SVG',
+      hint: '把选中图层渲染成矢量 SVG 文本放进剪贴板',
+      enabled: selected === 1,
+      disabledReason: '只选中一个图层时可用',
+      run: () => { void copySelectionSvg(); },
+    },
+    {
+      id: 'copy-as-png',
+      label: '复制为 PNG 2x',
+      hint: '把选中图层渲染成两倍图放进剪贴板，可直接贴到其他软件',
+      enabled: selected === 1,
+      disabledReason: '只选中一个图层时可用',
+      run: () => { void copySelectionPng(); },
     },
   ], [selected, singleContainer, s.doc, selectedIds]);
 

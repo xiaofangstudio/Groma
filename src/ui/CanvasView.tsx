@@ -47,6 +47,7 @@ import { imageCropOf, MIN_IMAGE_CROP } from '../core/image';
 import { isAutoLayoutChild } from '../core/autoLayout';
 import { linearGradientOffsetAt, linearGradientPoint, moveLinearGradient, setGradientStopOffset, setLinearGradientEndpoint } from '../core/paint';
 import { vectorActionEligibility, type BooleanOp } from '../core/boolean';
+import { copySelectionPng, copySelectionSvg } from './copyExport';
 
 type Handle = 'tl' | 'tr' | 'bl' | 'br' | 't' | 'r' | 'b' | 'l';
 
@@ -492,6 +493,16 @@ export function CanvasView() {
     if (penHintTimerRef.current) window.clearTimeout(penHintTimerRef.current);
     penHintTimerRef.current = window.setTimeout(() => setPenHint(null), 2600);
   }
+
+  // 复制为 SVG / PNG 这类异步动作由外壳发起，结果通过事件回到画布右下角的提示条。
+  useEffect(() => {
+    const onToast = (event: Event) => {
+      const text = (event as CustomEvent<string>).detail;
+      if (typeof text === 'string' && text) flashPenHint(text);
+    };
+    window.addEventListener('groma:toast', onToast);
+    return () => window.removeEventListener('groma:toast', onToast);
+  }, []);
 
   function runQuickBoolean(op: BooleanOp) {
     const current = getState();
@@ -3158,6 +3169,35 @@ export function CanvasView() {
               </button>
               <button type="button" className="canvas-context-item" onClick={() => { setContextMenu(null); editor.moveSelectedToEdge('back'); }}>
                 <span>置于底层</span><kbd>Ctrl+Shift+[</kbd>
+              </button>
+              <div className="canvas-context-sep" />
+              {ctxNode ? (
+                <>
+                  <button type="button" className="canvas-context-item" onClick={() => { setContextMenu(null); void copySelectionSvg(); }}>
+                    <span>复制为 SVG</span>
+                  </button>
+                  <button type="button" className="canvas-context-item" onClick={() => { setContextMenu(null); void copySelectionPng(); }}>
+                    <span>复制为 PNG 2x</span>
+                  </button>
+                </>
+              ) : null}
+              {ctxNode?.type === 'text' ? (
+                <button type="button" className="canvas-context-item" onClick={() => { setContextMenu(null); editor.selectAllWithSameText(); }}>
+                  <span>选中所有相同文本</span>
+                </button>
+              ) : null}
+              {ctxNode?.isComponent || ctxNode?.componentOf ? (
+                <button type="button" className="canvas-context-item" onClick={() => { setContextMenu(null); editor.selectAllInstances(); }}>
+                  <span>选中所有实例</span>
+                </button>
+              ) : null}
+              {selectedIds.some((id) => Object.keys(s.doc.nodes[id]?.instanceOverrides ?? {}).length > 0) ? (
+                <button type="button" className="canvas-context-item" onClick={() => { setContextMenu(null); editor.resetAllOverrides(); }}>
+                  <span>重置全部实例覆盖</span>
+                </button>
+              ) : null}
+              <button type="button" className="canvas-context-item" onClick={() => { setContextMenu(null); window.dispatchEvent(new CustomEvent('groma:find-replace')); }}>
+                <span>查找与替换文本…</span><kbd>Ctrl+Shift+F</kbd>
               </button>
               <div className="canvas-context-sep" />
               {ctxNode ? (

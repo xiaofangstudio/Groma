@@ -29,6 +29,8 @@ import { prototypeStart } from '../core/prototype';
 import { pageOfNode } from '../core/variants';
 import { ancestorInstance, instancePath, mergeInstanceOverride, nodeAtPath, overrideFromPatch } from '../core/instance';
 import { componentPropertyOwner } from '../core/componentProperties';
+import { collectSelectionColors, countLayersWithColor, replaceColorInSubtree } from '../core/selectionColors';
+import { countOccurrences, findText as findTextInDoc, replaceText as replaceTextInDoc } from '../core/findReplace';
 import { activeModeId, canAliasVariable, canBindVariable, defaultValueForType, materializeNodeVariables, materializeVariables, variableById, type VariableProp } from '../core/variables';
 
 export type Tool = 'move' | 'hand' | 'scale' | 'eyedropper' | 'frame' | 'section' | 'rect' | 'ellipse' | 'text' | 'line' | 'arrow' | 'polygon' | 'star' | 'slice' | 'pen';
@@ -2188,6 +2190,38 @@ export const editor = {
     return true;
   },
 
+  /** 选中与当前文本内容完全一致的所有文本图层（Figma Select all with same text）。 */
+  selectAllWithSameText() {
+    const base = state.selectedIds
+      .map((id) => state.doc.nodes[id])
+      .find((node) => node?.type === 'text');
+    if (!base) return false;
+    const matches = pageNodes(state.doc, state.pageId)
+      .filter((node) => node.type === 'text' && node.text === base.text)
+      .map((node) => node.id);
+    if (matches.length === 0) return false;
+    this.selectMany(matches);
+    return true;
+  },
+
+  /** 选中所选实例（或主组件）的全部实例，Figma 的 Select all instances。 */
+  selectAllInstances() {
+    const masters = new Set<string>();
+    for (const id of state.selectedIds) {
+      const node = state.doc.nodes[id];
+      if (!node) continue;
+      if (node.componentOf) masters.add(node.componentOf);
+      if (node.type === 'frame' && node.isComponent) masters.add(node.id);
+    }
+    if (masters.size === 0) return false;
+    const matches = pageNodes(state.doc, state.pageId)
+      .filter((node) => node.componentOf && masters.has(node.componentOf))
+      .map((node) => node.id);
+    if (matches.length === 0) return false;
+    this.selectMany(matches);
+    return true;
+  },
+
   /** 选中与当前层同名同类型的所有图层（Figma Actions 的 Select matching layers）。 */
   selectMatchingLayers() {
     const base = state.selectedIds
@@ -3006,6 +3040,107 @@ export const editor = {
         future: [],
       };
     });
+  },
+
+  /** 清空所选实例的全部覆盖并重新按主组件生成（Figma 的 Reset all overrides）。 */
+  resetAllOverrides() {
+    set((s) => {
+      const ids = topLevelSelection(s.doc, s.selectedIds);
+      const instances = ids
+        .map((id) => s.doc.nodes[id])
+        .filter((node): node is SceneNode => Boolean(node?.componentOf && !node.locked && node.instanceOverrides && Object.keys(node.instanceOverrides).length > 0));
+      if (instances.length === 0) return s;
+      const beforeDoc = s.doc;
+      let doc = s.doc;
+      for (const instance of instances) {
+        const patch = applyCommand(doc, { type: 'patch', id: instance.id, patch: { instanceOverrides: undefined } });
+        if (!patch.after) continue;
+        doc = patch.doc;
+        const sync = applyCommand(doc, { type: 'sync-instance', id: instance.id, makeId: newNodeId });
+        if (!sync.node) continue;
+        doc = sync.doc;
+      }
+      if (doc === beforeDoc) return s;
+      // 整批覆盖清理算一次操作：一步撤销回到改之前，而不要拆成每层两条历史。
+      return {
+        ...s,
+        doc,
+        past: [...s.past, { kind: 'doc', beforeDoc, afterDoc: doc } as HistoryEntry].slice(-200),
+        future: [],
+      };
+    });
+  },
+
+  /** 把选区里等于 from 的颜色统一改成 to（填充 / 渐变 stop / 描边），返回改动的图层数。 */
+  replaceSelectionColor(from: string, to: string): number {
+    let changed = 0;
+    set((s) => {
+      const ids = topLevelSelection(s.doc, s.selectedIds);
+      if (ids.length === 0) return s;
+      const patches = replaceColorInSubtree(s.doc, ids, from, to);
+      if (patches.length === 0) return s;
+      const items = patchItems(s.doc, patches.map((item) => ({
+        id: item.id,
+        patch: { fills: item.node.fills, strokes: item.node.strokes },
+      })));
+      if (!items.items.length) return s;
+      changed = items.items.length;
+      const nextDoc = liveSyncMasters(items.doc, items.items.map((item) => item.id));
+      const synced = nextDoc !== items.doc;
+      return {
+        ...s,
+        doc: nextDoc,
+        past: [...s.past, (synced ? { kind: 'doc', beforeDoc: s.doc, afterDoc: nextDoc } : { kind: 'batch', items: items.items }) as HistoryEntry].slice(-200),
+        future: [],
+      };
+    });
+    return changed;
+  },
+
+  /** 当前页或所选子树里的文本查找。 */
+  findText(find: string, caseSensitive = false, inSelection = false) {
+    const ids = inSelection && state.selectedIds.length > 0
+      ? state.selectedIds
+      : [state.doc.pages.find((page) => page.id === state.pageId)?.rootId ?? state.doc.pages[0]?.rootId ?? ''];
+    return findTextInDoc(state.doc, ids.filter(Boolean), find, caseSensitive);
+  },
+
+  /** 批量替换文本；limit 为 0 时全部替换，返回替换的处数。 */
+  replaceText(find: string, replacement: string, caseSensitive = false, inSelection = false, limit = 0): number {
+    let replaced = 0;
+    set((s) => {
+      const scope = inSelection && s.selectedIds.length > 0
+        ? s.selectedIds
+        : [s.doc.pages.find((page) => page.id === s.pageId)?.rootId ?? s.doc.pages[0]?.rootId ?? ''];
+      const patches = replaceTextInDoc(s.doc, scope.filter(Boolean), find, replacement, caseSensitive, limit);
+      if (patches.length === 0) return s;
+      replaced = patches.reduce((sum, item) => {
+        const before = s.doc.nodes[item.id]?.text ?? '';
+        const after = item.node.text ?? '';
+        return sum + Math.max(0, countOccurrences(before, find, caseSensitive) - countOccurrences(after, find, caseSensitive));
+      }, 0);
+      const items = patchItems(s.doc, patches.map((item) => ({ id: item.id, patch: { text: item.node.text } })));
+      if (!items.items.length) return s;
+      const nextDoc = liveSyncMasters(items.doc, items.items.map((item) => item.id));
+      const synced = nextDoc !== items.doc;
+      return {
+        ...s,
+        doc: nextDoc,
+        past: [...s.past, (synced ? { kind: 'doc', beforeDoc: s.doc, afterDoc: nextDoc } : { kind: 'batch', items: items.items }) as HistoryEntry].slice(-200),
+        future: [],
+      };
+    });
+    return replaced;
+  },
+
+  /** 选区的颜色统计，供右栏「选区颜色」面板使用。 */
+  selectionColors() {
+    return collectSelectionColors(state.doc, state.selectedIds);
+  },
+
+  /** 某颜色影响多少层，供面板副标题使用。 */
+  selectionColorLayerCount(color: string) {
+    return countLayersWithColor(state.doc, state.selectedIds, color);
   },
 
   selectComponentMaster() {
