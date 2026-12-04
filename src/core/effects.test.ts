@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activeEffects, effectsFilter, effectsPadding, shadowColor } from './effects';
+import { activeEffects, effectSpread, effectsFilter, effectsPadding, shadowColor } from './effects';
 import type { Effect } from './types';
 
 describe('图层效果', () => {
@@ -30,5 +30,16 @@ describe('图层效果', () => {
     expect(
       shadowColor({ type: 'drop-shadow', x: 0, y: 2, blur: 8, color: '#112233', opacity: 0.5, visible: true }),
     ).toBe('rgba(17, 34, 51, 0.5)');
+  });
+
+  it('扩散参与轨道外扩，缺省为 0 并夹到 ±256', () => {
+    expect(
+      effectsPadding([
+        { type: 'drop-shadow', x: 4, y: 4, blur: 10, spread: 40, color: '#000000', opacity: 1, visible: true },
+      ]),
+    ).toBe(76);
+    expect(effectSpread({ type: 'inner-shadow', x: 0, y: 0, blur: 4, color: '#000000', opacity: 1, visible: true })).toBe(0);
+    expect(effectSpread({ type: 'drop-shadow', x: 0, y: 0, blur: 4, spread: -900, color: '#000000', opacity: 1, visible: true })).toBe(-256);
+    expect(effectSpread({ type: 'drop-shadow', x: 0, y: 0, blur: 4, spread: 400, color: '#000000', opacity: 1, visible: true })).toBe(256);
   });
 });

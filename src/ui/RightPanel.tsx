@@ -1258,6 +1258,19 @@ function EffectsEditor({ node }: { node: SceneNode }) {
                     disabled={disabled}
                     onCommit={(n) => patchEffect(index, { ...effect, blur: n })}
                   />
+                  <NumField
+                    label="扩散"
+                    value={effect.spread ?? 0}
+                    min={-256}
+                    max={256}
+                    disabled={disabled}
+                    onCommit={(n) =>
+                      patchEffect(index, {
+                        ...effect,
+                        spread: Math.max(-256, Math.min(256, n)) || undefined,
+                      })
+                    }
+                  />
                 </div>
               </>
             ) : (

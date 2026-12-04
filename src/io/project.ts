@@ -102,6 +102,22 @@ export async function exportFile(
 
 export type TextExportFormat = 'svg' | 'html' | 'css' | 'json';
 
+export interface ZipExportEntry {
+  name: string;
+  extension: ExportFormat;
+  payload: string;
+}
+
+/** 一次把多个导出文件打成单个 ZIP，写入工程 exports 目录。 */
+export async function exportZip(
+  id: string,
+  suggestedName: string,
+  entries: ZipExportEntry[],
+): Promise<string> {
+  if (!isDesktop()) throw new Error('当前不在桌面端，无法导出 ZIP');
+  return invoke<string>('groma_export_zip', { id, suggestedName, entries });
+}
+
 /** 导出 UTF-8 文本文件（HTML/CSS/JSON/SVG），与图片导出共用 Rust 落盘命令。 */
 export async function exportTextFile(
   id: string,

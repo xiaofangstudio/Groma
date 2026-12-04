@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useEditor } from '../state/editor';
-import { exportFile, type ExportFormat } from '../io/project';
+import { exportFile, exportZip, type ExportFormat } from '../io/project';
 import { preloadDocImages } from '../io/images';
 import { renderFrameJpg, renderFramePng, renderNodePng, renderSliceJpg, renderSlicePng } from '../render/draw';
 import { renderFrameSvg, renderNodeSvg, renderSliceSvg } from '../render/svg';
@@ -37,6 +37,51 @@ function parentDir(path: string): string {
   return index >= 0 ? path.slice(0, index) : path;
 }
 
+function esc(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+/** 打包 ZIP 时附带的预览页：图片按原始比例铺开，其余格式只列文件名。 */
+function buildPreviewHtml(
+  files: { name: string; extension: string }[],
+  title: string,
+): string {
+  const cards = files
+    .map((file) => {
+      const label = `${esc(file.name)}.${esc(file.extension)}`;
+      if (['png', 'jpg', 'svg'].includes(file.extension)) {
+        return `<figure class="card"><img src="${encodeURIComponent(`${file.name}.${file.extension}`)}" alt="${label}" /><figcaption>${label}</figcaption></figure>`;
+      }
+      return `<figure class="card is-file"><div class="glyph">${esc(file.extension.toUpperCase())}</div><figcaption>${label}</figcaption></figure>`;
+    })
+    .join('\n');
+  return `<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>${esc(title)} · 导出预览</title>
+<style>
+  :root { color-scheme: light; }
+  body { margin: 0; padding: 32px; background: #F7F5EE; color: #221C00; font: 14px/1.5 "Segoe UI", "Noto Sans SC", sans-serif; }
+  h1 { margin: 0 0 4px; font-size: 20px; }
+  p.meta { margin: 0 0 24px; color: #6E6655; }
+  main { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 18px; }
+  .card { margin: 0; background: #fff; border: 1px solid #E6E1D3; border-radius: 10px; overflow: hidden; box-shadow: 0 2px 8px rgba(34,28,0,.06); }
+  .card img { display: block; width: 100%; height: 180px; object-fit: contain; background: #FBF9F4; }
+  .card.is-file .glyph { height: 180px; display: grid; place-items: center; font-weight: 600; color: #F2B705; letter-spacing: 2px; }
+  figcaption { padding: 8px 10px; font-size: 12px; color: #6E6655; border-top: 1px solid #F1EDE2; word-break: break-all; }
+</style>
+</head>
+<body>
+<h1>${esc(title)}</h1>
+<p class="meta">Groma 导出 · ${files.length} 个文件</p>
+<main>
+${cards}
+</main>
+</body>
+</html>`;
+}
+
 interface Props {
   onClose: () => void;
   onDone: (title: string, detail: string) => void;
@@ -51,6 +96,7 @@ export function ExportDialog({ onClose, onDone }: Props) {
   const [scope, setScope] = useState<'single' | 'page'>('single');
   const [scale, setScale] = useState(2);
   const [transparent, setTransparent] = useState(false);
+  const [zip, setZip] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const running = useRef(false);
@@ -70,6 +116,10 @@ export function ExportDialog({ onClose, onDone }: Props) {
   const targets = (scope === 'page' ? allTargets : frame ? [frame] : []).filter(
     (target) => format !== 'html' || target.type !== 'slice',
   );
+  const canZip = targets.length > 1;
+  useEffect(() => {
+    if (!canZip) setZip(false);
+  }, [canZip]);
   const single = targets.length === 1 ? targets[0] : null;
   const formatNote =
     format === 'png'
@@ -104,7 +154,7 @@ export function ExportDialog({ onClose, onDone }: Props) {
     setError(null);
     try {
       await preloadDocImages(s.doc);
-      const paths: string[] = [];
+      const entries: { name: string; extension: ExportFormat; payload: string }[] = [];
       for (const target of targets) {
         const sliced = target.type === 'slice';
         const frameLike = target.type === 'frame' || target.type === 'section';
@@ -113,11 +163,11 @@ export function ExportDialog({ onClose, onDone }: Props) {
             ? renderFrameHtml(s.doc, target.id, transparent)
             : renderNodeHtml(s.doc, target.id, transparent);
           if (!rendered) throw new Error(`${target.name} 渲染失败`);
-          paths.push(await exportFile(s.projectId, target.name, 'html', rendered.html));
+          entries.push({ name: target.name, extension: 'html', payload: rendered.html });
         } else if (format === 'pdf') {
           const rendered = await renderNodePdf(s.doc, target.id, 2);
           if (!rendered) throw new Error(`${target.name} 渲染失败`);
-          paths.push(await exportFile(s.projectId, target.name, 'pdf', rendered.dataUrl));
+          entries.push({ name: target.name, extension: 'pdf', payload: rendered.dataUrl });
         } else if (format === 'svg') {
           const rendered = sliced
             ? renderSliceSvg(s.doc, target.id, transparent, 1)
@@ -125,7 +175,7 @@ export function ExportDialog({ onClose, onDone }: Props) {
               ? renderFrameSvg(s.doc, target.id, transparent, 1)
               : renderNodeSvg(s.doc, target.id, transparent, 1);
           if (!rendered) throw new Error(`${target.name} 渲染失败`);
-          paths.push(await exportFile(s.projectId, target.name, 'svg', rendered.svg));
+          entries.push({ name: target.name, extension: 'svg', payload: rendered.svg });
         } else {
           const rendered = sliced
             ? format === 'jpg'
@@ -138,10 +188,27 @@ export function ExportDialog({ onClose, onDone }: Props) {
               : renderNodePng(s.doc, target.id, scale, transparent);
           if (!rendered) throw new Error(`${target.name} 渲染失败`);
           const suffix = format === 'jpg' ? '' : transparent ? '-透明' : '';
-          const ext = format === 'jpg' ? 'jpg' : 'png';
-          const base = `${target.name}@${scale}x${suffix}`;
-          paths.push(await exportFile(s.projectId, base, ext, rendered.dataUrl));
+          entries.push({
+            name: `${target.name}@${scale}x${suffix}`,
+            extension: format === 'jpg' ? 'jpg' : 'png',
+            payload: rendered.dataUrl,
+          });
         }
+      }
+      if (zip && entries.length > 1) {
+        const preview = buildPreviewHtml(entries, page.name);
+        entries.push({ name: '预览', extension: 'html', payload: preview });
+        const path = await exportZip(
+          s.projectId,
+          `${page.name}-${format}-${outputScale}x-${entries.length - 1}个`,
+          entries,
+        );
+        onDone(`已打包 ${entries.length - 1} 个文件`, path);
+        return;
+      }
+      const paths: string[] = [];
+      for (const entry of entries) {
+        paths.push(await exportFile(s.projectId, entry.name, entry.extension, entry.payload));
       }
       if (paths.length === 1) {
         onDone(`${format.toUpperCase()} 已导出`, paths[0]);
@@ -248,9 +315,27 @@ export function ExportDialog({ onClose, onDone }: Props) {
             </span>
           </label>
 
+          {canZip && (
+            <label className="export-toggle">
+              <span className="export-toggle-copy">
+                <strong>打包为 ZIP</strong>
+                <em>一次下载全部文件，附 预览.html，解压即可核对</em>
+              </span>
+              <span className="export-toggle-control">
+                <input
+                  type="checkbox"
+                  checked={zip}
+                  onChange={(e) => setZip(e.target.checked)}
+                  disabled={busy}
+                />
+                <span className="export-switch" aria-hidden="true" />
+              </span>
+            </label>
+          )}
+
           <div className="export-summary">
             <span>{outputSummary}</span>
-            <span>写入 exports · 重名自动编号</span>
+            <span>{zip && canZip ? '打包 ZIP · 含预览.html' : '写入 exports · 重名自动编号'}</span>
           </div>
           {error && <div className="export-error">{error}</div>}
         </div>
@@ -258,7 +343,7 @@ export function ExportDialog({ onClose, onDone }: Props) {
         <div className="modal-actions export-actions">
           <button className="btn btn-quiet" onClick={onClose} disabled={busy}>取消</button>
           <button className="btn btn-primary" onClick={() => void run()} disabled={busy || targets.length === 0} autoFocus>
-            {busy ? '导出中…' : targets.length > 1 ? `导出 ${targets.length} 个` : '导出'}
+            {busy ? '导出中…' : zip && canZip ? `打包 ${targets.length} 个` : targets.length > 1 ? `导出 ${targets.length} 个` : '导出'}
           </button>
         </div>
       </div>

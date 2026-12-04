@@ -1,4 +1,4 @@
-import type { GromaDoc, Page, SceneNode } from '../core/types';
+import type { GromaDoc, Page, Rect, SceneNode } from '../core/types';
 import { fillStack, isPaintVisible } from '../core/fills';
 import { absoluteRect, rotationPivot, selectionBounds } from '../core/geometry';
 import { nodePathContours, penPathData, roundedContourPathData } from '../core/pen';
@@ -8,9 +8,10 @@ import { imageCropOf, imageSourceRect, FULL_IMAGE_CROP } from '../core/image';
 import { imageFillBox } from '../core/imageFill';
 import { layoutGridLines, layoutGridRects } from '../core/layoutGrid';
 import { pixelGridRange } from '../core/pixelGrid';
-import { activeEffects, effectsFilter, effectsPadding, shadowColor } from '../core/effects';
+import { activeEffects, effectSpread, effectsFilter, effectsPadding, shadowColor } from '../core/effects';
 import { patternTileCanvas } from '../core/pattern';
 import { applyMaskMorphology } from './alphaMorphology';
+import { minimapFit, minimapViewportRect, visibleWorldRect, type MinimapFit } from './minimap';
 import type { Viewport } from '../core/viewport';
 import { getAssetImage, requestImageAsset } from '../io/images';
 import { hasCornerRadii, scaledCornerRadii, cornerPathData, type CornerRadii } from '../core/corners';
@@ -1375,8 +1376,27 @@ function drawNodeWithEffects(
       innerCtx.fillStyle = shadowColor(effect);
       innerCtx.fillRect(0, 0, inner.width, inner.height);
       innerCtx.globalCompositeOperation = 'destination-out';
+      const innerSpread = effectSpread(effect);
+      let hole = canvas;
+      if (innerSpread !== 0) {
+        const holeCanvas = document.createElement('canvas');
+        holeCanvas.width = canvas.width;
+        holeCanvas.height = canvas.height;
+        const holeCtx = holeCanvas.getContext('2d');
+        if (holeCtx) {
+          holeCtx.drawImage(canvas, 0, 0);
+          applyMaskMorphology(
+            holeCtx,
+            holeCanvas.width,
+            holeCanvas.height,
+            Math.max(1, Math.abs(innerSpread) * scale),
+            innerSpread > 0,
+          );
+          hole = holeCanvas;
+        }
+      }
       innerCtx.filter = `blur(${Math.max(0, effect.blur) * scale}px)`;
-      innerCtx.drawImage(canvas, effect.x * scale, effect.y * scale);
+      innerCtx.drawImage(hole, effect.x * scale, effect.y * scale);
       innerCtx.filter = 'none';
       innerCtx.globalCompositeOperation = 'destination-in';
       innerCtx.drawImage(canvas, 0, 0);
@@ -1391,6 +1411,16 @@ function drawNodeWithEffects(
     const shadowCtx = shadow.getContext('2d');
     if (!shadowCtx) continue;
     shadowCtx.drawImage(canvas, 0, 0);
+    const spread = effectSpread(effect);
+    if (spread !== 0) {
+      applyMaskMorphology(
+        shadowCtx,
+        shadow.width,
+        shadow.height,
+        Math.max(1, Math.abs(spread) * scale),
+        spread > 0,
+      );
+    }
     shadowCtx.globalCompositeOperation = 'source-in';
     shadowCtx.fillStyle = shadowColor(effect);
     shadowCtx.fillRect(0, 0, shadow.width, shadow.height);
@@ -2411,4 +2441,123 @@ export function drawPageThumbnail(
     if (child) drawNode(ctx, doc, child, 0, 0, { x: tx, y: ty, scale }, opts);
   }
   return stats;
+}
+
+/** 当前页可见顶层内容的包围盒；没有内容时返回 null。 */
+export function pageContentBounds(doc: GromaDoc, page: Page): Rect | null {
+  const root = doc.nodes[page.rootId];
+  if (!root) return null;
+  let left = Infinity;
+  let top = Infinity;
+  let right = -Infinity;
+  let bottom = -Infinity;
+  for (const childId of root.children) {
+    const child = doc.nodes[childId];
+    if (!child || !child.visible) continue;
+    const rect = absoluteRect(doc, child.id);
+    if (rect.w <= 0 || rect.h <= 0) continue;
+    left = Math.min(left, rect.x);
+    top = Math.min(top, rect.y);
+    right = Math.max(right, rect.x + rect.w);
+    bottom = Math.max(bottom, rect.y + rect.h);
+  }
+  if (!Number.isFinite(left) || !Number.isFinite(top)) return null;
+  return { x: left, y: top, w: Math.max(1, right - left), h: Math.max(1, bottom - top) };
+}
+
+/**
+ * 小地图底图：只画整页内容，不画视口框，供组件缓存后在平移/缩放时贴图。
+ * 只展开两层、跳过亚像素节点，和页面缩略图同一套成本口径。
+ */
+export function drawMinimapBase(
+  canvas: HTMLCanvasElement,
+  doc: GromaDoc,
+  page: Page,
+  cssW: number,
+  cssH: number,
+  dpr = window.devicePixelRatio || 1,
+): MinimapFit | null {
+  const width = Math.max(1, Math.round(cssW * dpr));
+  const height = Math.max(1, Math.round(cssH * dpr));
+  if (canvas.width !== width) canvas.width = width;
+  if (canvas.height !== height) canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, cssW, cssH);
+  ctx.fillStyle = '#FBF9F4';
+  ctx.fillRect(0, 0, cssW, cssH);
+
+  const content = pageContentBounds(doc, page);
+  if (!content) return null;
+  const fit = minimapFit(content, cssW, cssH, 8, 10);
+  const opts: InternalDrawOptions = {
+    interactive: true,
+    hideChrome: true,
+    exporting: true,
+    stats: newStats(),
+    maxDepth: 2,
+    minPixelSize: 0.4,
+  };
+  const root = doc.nodes[page.rootId];
+  if (root) {
+    for (const childId of root.children) {
+      const child = doc.nodes[childId];
+      if (child) drawNode(ctx, doc, child, 0, 0, { x: fit.x, y: fit.y, scale: fit.scale }, opts);
+    }
+  }
+  return fit;
+}
+
+/**
+ * 画布右下角的小地图：整页内容缩排 + 视口框。一次性画完（验收脚本与测试用）。
+ */
+export function drawMinimap(
+  canvas: HTMLCanvasElement,
+  doc: GromaDoc,
+  page: Page,
+  cssW: number,
+  cssH: number,
+  viewport: Viewport,
+  viewW: number,
+  viewH: number,
+  dpr = window.devicePixelRatio || 1,
+): { fit: MinimapFit; viewportRect: Rect } | null {
+  const fit = drawMinimapBase(canvas, doc, page, cssW, cssH, dpr);
+  const ctx = canvas.getContext('2d');
+  if (!fit || !ctx) return null;
+  const viewportRect = minimapViewportRect(fit, visibleWorldRect(viewport, viewW, viewH));
+  drawMinimapViewport(ctx, cssW, cssH, viewportRect);
+  return { fit, viewportRect };
+}
+
+/** 只重画小地图上的视口框与外部压暗层；平移/缩放时不必重画整页内容。 */
+export function drawMinimapViewport(
+  ctx: CanvasRenderingContext2D,
+  cssW: number,
+  cssH: number,
+  viewportRect: Rect,
+) {
+  const bx = Math.max(0, Math.min(cssW, viewportRect.x));
+  const by = Math.max(0, Math.min(cssH, viewportRect.y));
+  const bw = Math.max(0, Math.min(cssW, viewportRect.x + viewportRect.w) - bx);
+  const bh = Math.max(0, Math.min(cssH, viewportRect.y + viewportRect.h) - by);
+  // 视口外的内容压暗，靠近视口的一圈更浅，避免整块发灰。
+  ctx.fillStyle = 'rgba(247, 245, 238, 0.4)';
+  ctx.fillRect(0, 0, cssW, by);
+  ctx.fillRect(0, by + bh, cssW, cssH - by - bh);
+  ctx.fillRect(0, by, bx, bh);
+  ctx.fillRect(bx + bw, by, cssW - bx - bw, bh);
+
+  ctx.strokeStyle = '#F2B705';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(
+    Math.round(bx) + 0.75,
+    Math.round(by) + 0.75,
+    Math.max(1, Math.round(bw) - 1.5),
+    Math.max(1, Math.round(bh) - 1.5),
+  );
+  ctx.strokeStyle = 'rgba(34, 28, 0, 0.16)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(0.5, 0.5, cssW - 1, cssH - 1);
 }

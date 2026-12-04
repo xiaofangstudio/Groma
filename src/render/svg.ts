@@ -7,7 +7,7 @@ import { booleanRectShape, nodeWorldRings } from '../core/boolean';
 import { maskIndexForParent, maskTypeOf } from '../core/mask';
 import { imageCropOf, isFullImageCrop } from '../core/image';
 import { imageFillBox } from '../core/imageFill';
-import { activeEffects } from '../core/effects';
+import { activeEffects, effectSpread } from '../core/effects';
 import { getAssetDataUrl } from '../io/images';
 import { cornerPathData, cornerRadiiOf, type CornerRadii } from '../core/corners';
 import { alignedEllipseBox, alignedStrokeBox, strokeAlignOf } from '../core/strokeGeometry';
@@ -217,8 +217,23 @@ function effectsFilterId(node: SceneNode, defs: Defs): string | null {
   }
   const shadowResults = shadows.map((effect, index) => {
     const result = `eff-shadow-${index}`;
+    const spread = effectSpread(effect);
+    if (spread === 0) {
+      parts.push(
+        `<feDropShadow in="${base}" dx="${n(effect.x)}" dy="${n(effect.y)}" stdDeviation="${n(effect.blur / 2)}" flood-color="${esc(effect.color)}" flood-opacity="${n(effect.opacity)}" result="${result}" />`,
+      );
+      return result;
+    }
+    // feDropShadow 没有扩散参数：先对 alpha 做形态学，再模糊、偏移、着色。
+    const spreadResult = `eff-spread-${index}`;
+    const blurResult = `eff-blur-${index}`;
+    const offsetResult = `eff-offset-${index}`;
     parts.push(
-      `<feDropShadow in="${base}" dx="${n(effect.x)}" dy="${n(effect.y)}" stdDeviation="${n(effect.blur / 2)}" flood-color="${esc(effect.color)}" flood-opacity="${n(effect.opacity)}" result="${result}" />`,
+      `<feMorphology in="${base}" operator="${spread > 0 ? 'dilate' : 'erode'}" radius="${n(Math.abs(spread))}" result="${spreadResult}" />`,
+      `<feGaussianBlur in="${spreadResult}" stdDeviation="${n(effect.blur / 2)}" result="${blurResult}" />`,
+      `<feOffset in="${blurResult}" dx="${n(effect.x)}" dy="${n(effect.y)}" result="${offsetResult}" />`,
+      `<feFlood flood-color="${esc(effect.color)}" flood-opacity="${n(effect.opacity)}" result="${result}-color" />`,
+      `<feComposite in="${result}-color" in2="${offsetResult}" operator="in" result="${result}" />`,
     );
     return result;
   });

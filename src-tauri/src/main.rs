@@ -2,10 +2,13 @@
 
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
+
+mod zip;
 
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
@@ -477,6 +480,45 @@ fn groma_export_png(id: String, suggested_name: String, data_url: String) -> Res
     Ok(path.to_string_lossy().to_string())
 }
 
+fn normalize_export_ext(extension: &str) -> Result<&'static str, String> {
+    match extension {
+        "png" => Ok("png"),
+        "jpg" | "jpeg" => Ok("jpg"),
+        "svg" => Ok("svg"),
+        "html" => Ok("html"),
+        "pdf" => Ok("pdf"),
+        "css" => Ok("css"),
+        "json" => Ok("json"),
+        "zip" => Ok("zip"),
+        _ => Err("不支持的导出格式".to_string()),
+    }
+}
+
+fn decode_export_payload(ext: &str, payload: String) -> Result<Vec<u8>, String> {
+    if matches!(ext, "svg" | "html" | "css" | "json") {
+        if payload.len() > 32_000_000 {
+            return Err(format!("{ext} 内容过大"));
+        }
+        return Ok(payload.into_bytes());
+    }
+    let prefix = if ext == "png" {
+        "data:image/png;base64,"
+    } else if ext == "jpg" {
+        "data:image/jpeg;base64,"
+    } else {
+        "data:application/pdf;base64,"
+    };
+    let encoded = payload
+        .strip_prefix(prefix)
+        .ok_or_else(|| format!("导出数据不是 {ext}"))?;
+    if encoded.len() > 64_000_000 {
+        return Err("导出图片过大".to_string());
+    }
+    STANDARD
+        .decode(encoded)
+        .map_err(|e| format!("{ext} 数据损坏：{e}"))
+}
+
 #[tauri::command]
 fn groma_export_file(
     id: String,
@@ -488,39 +530,8 @@ fn groma_export_file(
     if !dir.exists() {
         return Err("工程不存在".to_string());
     }
-    let ext = match extension.as_str() {
-        "png" => "png",
-        "jpg" | "jpeg" => "jpg",
-        "svg" => "svg",
-        "html" => "html",
-        "pdf" => "pdf",
-        "css" => "css",
-        "json" => "json",
-        _ => return Err("不支持的导出格式".to_string()),
-    };
-    let bytes = if matches!(ext, "svg" | "html" | "css" | "json") {
-        if payload.len() > 32_000_000 {
-            return Err(format!("{ext} 内容过大"));
-        }
-        payload.into_bytes()
-    } else {
-        let prefix = if ext == "png" {
-            "data:image/png;base64,"
-        } else if ext == "jpg" {
-            "data:image/jpeg;base64,"
-        } else {
-            "data:application/pdf;base64,"
-        };
-        let encoded = payload
-            .strip_prefix(prefix)
-            .ok_or_else(|| format!("导出数据不是 {ext}"))?;
-        if encoded.len() > 64_000_000 {
-            return Err("导出图片过大".to_string());
-        }
-        STANDARD
-            .decode(encoded)
-            .map_err(|e| format!("{ext} 数据损坏：{e}"))?
-    };
+    let ext = normalize_export_ext(&extension)?;
+    let bytes = decode_export_payload(ext, payload)?;
     if bytes.len() > 48_000_000 {
         return Err("导出文件超过 48MB".to_string());
     }
@@ -536,6 +547,67 @@ fn groma_export_file(
     }
     let path = exports.join(&file_name);
     fs::write(&path, &bytes).map_err(|e| format!("写入 {ext} 失败：{e}"))?;
+    Ok(path.to_string_lossy().to_string())
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ZipExportEntry {
+    name: String,
+    extension: String,
+    payload: String,
+}
+
+#[tauri::command]
+fn groma_export_zip(
+    id: String,
+    suggested_name: String,
+    entries: Vec<ZipExportEntry>,
+) -> Result<String, String> {
+    let dir = project_dir(&id)?;
+    if !dir.exists() {
+        return Err("工程不存在".to_string());
+    }
+    if entries.is_empty() {
+        return Err("ZIP 里没有文件".to_string());
+    }
+    if entries.len() > 1000 {
+        return Err("ZIP 文件数超过 1000".to_string());
+    }
+    let mut decoded: Vec<(String, Vec<u8>)> = Vec::with_capacity(entries.len());
+    let mut used: HashSet<String> = HashSet::new();
+    for entry in entries {
+        let ext = normalize_export_ext(&entry.extension)?;
+        if ext == "zip" {
+            return Err("ZIP 里不能再放 ZIP".to_string());
+        }
+        let bytes = decode_export_payload(ext, entry.payload)?;
+        let base = sanitize_name(&entry.name);
+        let mut file_name = format!("{base}.{ext}");
+        let mut n = 2;
+        while used.contains(&file_name) {
+            file_name = format!("{base}-{n}.{ext}");
+            n += 1;
+        }
+        used.insert(file_name.clone());
+        decoded.push((file_name, bytes));
+    }
+    let refs: Vec<zip::ZipEntry<'_>> = decoded
+        .iter()
+        .map(|(name, bytes)| zip::ZipEntry { name, bytes })
+        .collect();
+
+    let exports = dir.join("exports");
+    fs::create_dir_all(&exports).map_err(|e| format!("无法创建导出目录：{e}"))?;
+    let base = sanitize_name(&suggested_name);
+    let mut file_name = format!("{base}.zip");
+    let mut n = 2;
+    while exports.join(&file_name).exists() {
+        file_name = format!("{base}-{n}.zip");
+        n += 1;
+    }
+    let path = exports.join(&file_name);
+    zip::write_zip(&path, &refs)?;
     Ok(path.to_string_lossy().to_string())
 }
 
@@ -975,6 +1047,7 @@ fn main() {
             groma_rename_project,
             groma_export_png,
             groma_export_file,
+            groma_export_zip,
             groma_write_asset,
             groma_read_asset,
             groma_open_in_app,

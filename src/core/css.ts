@@ -1,5 +1,5 @@
 import type { GromaDoc, Paint, SceneNode, Stroke } from './types';
-import { activeEffects } from './effects';
+import { activeEffects, effectSpread } from './effects';
 import { cornerRadiiOf } from './corners';
 import { visibleFills } from './fills';
 import { rotationPivot } from './geometry';
@@ -95,10 +95,11 @@ export function nodeCss(doc: GromaDoc, nodeId: string): string {
   if (shadows.length > 0) {
     lines.push(
       `box-shadow: ${shadows
-        .map(
-          (effect) =>
-            `${effect.type === 'inner-shadow' ? 'inset ' : ''}${round(effect.x)}px ${round(effect.y)}px ${round(effect.blur)}px ${rgba(effect.color, effect.opacity)}`,
-        )
+        .map((effect) => {
+          const spread = effectSpread(effect);
+          const spreadPart = spread === 0 ? '' : ` ${round(spread)}px`;
+          return `${effect.type === 'inner-shadow' ? 'inset ' : ''}${round(effect.x)}px ${round(effect.y)}px ${round(effect.blur)}px${spreadPart} ${rgba(effect.color, effect.opacity)}`;
+        })
         .join(', ')};`,
     );
   }

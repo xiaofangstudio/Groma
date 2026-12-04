@@ -622,4 +622,26 @@ describe('SVG 导出', () => {
     const result = renderFrameSvg(doc, frameId, false, 1);
     expect(result?.svg).toContain('<clipPath id="groma-mask-1">');
   });
+
+  it('投影带扩散时用 feMorphology 链路，不带扩散仍用 feDropShadow', () => {
+    const doc = createDoc('SVG 扩散投影', 400, 300);
+    const page = doc.pages[0];
+    const frameId = doc.nodes[page.rootId].children[0];
+    const spreadNode = { ...rectNode('spread-shadow', frameId) };
+    spreadNode.effects = [
+      { type: 'drop-shadow', x: 0, y: 10, blur: 20, spread: 18, color: '#221C00', opacity: 0.4, visible: true },
+    ];
+    const plainNode = { ...rectNode('plain-shadow', frameId) };
+    plainNode.effects = [
+      { type: 'drop-shadow', x: 0, y: 10, blur: 20, color: '#221C00', opacity: 0.4, visible: true },
+    ];
+    doc.nodes[spreadNode.id] = spreadNode;
+    doc.nodes[plainNode.id] = plainNode;
+    doc.nodes[frameId].children = [spreadNode.id, plainNode.id];
+
+    const result = renderFrameSvg(doc, frameId, false, 1);
+    expect(result?.svg).toContain('<feMorphology in="SourceAlpha" operator="dilate" radius="18"');
+    expect(result?.svg).toContain('<feComposite in="eff-shadow-0-color"');
+    expect(result?.svg).toContain('<feDropShadow in="SourceAlpha"');
+  });
 });

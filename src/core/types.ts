@@ -156,6 +156,8 @@ export type Effect =
       x: number;
       y: number;
       blur: number;
+      /** 阴影外扩（Figma Spread），像素；缺省 0。 */
+      spread?: number;
       color: string;
       opacity: number;
       visible: boolean;
@@ -165,6 +167,8 @@ export type Effect =
       x: number;
       y: number;
       blur: number;
+      /** 阴影向内扩散，像素；缺省 0。 */
+      spread?: number;
       color: string;
       opacity: number;
       visible: boolean;

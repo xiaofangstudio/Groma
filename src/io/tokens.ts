@@ -1,5 +1,6 @@
 import type { GromaDoc, Paint, Style } from '../core/types';
 import { patternCssBackground } from '../core/pattern';
+import { effectSpread } from '../core/effects';
 
 export interface StyleToken {
   id: string;
@@ -53,7 +54,9 @@ function styleValue(style: Style): string {
       if (effect.type === 'layer-blur' || effect.type === 'background-blur') {
         parts.push(`blur(${Math.round(effect.blur * 100) / 100}px)`);
       } else {
-        parts.push(`${Math.round(effect.x * 100) / 100}px ${Math.round(effect.y * 100) / 100}px ${Math.round(effect.blur * 100) / 100}px ${alpha(effect.color, effect.opacity)}`);
+        const spread = effectSpread(effect);
+        const spreadPart = spread === 0 ? '' : ` ${Math.round(spread * 100) / 100}px`;
+        parts.push(`${Math.round(effect.x * 100) / 100}px ${Math.round(effect.y * 100) / 100}px ${Math.round(effect.blur * 100) / 100}px${spreadPart} ${alpha(effect.color, effect.opacity)}`);
       }
     }
     return parts.length > 0 ? parts.join(', ') : 'none';

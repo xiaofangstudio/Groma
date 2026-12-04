@@ -39,7 +39,13 @@ function stylePatch(node: SceneNode, factor: number): NodePatch {
   if (node.effects?.length) {
     patch.effects = node.effects.map((effect) =>
       effect.type === 'drop-shadow' || effect.type === 'inner-shadow'
-        ? { ...effect, x: effect.x * factor, y: effect.y * factor, blur: effect.blur * factor }
+        ? {
+            ...effect,
+            x: effect.x * factor,
+            y: effect.y * factor,
+            blur: effect.blur * factor,
+            ...(effect.spread ? { spread: effect.spread * factor } : {}),
+          }
         : { ...effect, blur: effect.blur * factor },
     );
   }

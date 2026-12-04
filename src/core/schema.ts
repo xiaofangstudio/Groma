@@ -115,6 +115,12 @@ function validateEffect(value: unknown): boolean {
   if (typeof value.visible !== 'boolean') return false;
   if (value.type === 'layer-blur' || value.type === 'background-blur') return true;
   if (value.type !== 'drop-shadow' && value.type !== 'inner-shadow') return false;
+  if (
+    value.spread !== undefined &&
+    (!isFiniteNumber(value.spread) || value.spread < -256 || value.spread > 256)
+  ) {
+    return false;
+  }
   return (
     isFiniteNumber(value.x) &&
     isFiniteNumber(value.y) &&

@@ -37,12 +37,24 @@ export function activeEffects(node: SceneNode): Effect[] {
   return (node.effects ?? []).filter((effect) => effect.visible);
 }
 
-/** 轨道外扩：投影偏移、模糊半径和节点自身的圆角/描边留一点余量。 */
+export const MAX_EFFECT_SPREAD = 256;
+
+/** 阴影扩散：正数外扩、负数内收；缺省与越界都收敛到 ±256。 */
+export function effectSpread(effect: Extract<Effect, { type: 'drop-shadow' | 'inner-shadow' }>): number {
+  const spread = effect.spread;
+  if (typeof spread !== 'number' || !Number.isFinite(spread)) return 0;
+  return Math.max(-MAX_EFFECT_SPREAD, Math.min(MAX_EFFECT_SPREAD, spread));
+}
+
+/** 轨道外扩：投影偏移、模糊半径、扩散和节点自身的圆角/描边留一点余量。 */
 export function effectsPadding(effects: Effect[]): number {
   let pad = 4;
   for (const effect of effects) {
     if (effect.type === 'drop-shadow') {
-      pad = Math.max(pad, Math.abs(effect.x) + Math.abs(effect.y) + effect.blur * 2 + 8);
+      pad = Math.max(
+        pad,
+        Math.abs(effect.x) + Math.abs(effect.y) + effect.blur * 2 + Math.abs(effectSpread(effect)) + 8,
+      );
     } else if (effect.type === 'layer-blur') {
       pad = Math.max(pad, effect.blur * 3 + 8);
     }

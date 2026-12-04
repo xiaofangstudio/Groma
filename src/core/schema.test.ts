@@ -591,6 +591,12 @@ describe('场景校验', () => {
     expect(firstError(doc)).toContain('effects');
     shape.effects = [{ type: 'drop-shadow', x: 0, y: 0, blur: 4, color: '#000000', opacity: 2, visible: true }];
     expect(firstError(doc)).toContain('effects');
+    shape.effects = [{ type: 'drop-shadow', x: 0, y: 0, blur: 4, spread: 300, color: '#000000', opacity: 0.4, visible: true }];
+    expect(firstError(doc)).toContain('effects');
+    shape.effects = [{ type: 'inner-shadow', x: 0, y: 0, blur: 4, spread: -260, color: '#000000', opacity: 0.4, visible: true }];
+    expect(firstError(doc)).toContain('effects');
+    shape.effects = [{ type: 'inner-shadow', x: 0, y: 2, blur: 6, spread: -12, color: '#000000', opacity: 0.4, visible: true }];
+    expect(validateDoc(doc).ok).toBe(true);
   });
 
   it('接受参数化多边形与星形并拒绝越界参数', () => {

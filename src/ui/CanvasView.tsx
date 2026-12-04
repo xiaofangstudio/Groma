@@ -39,6 +39,7 @@ import {
   type VerticalSnapEdge,
 } from '../core/snapping';
 import { editor, getState, useEditor } from '../state/editor';
+import { Minimap } from './Minimap';
 import { setPenAnchorSelection } from '../state/pen-selection';
 import { setCursor } from '../state/cursor';
 import { subscribeImages } from '../io/images';
@@ -3668,6 +3669,7 @@ export function CanvasView() {
           <span className="boolean-bar-note">{selectedBoolean ? '展开可编辑子形状' : '合成 1 个布尔组'}</span>
         </div>
       )}
+      <Minimap viewW={Math.max(0, viewSize.w - RULER)} viewH={Math.max(0, viewSize.h - RULER)} />
       <div className={`canvas-tip${booleanBarActive ? ' has-boolean-bar' : ''}`}>
         {activeCrop
           ? '拖动裁剪框移动 · 拖四角改可见区域 · Esc 退出'
