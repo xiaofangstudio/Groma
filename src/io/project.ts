@@ -12,6 +12,21 @@ export interface ProjectEntry {
 export interface SnapshotEntry {
   timestamp: number;
   bytes: number;
+  /** 用户给版本起的名字；没命名时不下发。 */
+  name?: string;
+  /** 固定版本不参与自动清理，命名版本自动固定。 */
+  pinned: boolean;
+}
+
+/** 给快照命名/固定；name 传空且 pinned=false 时清掉标记。 */
+export async function labelSnapshot(
+  id: string,
+  timestamp: number,
+  name: string,
+  pinned: boolean,
+): Promise<void> {
+  if (!isDesktop()) throw new Error('当前不在桌面端，无法命名版本');
+  await invoke('groma_label_snapshot', { id, timestamp, name, pinned });
 }
 
 export function isDesktop(): boolean {
@@ -100,7 +115,7 @@ export async function exportFile(
   return invoke<string>('groma_export_file', { id, suggestedName, extension: format, payload });
 }
 
-export type TextExportFormat = 'svg' | 'html' | 'css' | 'json';
+export type TextExportFormat = 'svg' | 'html' | 'css' | 'json' | 'csv';
 
 export interface ZipExportEntry {
   name: string;

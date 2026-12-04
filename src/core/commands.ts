@@ -4,6 +4,7 @@ import { applyConstraintsOnResize } from './constraints';
 import { needsAutoLayoutReflow, reflowPageFrom } from './autoLayout';
 import { applyInstanceOverrides, nodeAtPath, remapOverridesForSwap } from './instance';
 import { booleanGroupBuild, refreshBooleanChain, refreshBooleanNode, type BooleanOp } from './boolean';
+import { publishVersion } from './libraryHistory';
 
 /** 只允许改表现属性，结构字段（id/parentId/children/type）不能从这里穿透 */
 export type NodePatch = Partial<Omit<SceneNode, 'id' | 'parentId' | 'children' | 'type'>>;
@@ -364,8 +365,9 @@ export function importComponentFromDoc(
                 }
               : undefined,
             libraryPublication: undefined,
+            libraryVersions: undefined,
           }
-        : { isComponent: undefined, librarySource: undefined, libraryPublication: undefined }),
+        : { isComponent: undefined, librarySource: undefined, libraryPublication: undefined, libraryVersions: undefined }),
       variantSetId: undefined,
       variantProps: undefined,
       componentOf: undefined,
@@ -451,8 +453,9 @@ export function refreshComponentFromDoc(
               publishedAt: sourceRoot.libraryPublication?.publishedAt,
             },
             libraryPublication: undefined,
+            libraryVersions: undefined,
           }
-        : { isComponent: undefined, librarySource: undefined, libraryPublication: undefined }),
+        : { isComponent: undefined, librarySource: undefined, libraryPublication: undefined, libraryVersions: undefined }),
       variantSetId: undefined,
       variantProps: undefined,
       componentOf: undefined,
@@ -480,19 +483,7 @@ export function refreshComponentFromDoc(
  * 只写发布记录，不改组件内容；订阅方靠版本号判断有没有新版本。
  */
 export function publishComponent(doc: GromaDoc, id: string, publishedAt = new Date().toISOString()): CommandResult {
-  const node = doc.nodes[id];
-  if (!node || node.type !== 'frame' || !node.isComponent) throw new Error('只有主组件能发布到本机库');
-  if (node.variantSetId || node.isVariantSet) throw new Error('变体组件暂不支持发布到本机库');
-  if (node.librarySource) throw new Error('从本机库导入的组件不能再次发布');
-  if (!publishedAt) throw new Error('发布时间不能为空');
-  const version = (node.libraryPublication?.version ?? 0) + 1;
-  const after: SceneNode = { ...node, libraryPublication: { version, publishedAt } };
-  return {
-    doc: { ...doc, nodes: { ...doc.nodes, [id]: after } },
-    node: after,
-    before: node,
-    after,
-  };
+  return publishVersion(doc, id, publishedAt);
 }
 
 function groupNodes(
@@ -1346,3 +1337,4 @@ function dispatchCommand(doc: GromaDoc, command: SceneCommand): CommandResult {
     }
   }
 }
+

@@ -2781,12 +2781,21 @@ function InstanceOverrideSection({ node }: { node: SceneNode }) {
   );
 }
 
+/** ISO 时间按本地时区压成 “12-04 17:07”，本机库历史行用。 */
+function shortIso(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value.slice(0, 16);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 function ComponentSection({ node }: { node: SceneNode }) {
   const s = useEditor();
   const [sourceBusy, setSourceBusy] = useState(false);
   const [sourceNotice, setSourceNotice] = useState('');
   const [sourceState, setSourceState] = useState<ComponentSourceState | 'checking'>('checking');
   const [sourceDoc, setSourceDoc] = useState<GromaDoc | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const source = node.librarySource;
   useEffect(() => {
     if (!source) {
@@ -3005,19 +3014,61 @@ function ComponentSection({ node }: { node: SceneNode }) {
         </>
       ) : null}
       {!source ? (
-        <div className="component-publish-row">
-          <span className="component-publish-state">
-            本机库 {node.libraryPublication ? `v${node.libraryPublication.version}` : '未发布'}
-          </span>
-          <button
-            type="button"
-            className="link-btn component-publish"
-            disabled={node.locked}
-            onClick={() => editor.publishComponent()}
-          >
-            {node.libraryPublication ? '发布新版本' : '发布到本机库'}
-          </button>
-        </div>
+        <>
+          <div className="component-publish-row">
+            <span className="component-publish-state">
+              本机库 {node.libraryPublication ? `v${node.libraryPublication.version}` : '未发布'}
+            </span>
+            <div className="component-publish-actions">
+              {node.libraryVersions && node.libraryVersions.length > 0 ? (
+                <button
+                  type="button"
+                  className="link-btn component-history-toggle"
+                  aria-expanded={historyOpen}
+                  onClick={() => setHistoryOpen((open) => !open)}
+                >
+                  历史 {node.libraryVersions.length}
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className="link-btn component-publish"
+                disabled={node.locked}
+                onClick={() => editor.publishComponent()}
+              >
+                {node.libraryPublication ? '发布新版本' : '发布到本机库'}
+              </button>
+            </div>
+          </div>
+          {historyOpen && node.libraryVersions && node.libraryVersions.length > 0 ? (
+            <div className="component-history" role="list" aria-label="本机库发布历史">
+              {node.libraryVersions.map((entry) => (
+                <div className="component-history-row" key={entry.version} role="listitem">
+                  <span className="component-history-version">v{entry.version}</span>
+                  <div className="component-history-meta">
+                    <span className="component-history-summary" title={entry.summary}>
+                      {entry.summary}
+                    </span>
+                    <span className="component-history-time">{shortIso(entry.publishedAt)}</span>
+                  </div>
+                  {entry.version === node.libraryPublication?.version ? (
+                    <span className="component-history-current">当前</span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="link-btn component-history-rollback"
+                      disabled={node.locked}
+                      onClick={() => editor.rollbackComponentVersion(entry.version)}
+                    >
+                      回滚
+                    </button>
+                  )}
+                </div>
+              ))}
+              <p className="ins-note">回滚会把组件内容还原到该版本，并记成一个新版本；最多保留 8 条。</p>
+            </div>
+          ) : null}
+        </>
       ) : null}
       <div className="ins-action-row component-actions">
         <button type="button" className="wide-action" disabled={node.locked} onClick={() => editor.createComponentInstance()}>

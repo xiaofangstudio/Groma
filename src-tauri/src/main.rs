@@ -27,6 +27,20 @@ struct ProjectEntry {
 struct SnapshotEntry {
     timestamp: u64,
     bytes: u64,
+    /// 用户给这个版本起的名字；没命名时不下发。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name: Option<String>,
+    /// 固定版本不参与自动清理。
+    pinned: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Default)]
+#[serde(rename_all = "camelCase")]
+struct SnapshotLabel {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name: Option<String>,
+    #[serde(default)]
+    pinned: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -165,6 +179,27 @@ fn write_atomic(path: &Path, contents: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn labels_path(dir: &Path) -> PathBuf {
+    dir.join("snapshots").join("labels.json")
+}
+
+fn read_snapshot_labels(dir: &Path) -> std::collections::HashMap<String, SnapshotLabel> {
+    fs::read_to_string(labels_path(dir))
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+fn write_snapshot_labels(
+    dir: &Path,
+    labels: &std::collections::HashMap<String, SnapshotLabel>,
+) -> Result<(), String> {
+    let snap_dir = dir.join("snapshots");
+    fs::create_dir_all(&snap_dir).map_err(|e| format!("无法创建快照目录：{e}"))?;
+    let json = serde_json::to_string_pretty(labels).map_err(|e| format!("序列化版本名失败：{e}"))?;
+    write_atomic(&labels_path(dir), &json)
+}
+
 fn snapshot_at(dir: &Path, timestamp: u64) -> Result<(), String> {
     let scene = dir.join("scene.json");
     if !scene.exists() {
@@ -180,10 +215,22 @@ fn snapshot_at(dir: &Path, timestamp: u64) -> Result<(), String> {
         .filter(|p| p.extension().map(|x| x == "json").unwrap_or(false))
         .collect();
     files.sort();
+    let labels = read_snapshot_labels(dir);
+    let is_pinned = |path: &PathBuf| {
+        path.file_stem()
+            .and_then(|x| x.to_str())
+            .and_then(|stem| labels.get(stem))
+            .map(|label| label.pinned)
+            .unwrap_or(false)
+    };
+    // 固定（命名）版本先保住，只从最旧的非固定版本开始淘汰。
     while files.len() > 20 {
-        if let Some(old) = files.first().cloned() {
-            let _ = fs::remove_file(old);
-            files.remove(0);
+        match files.iter().find(|path| !is_pinned(path)).cloned() {
+            Some(old) => {
+                let _ = fs::remove_file(&old);
+                files.retain(|path| path != &old);
+            }
+            None => break,
         }
     }
     Ok(())
@@ -299,6 +346,7 @@ fn groma_list_snapshots(id: String) -> Result<Vec<SnapshotEntry>, String> {
         return Ok(Vec::new());
     }
     let mut out = Vec::new();
+    let labels = read_snapshot_labels(&dir);
     for entry in fs::read_dir(&snap_dir).map_err(|e| format!("读取版本目录失败：{e}"))? {
         let entry = match entry {
             Ok(e) => e,
@@ -313,10 +361,38 @@ fn groma_list_snapshots(id: String) -> Result<Vec<SnapshotEntry>, String> {
             None => continue,
         };
         let bytes = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
-        out.push(SnapshotEntry { timestamp, bytes });
+        let label = labels.get(&timestamp.to_string());
+        out.push(SnapshotEntry {
+            timestamp,
+            bytes,
+            name: label.and_then(|item| item.name.clone()),
+            pinned: label.map(|item| item.pinned).unwrap_or(false),
+        });
     }
     out.sort_by(|a, b| b.timestamp.cmp(&a.timestamp));
     Ok(out)
+}
+
+#[tauri::command]
+fn groma_label_snapshot(
+    id: String,
+    timestamp: u64,
+    name: Option<String>,
+    pinned: bool,
+) -> Result<(), String> {
+    let dir = project_dir(&id)?;
+    snapshot_path(&dir, timestamp)?;
+    let mut labels = read_snapshot_labels(&dir);
+    let key = timestamp.to_string();
+    let trimmed = name
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty());
+    if trimmed.is_none() && !pinned {
+        labels.remove(&key);
+    } else {
+        labels.insert(key, SnapshotLabel { name: trimmed, pinned });
+    }
+    write_snapshot_labels(&dir, &labels)
 }
 
 #[tauri::command]
@@ -330,7 +406,7 @@ fn groma_create_snapshot(id: String) -> Result<SnapshotEntry, String> {
     let bytes = fs::metadata(dir.join("snapshots").join(format!("{timestamp}.json")))
         .map(|m| m.len())
         .unwrap_or(0);
-    Ok(SnapshotEntry { timestamp, bytes })
+    Ok(SnapshotEntry { timestamp, bytes, name: None, pinned: false })
 }
 
 #[tauri::command]
@@ -489,13 +565,14 @@ fn normalize_export_ext(extension: &str) -> Result<&'static str, String> {
         "pdf" => Ok("pdf"),
         "css" => Ok("css"),
         "json" => Ok("json"),
+        "csv" => Ok("csv"),
         "zip" => Ok("zip"),
         _ => Err("不支持的导出格式".to_string()),
     }
 }
 
 fn decode_export_payload(ext: &str, payload: String) -> Result<Vec<u8>, String> {
-    if matches!(ext, "svg" | "html" | "css" | "json") {
+    if matches!(ext, "svg" | "html" | "css" | "json" | "csv") {
         if payload.len() > 32_000_000 {
             return Err(format!("{ext} 内容过大"));
         }
@@ -1055,7 +1132,8 @@ fn main() {
             groma_list_snapshots,
             groma_create_snapshot,
             groma_load_snapshot,
-            groma_restore_snapshot
+            groma_restore_snapshot,
+            groma_label_snapshot
         ])
         .run(tauri::generate_context!())
         .expect("Groma 启动失败");

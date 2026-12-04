@@ -497,6 +497,36 @@ function validateNode(node: SceneNode, key: string, assets: Record<string, Image
       if (node.isVariantSet || node.variantSetId) issues.push(`节点 ${key} 的变体组件暂不支持发布`);
     }
   }
+  if (node.libraryVersions !== undefined) {
+    if (!Array.isArray(node.libraryVersions) || node.libraryVersions.length > 8) {
+      issues.push(`节点 ${key} 的 libraryVersions 必须是最多 8 条的数组`);
+    } else if (!node.isComponent || node.variantSetId || node.isVariantSet || node.librarySource) {
+      issues.push(`节点 ${key} 只有未来自本机库的普通主组件能保存发布历史`);
+    } else {
+      for (const entry of node.libraryVersions) {
+        if (
+          !entry ||
+          !Number.isInteger(entry.version) ||
+          entry.version < 1 ||
+          typeof entry.publishedAt !== 'string' ||
+          !entry.publishedAt ||
+          typeof entry.summary !== 'string' ||
+          typeof entry.fingerprint !== 'string' ||
+          !isRecord(entry.snapshot) ||
+          !isRecord(entry.snapshot[key])
+        ) {
+          issues.push(`节点 ${key} 的发布历史条目结构不合法`);
+          break;
+        }
+        const rootSnapshot = entry.snapshot[key];
+        const missing = rootSnapshot.children.find((childId) => !isRecord(entry.snapshot[childId]));
+        if (missing) {
+          issues.push(`节点 ${key} 的发布历史 v${entry.version} 快照缺少子层 ${missing}`);
+          break;
+        }
+      }
+    }
+  }
   if (node.instanceOverrides !== undefined) {
     if (!node.componentOf) issues.push(`节点 ${key} 只有组件实例能保存实例覆盖`);
     validateInstanceOverrides(node.instanceOverrides, key, issues);

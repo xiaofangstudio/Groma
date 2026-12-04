@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { editor, useEditor } from '../state/editor';
 import {
   createSnapshot,
+  labelSnapshot,
   listSnapshots,
   loadSnapshot,
   restoreSnapshot,
@@ -64,6 +65,8 @@ export function VersionHistory({ onClose }: { onClose: () => void }) {
   const [creating, setCreating] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [labelDraft, setLabelDraft] = useState('');
+  const [labelBusy, setLabelBusy] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -130,6 +133,7 @@ export function VersionHistory({ onClose }: { onClose: () => void }) {
   }, [creating, onClose, restoring]);
 
   const previewPage = preview?.pages.find((page) => page.id === previewPageId) ?? preview?.pages[0] ?? null;
+  const selectedEntry = selected === null ? null : snapshots?.find((entry) => entry.timestamp === selected) ?? null;
   const diff = useMemo(() => (preview ? diffDocs(preview, s.doc) : null), [preview, s.doc]);
   const diffNames = useMemo(() => {
     if (!diff || diff.identical) return '';
@@ -140,7 +144,29 @@ export function VersionHistory({ onClose }: { onClose: () => void }) {
     ];
     return list.slice(0, 4).join(' · ') + (list.length > 4 ? ` · 还有 ${list.length - 4} 个` : '');
   }, [diff]);
-  const busy = creating || restoring;
+  const busy = creating || restoring || labelBusy;
+
+  useEffect(() => {
+    setLabelDraft(selectedEntry?.name ?? '');
+  }, [selectedEntry?.timestamp, selectedEntry?.name]);
+
+  /** 命名即固定；清空名字且不固定时才真正清掉标记。 */
+  async function saveLabel(nextPinned?: boolean) {
+    if (!projectId || selected === null) return;
+    const name = labelDraft.trim();
+    const pinned = name ? true : (nextPinned ?? selectedEntry?.pinned ?? false);
+    setLabelBusy(true);
+    setListError(null);
+    try {
+      await labelSnapshot(projectId, selected, name, pinned);
+      const list = await listSnapshots(projectId);
+      setSnapshots(list);
+    } catch (e) {
+      setListError(`命名失败：${errorText(e)}`);
+    } finally {
+      setLabelBusy(false);
+    }
+  }
 
   async function saveNow() {
     if (!projectId) return;
@@ -193,7 +219,7 @@ export function VersionHistory({ onClose }: { onClose: () => void }) {
         <div className="version-head">
           <div>
             <div className="dialog-title">版本历史</div>
-            <div className="dialog-sub">自动保存前留快照，重开也能找回；每个工程保留最近 20 个。</div>
+            <div className="dialog-sub">自动保存前留快照；命名版本会被固定，不随 20 份上限淘汰。</div>
           </div>
           <button className="btn btn-quiet version-save" onClick={saveNow} disabled={busy || !projectId}>
             {creating ? '保存中…' : '存一个版本'}
@@ -224,8 +250,18 @@ export function VersionHistory({ onClose }: { onClose: () => void }) {
                     onClick={() => setSelected(entry.timestamp)}
                     disabled={busy}
                   >
-                    <span className="version-time">{formatTime(entry.timestamp)}</span>
-                    <span className="version-meta">{formatBytes(entry.bytes)}</span>
+                    <span className="version-row-main">
+                      <span className="version-time">{formatTime(entry.timestamp)}</span>
+                      {entry.name ? (
+                        <span className="version-name" title={entry.name}>
+                          {entry.name}
+                        </span>
+                      ) : null}
+                    </span>
+                    <span className="version-meta">
+                      {entry.pinned ? '固定 · ' : ''}
+                      {formatBytes(entry.bytes)}
+                    </span>
                   </button>
                 ))
               )}
@@ -253,6 +289,31 @@ export function VersionHistory({ onClose }: { onClose: () => void }) {
                     {diffNames && <div className="version-diff-names">{diffNames}</div>}
                   </div>
                 )}
+                <div className="version-label-row">
+                  <input
+                    className="field-input version-label-input"
+                    value={labelDraft}
+                    placeholder="给这个版本命名（命名后自动固定）"
+                    aria-label="版本名"
+                    maxLength={32}
+                    onChange={(e) => setLabelDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') void saveLabel();
+                    }}
+                    disabled={busy}
+                  />
+                  <button type="button" className="variables-mini-btn" onClick={() => void saveLabel()} disabled={busy}>
+                    {labelBusy ? '保存中…' : '保存名称'}
+                  </button>
+                  <button
+                    type="button"
+                    className="variables-mini-btn"
+                    onClick={() => void saveLabel(!selectedEntry?.pinned)}
+                    disabled={busy}
+                  >
+                    {selectedEntry?.pinned ? '取消固定' : '固定'}
+                  </button>
+                </div>
                 {preview.pages.length > 1 && (
                   <div className="version-pages" aria-label="预览页面">
                     {preview.pages.map((page) => (

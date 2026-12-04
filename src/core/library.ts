@@ -65,6 +65,7 @@ function comparableSubtree(doc: GromaDoc, id: string, root: boolean): unknown {
   delete copy.librarySource;
   delete copy.locked;
   delete copy.libraryPublication;
+  delete copy.libraryVersions;
   return {
     ...copy,
     x: root ? 0 : node.x,

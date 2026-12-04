@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { createDoc } from '../core/doc';
 import { applyCommand, collectSubtree, importComponentFromDoc, masterOfEditedNode, publishComponent as publishComponentToLibrary, refreshComponentFromDoc, syncInstancesOfMaster, type NodePatch, type SceneCommand } from '../core/commands';
+import { rollbackVersion as rollbackComponentVersionInDoc } from '../core/libraryHistory';
 import {
   addPage as addPageToDoc,
   duplicatePage as duplicatePageInDoc,
@@ -32,6 +33,7 @@ import { componentPropertyOwner } from '../core/componentProperties';
 import { collectSelectionColors, countLayersWithColor, replaceColorInSubtree } from '../core/selectionColors';
 import { countOccurrences, findText as findTextInDoc, replaceText as replaceTextInDoc } from '../core/findReplace';
 import { activeModeId, canAliasVariable, canBindVariable, defaultValueForType, materializeNodeVariables, materializeVariables, variableById, type VariableProp } from '../core/variables';
+import { applyVariableImport, type VariableImport, type VariableImportResult } from '../core/variablePort';
 
 export type Tool = 'move' | 'hand' | 'scale' | 'eyedropper' | 'frame' | 'section' | 'rect' | 'ellipse' | 'text' | 'line' | 'arrow' | 'polygon' | 'star' | 'slice' | 'pen';
 export type PrototypeMode = 'present' | 'inline';
@@ -1173,6 +1175,39 @@ export const editor = {
       future: [],
     }));
     return true;
+  },
+
+  /**
+   * 变量批量导入：同名集合合并 Mode 与变量，同名变量覆盖值；
+   * 一次进历史，导入后刷新已绑定节点。
+   */
+  importVariables(data: VariableImport): VariableImportResult {
+    let summary: VariableImportResult = {
+      doc: state.doc,
+      collectionsCreated: 0,
+      collectionsMerged: 0,
+      variablesWritten: 0,
+      variablesSkipped: data.warnings.length,
+      warnings: [...data.warnings],
+    };
+    set((s) => {
+      const makeId = (prefix: 'collection' | 'mode' | 'var') => {
+        variableSeq += 1;
+        return `${prefix}-${Date.now().toString(36)}-${variableSeq}`;
+      };
+      const result = applyVariableImport(s.doc, data, makeId);
+      const materialized = materializeVariables(result.doc);
+      summary = { ...result, doc: s.doc };
+      const after = materialized.doc;
+      if (JSON.stringify(after) === JSON.stringify(s.doc)) return s;
+      return {
+        ...s,
+        doc: after,
+        past: [...s.past, { kind: 'doc', beforeDoc: s.doc, afterDoc: after } as HistoryEntry].slice(-200),
+        future: [],
+      };
+    });
+    return summary;
   },
 
   createVariableCollection(name = '主题'): string {
@@ -2577,6 +2612,29 @@ export const editor = {
       if (!node) return s;
       try {
         const result = publishComponentToLibrary(s.doc, node.id);
+        if (!result.before || !result.after) return s;
+        done = true;
+        return {
+          ...s,
+          doc: result.doc,
+          past: [...s.past, { kind: 'patch', id: node.id, before: result.before, after: result.after } as HistoryEntry].slice(-200),
+          future: [],
+        };
+      } catch {
+        return s;
+      }
+    });
+    return done;
+  },
+
+  /** 把选中主组件回滚到某个发布过的版本；回滚本身也记一版，可再回滚。 */
+  rollbackComponentVersion(version: number): boolean {
+    let done = false;
+    set((s) => {
+      const node = s.selectedId ? s.doc.nodes[s.selectedId] : null;
+      if (!node) return s;
+      try {
+        const result = rollbackComponentVersionInDoc(s.doc, node.id, version);
         if (!result.before || !result.after) return s;
         done = true;
         return {

@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { editor, useEditor } from '../state/editor';
 import { activeModeId, canAliasVariable, VARIABLE_PROP_LABEL, variableById, variableCollections, variableTypeLabel, variableValue } from '../core/variables';
+import { buildVariableExportCsv, buildVariableExportJson, parseVariableFile } from '../core/variablePort';
+import { exportTextFile } from '../io/project';
 import type { VariableType } from '../core/types';
 
 const VARIABLE_TYPES: VariableType[] = ['color', 'number', 'string', 'boolean'];
@@ -12,6 +14,8 @@ export function VariablesDialog({ onClose }: { onClose: () => void }) {
   const [newVarName, setNewVarName] = useState('');
   const [newVarType, setNewVarType] = useState<VariableType>('color');
   const [newModeName, setNewModeName] = useState('');
+  const [notice, setNotice] = useState<{ kind: 'ok' | 'warn'; text: string } | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
   const collection = (selectedId ? s.doc.variables?.[selectedId] : null) ?? collections[0] ?? null;
   const activeMode = collection ? activeModeId(s.doc, collection) : '';
   const allVariables = collections.flatMap((item) => Object.values(item.variables));
@@ -48,6 +52,40 @@ export function VariablesDialog({ onClose }: { onClose: () => void }) {
     }
   }
 
+  async function exportVariables(format: 'json' | 'csv') {
+    if (!s.projectId) {
+      setNotice({ kind: 'warn', text: '先保存工程，变量才能导出到工程 exports' });
+      return;
+    }
+    try {
+      const payload = format === 'json' ? buildVariableExportJson(s.doc) : buildVariableExportCsv(s.doc);
+      const path = await exportTextFile(s.projectId, `变量-${collections.length}个集合`, format, payload);
+      setNotice({ kind: 'ok', text: `已导出 ${format.toUpperCase()} · ${path}` });
+    } catch (error) {
+      setNotice({ kind: 'warn', text: `导出失败：${error instanceof Error ? error.message : String(error)}` });
+    }
+  }
+
+  async function importFile(file: File) {
+    try {
+      const text = await file.text();
+      const data = parseVariableFile(text, file.name);
+      if (data.collections.length === 0) {
+        setNotice({ kind: 'warn', text: '文件里没有可导入的集合' });
+        return;
+      }
+      const result = editor.importVariables(data);
+      const head = `已导入 ${result.collectionsCreated} 新集合 / 合并 ${result.collectionsMerged} 集合 / 写入 ${result.variablesWritten} 变量`;
+      const warn = result.warnings.length ? ` · ${result.warnings.length} 条跳过或降级，见下方提示` : '';
+      setNotice({
+        kind: result.warnings.length ? 'warn' : 'ok',
+        text: `${head}${warn}${result.warnings[0] ? `（${result.warnings[0]}）` : ''}`,
+      });
+    } catch (error) {
+      setNotice({ kind: 'warn', text: `导入失败：${error instanceof Error ? error.message : String(error)}` });
+    }
+  }
+
   return (
     <div className="modal-backdrop" onMouseDown={onClose}>
       <div
@@ -62,10 +100,37 @@ export function VariablesDialog({ onClose }: { onClose: () => void }) {
             <div className="dialog-title">变量</div>
             <div className="dialog-sub">集合、Mode 与图层绑定；切换 Mode 会刷新已绑定属性。</div>
           </div>
+          <div className="variables-head-tools">
+            <button type="button" className="variables-mini-btn" onClick={() => void exportVariables('json')}>
+              导出 JSON
+            </button>
+            <button type="button" className="variables-mini-btn" onClick={() => void exportVariables('csv')}>
+              导出 CSV
+            </button>
+            <button type="button" className="variables-mini-btn variables-import-btn" onClick={() => fileRef.current?.click()}>
+              导入
+            </button>
+            <input
+              ref={fileRef}
+              className="variables-file-input"
+              type="file"
+              accept=".json,.csv,application/json,text/csv"
+              onChange={(e) => {
+                const file = e.currentTarget.files?.[0];
+                e.currentTarget.value = '';
+                if (file) void importFile(file);
+              }}
+            />
+          </div>
           <button className="dialog-close" type="button" aria-label="关闭变量面板" onClick={onClose}>
             ×
           </button>
         </div>
+        {notice ? (
+          <div className={`variables-notice${notice.kind === 'warn' ? ' is-warn' : ''}`} role="status">
+            {notice.text}
+          </div>
+        ) : null}
 
         <div className="variables-body">
           <aside className="variables-side">

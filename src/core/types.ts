@@ -382,6 +382,18 @@ export interface LibraryPublication {
   publishedAt: string;
 }
 
+/**
+ * 本机库发布历史的一条：版本号、时间、相对上一版的变更摘要，
+ * 以及发布当时的节点子树快照（回滚靠它还原，不回滚到工程外）。
+ */
+export interface LibraryVersion {
+  version: number;
+  publishedAt: string;
+  summary: string;
+  fingerprint: string;
+  snapshot: Record<string, SceneNode>;
+}
+
 export interface SceneNode {
   id: string;
   type: NodeType;
@@ -433,6 +445,8 @@ export interface SceneNode {
   librarySource?: LibrarySource;
   /** 主组件已发布到本机库时的版本记录；只有普通主组件可发布。 */
   libraryPublication?: LibraryPublication;
+  /** 发布历史，最新的在前；超出上限由发布逻辑裁剪。 */
+  libraryVersions?: LibraryVersion[];
   /** 变体集画板：只装变体主组件，不参与实例。 */
   isVariantSet?: boolean;
   /** 变体主组件所属的变体集 id；实例从主组件推导。 */
