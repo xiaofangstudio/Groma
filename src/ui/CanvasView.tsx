@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { RULER, drawEditor, drawRulers, drawSelectionLayer, invalidateOverviewFrameCache, supportsCornerRadiusHandle, type DrawStats } from '../render/draw';import { screenToWorld, zoomAt, type Viewport } from '../core/viewport';
 import { hitTestGuide, guideScreenPosition } from '../core/guides';
 import { arrowGeometry } from '../core/arrow';
@@ -412,6 +413,17 @@ export function CanvasView() {
   const [eyeHover, setEyeHover] = useState<{ clientX: number; clientY: number; color: string; hint: string } | null>(null);
   const lastPointerRef = useRef<{ x: number; y: number } | null>(null);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
+
+  // 右键菜单位移：菜单高度随内容变化，挂载后量一次，向上/向左收进视口
+  useLayoutEffect(() => {
+    const el = contextMenuRef.current;
+    if (!el || !contextMenu) return;
+    el.style.transform = 'none';
+    const rect = el.getBoundingClientRect();
+    const dx = rect.right > window.innerWidth - 8 ? window.innerWidth - 8 - rect.right : 0;
+    const dy = rect.bottom > window.innerHeight - 8 ? window.innerHeight - 8 - rect.bottom : 0;
+    el.style.transform = `translate(${Math.min(0, dx)}px, ${Math.min(0, dy)}px)`;
+  }, [contextMenu]);
 
   const { doc, pageId, viewport, selectedIds, viewSize } = s;
 
@@ -3052,7 +3064,8 @@ export function CanvasView() {
           }}
         />
       )}
-      {contextMenu && (
+      {contextMenu
+        ? createPortal(
         <div
           ref={contextMenuRef}
           className="canvas-context-menu"
@@ -3060,7 +3073,7 @@ export function CanvasView() {
           aria-label="图层右键菜单"
           style={{
             left: Math.max(8, Math.min(contextMenu.x, window.innerWidth - 238)),
-            top: Math.max(8, Math.min(contextMenu.y, window.innerHeight - 520)),
+            top: Math.max(8, contextMenu.y),
           }}
           onContextMenu={(e) => e.preventDefault()}
         >
@@ -3223,8 +3236,10 @@ export function CanvasView() {
               </button>
             </>
           )}
-        </div>
-      )}
+        </div>,
+          document.body,
+        )
+        : null}
       {penHint && (
         <div className="toast" role="status">
           <span className="toast-dot" />

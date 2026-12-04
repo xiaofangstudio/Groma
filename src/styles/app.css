@@ -1617,10 +1617,16 @@ body.is-scrubbing-number {
 }
 
 .text-align-row {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  display: flex;
+  gap: 6px;
   margin-top: 10px;
+}
+
+/* 每个对齐按钮等分整行，4 个、5 个都不会把最后一个挤到下一行 */
+.text-align-row > .text-align-btn,
+.text-align-row > .text-toggle {
+  flex: 1 1 0;
+  min-width: 0;
 }
 
 .text-align-btn,
@@ -3539,13 +3545,14 @@ body.is-scrubbing-number {
 
 .canvas-context-menu {
   position: fixed;
-  z-index: 80;
+  z-index: 120;
   display: flex;
   flex-direction: column;
   width: 224px;
-  max-height: min(408px, calc(100vh - 16px));
+  max-height: calc(100vh - 16px);
   padding: 5px;
   overflow: auto;
+  overscroll-behavior: contain;
   background: var(--bg-panel);
   border: 1px solid var(--line-strong);
   border-radius: 9px;
@@ -3566,9 +3573,10 @@ body.is-scrubbing-number {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 10px;
   width: 100%;
-  min-height: 30px;
-  padding: 5px 8px;
+  min-height: 26px;
+  padding: 4px 8px;
   border: 0;
   border-radius: 6px;
   background: transparent;
@@ -3576,6 +3584,7 @@ body.is-scrubbing-number {
   font: inherit;
   font-size: var(--fs-11);
   text-align: left;
+  white-space: nowrap;
   cursor: default;
 }
 
@@ -3590,9 +3599,15 @@ body.is-scrubbing-number {
 }
 
 .canvas-context-item kbd {
+  min-width: 0;
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--ink-dim);
   font-size: var(--fs-10);
   font-family: inherit;
+  letter-spacing: 0.01em;
 }
 
 .canvas-context-sep {
@@ -6381,11 +6396,32 @@ textarea:focus-visible,
 
 /* 微调步长弹窗 */
 .nudge-card {
-  width: 380px;
+  width: 420px;
 }
 .nudge-grid {
   grid-template-columns: 1fr 1fr;
   gap: 10px;
+}
+
+/* 微调步长：两个字段等宽、标签单行，去掉浏览器原生数字箭头 */
+.nudge-grid .rename-input > span {
+  width: 66px;
+  white-space: nowrap;
+}
+
+/* 重命名弹窗：「匹配（可选）」在 52px 里会折行，这里放宽到单行 */
+.rename-card .rename-input > span {
+  width: 80px;
+  white-space: nowrap;
+}
+.nudge-card input[type='number'] {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+.nudge-card input[type='number']::-webkit-outer-spin-button,
+.nudge-card input[type='number']::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
 
 .flow-desc-input {
