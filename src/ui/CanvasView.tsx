@@ -3695,7 +3695,7 @@ export function CanvasView() {
                   ? '双击文本编辑内容 · 滚轮缩放'
                   : selectionCount > 1
                     ? `${selectionCount} 个图层 · 拖动一起移动`
-                    : '从标尺拖参考线 · 空白拖动框选 · Shift/Ctrl 点选追加 · 空格拖动'}
+                    : '空白拖动框选 · Shift 追加 · 空格平移'}
       </div>
     </div>
   );

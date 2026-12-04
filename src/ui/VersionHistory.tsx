@@ -126,10 +126,14 @@ export function VersionHistory({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !restoring && !creating) onClose();
+      if (e.key === 'Escape' && !restoring && !creating) {
+        e.stopPropagation();
+        onClose();
+      }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    // 捕获阶段：弹窗打开时 Esc 只关弹窗，不触发画布快捷键
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, [creating, onClose, restoring]);
 
   const previewPage = preview?.pages.find((page) => page.id === previewPageId) ?? preview?.pages[0] ?? null;
@@ -221,9 +225,14 @@ export function VersionHistory({ onClose }: { onClose: () => void }) {
             <div className="dialog-title">版本历史</div>
             <div className="dialog-sub">自动保存前留快照；命名版本会被固定，不随 20 份上限淘汰。</div>
           </div>
-          <button className="btn btn-quiet version-save" onClick={saveNow} disabled={busy || !projectId}>
-            {creating ? '保存中…' : '存一个版本'}
-          </button>
+          <div className="version-head-actions">
+            <button className="btn btn-quiet version-save" onClick={saveNow} disabled={busy || !projectId}>
+              {creating ? '保存中…' : '存一个版本'}
+            </button>
+            <button className="dialog-close" type="button" aria-label="关闭版本历史" onClick={onClose} disabled={busy}>
+              ×
+            </button>
+          </div>
         </div>
 
         <div className="version-body">
@@ -344,7 +353,7 @@ export function VersionHistory({ onClose }: { onClose: () => void }) {
             )}
           </div>
           <div className="version-action-buttons">
-            <button className="btn btn-quiet" onClick={onClose} disabled={busy} autoFocus>
+            <button className="btn btn-quiet" onClick={onClose} disabled={busy}>
               关闭
             </button>
             {confirming ? (

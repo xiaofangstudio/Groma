@@ -217,22 +217,23 @@ const LayerNode = memo(function LayerNode({
   );
 });
 
-function countType(doc: GromaDoc, id: string, type: SceneNode['type']): number {
+function countLayers(doc: GromaDoc, id: string): number {
   const node = doc.nodes[id];
   if (!node) return 0;
-  let total = node.type === type ? 1 : 0;
-  for (const childId of node.children) total += countType(doc, childId, type);
+  let total = 0;
+  for (const childId of node.children) total += 1 + countLayers(doc, childId);
   return total;
 }
-
 export function LeftPanel() {
   const s = useEditor();
   const page = s.doc.pages.find((p) => p.id === s.pageId) ?? s.doc.pages[0];
   const root = s.doc.nodes[page.rootId];
   const top = root ? [...childrenOf(s.doc, root.id)].reverse() : [];
-  const frameCount = useMemo(() => countType(s.doc, page.rootId, 'frame'), [s.doc, page.rootId]);
-  const sectionCount = useMemo(() => countType(s.doc, page.rootId, 'section'), [s.doc, page.rootId]);
-  const total = Object.keys(s.doc.nodes).length - s.doc.pages.length;
+  // 只数页面顶层的画板/区块，避免把画板内部的嵌套 frame 也算成“画板”，
+  // 让左栏页脚、页面卡片与状态栏三处的数字对得上。
+  const frameCount = top.filter((node) => node.type === 'frame').length;
+  const sectionCount = top.filter((node) => node.type === 'section').length;
+  const total = countLayers(s.doc, page.rootId);
   const selectedIds = useMemo(() => new Set(s.selectedIds), [s.selectedIds]);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [renameId, setRenameId] = useState<string | null>(null);
@@ -902,7 +903,7 @@ export function LeftPanel() {
                 setLibraryNotice('');
               }}
             >
-              本机工程 <em>{externalStatus === 'ready' ? importableCount : '…'}</em>
+              本机库 <em>{externalStatus === 'ready' ? importableCount : ''}</em>
             </button>
           </div>
           <div className="page-search-head">

@@ -51,6 +51,8 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 
 .home-top {
@@ -153,14 +155,21 @@
 }
 
 .home-main {
-  flex: 1;
-  min-height: 0;
+  flex: 1 0 auto;
+  min-height: auto;
   display: grid;
   grid-template-columns: minmax(430px, 520px) minmax(0, 1fr);
   gap: clamp(40px, 5vw, 72px);
   align-items: start;
-  align-content: center;
+  align-content: start;
   padding: 8px 0 16px;
+}
+
+/* 只有在窗口够高、内容不会超出时才把主区垂直居中 */
+@media (min-height: 820px) {
+  .home-main {
+    align-content: center;
+  }
 }
 
 /* ---------- 左栏：英雄区 + 新建卡 ---------- */

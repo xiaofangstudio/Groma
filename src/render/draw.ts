@@ -1622,6 +1622,8 @@ function roundedBadge(
   cx: number,
   top: number,
   background: string,
+  textColor = '#FFFFFF',
+  borderColor = '',
 ) {
   ctx.save();
   ctx.font = '600 11px Inter, "Segoe UI", sans-serif';
@@ -1638,7 +1640,18 @@ function roundedBadge(
   } else {
     ctx.fillRect(x, y, width, height);
   }
-  ctx.fillStyle = '#FFFFFF';
+  if (borderColor) {
+    ctx.strokeStyle = borderColor;
+    ctx.lineWidth = 1;
+    if (typeof ctx.beginPath === 'function' && typeof ctx.roundRect === 'function') {
+      ctx.beginPath();
+      ctx.roundRect(x + 0.5, y + 0.5, width - 1, height - 1, 4);
+      ctx.stroke();
+    } else {
+      ctx.strokeRect(x + 0.5, y + 0.5, width - 1, height - 1);
+    }
+  }
+  ctx.fillStyle = textColor;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(text, x + width / 2, y + height / 2 + 0.5);
@@ -1862,7 +1875,9 @@ function drawSelection(
       `${formatCanvasMeasure(r.w)} × ${formatCanvasMeasure(r.h)}`,
       (r.x + r.w / 2) * v.scale + v.x,
       (r.y + r.h) * v.scale + v.y + 7,
-      '#2A2410',
+      '#FFFCF2',
+      '#221C00',
+      'rgba(34, 28, 0, 0.22)',
     );
   }
   if (options?.measure) drawMeasureOverlay(ctx, doc, options.measure.fromId, options.measure.toId, v);

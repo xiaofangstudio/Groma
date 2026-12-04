@@ -914,7 +914,7 @@ export function PrototypePlayer() {
       {!hideUI ? (
         <header className="pv-top">
           <button type="button" className="pv-brand" title="返回编辑器" aria-label="返回编辑器" onClick={() => editor.closePrototype()}>
-            G
+            <img src="/groma-icon.png" alt="" draggable={false} />
           </button>
           <button
             type="button"
