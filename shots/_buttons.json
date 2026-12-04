@@ -1,0 +1,236 @@
+[
+ {
+  "cls": "tool-btn tool-split-main",
+  "title": "移动工具 V",
+  "text": "",
+  "aria": "移动工具"
+ },
+ {
+  "cls": "tool-split-caret",
+  "title": "移动、抓手与缩放下拉菜单",
+  "text": "",
+  "aria": "移动、抓手与缩放菜单"
+ },
+ {
+  "cls": "tool-btn tool-split-main",
+  "title": "画板工具 F",
+  "text": "",
+  "aria": "画板工具"
+ },
+ {
+  "cls": "tool-split-caret",
+  "title": "画板与区块下拉菜单",
+  "text": "",
+  "aria": "画板与区块菜单"
+ },
+ {
+  "cls": "tool-btn tool-split-main",
+  "title": "矩形工具 R",
+  "text": "",
+  "aria": "矩形工具"
+ },
+ {
+  "cls": "tool-split-caret",
+  "title": "形状下拉菜单",
+  "text": "",
+  "aria": "形状菜单"
+ },
+ {
+  "cls": "tool-btn",
+  "title": "文字工具 T",
+  "text": "",
+  "aria": "文字工具"
+ },
+ {
+  "cls": "tool-btn",
+  "title": "钢笔工具 P",
+  "text": "",
+  "aria": "钢笔工具"
+ },
+ {
+  "cls": "tool-btn",
+  "title": "吸管工具 I",
+  "text": "",
+  "aria": "吸管工具"
+ },
+ {
+  "cls": "tool-btn",
+  "title": "撤销 Ctrl+Z",
+  "text": "",
+  "aria": "撤销"
+ },
+ {
+  "cls": "tool-btn",
+  "title": "重做 Ctrl+Shift+Z",
+  "text": "",
+  "aria": "重做"
+ },
+ {
+  "cls": "tool-btn quick-open-btn",
+  "title": "快速操作 Ctrl+/",
+  "text": "",
+  "aria": "快速操作"
+ },
+ {
+  "cls": "export-btn",
+  "title": "导入 SVG 图形或图片",
+  "text": "导入",
+  "aria": ""
+ },
+ {
+  "cls": "export-btn",
+  "title": "在当前页从画板开始演示（Ctrl+Alt+Enter）",
+  "text": "演示",
+  "aria": ""
+ },
+ {
+  "cls": "present-caret",
+  "title": "演示 / 预览",
+  "text": "⌄",
+  "aria": "演示方式"
+ },
+ {
+  "cls": "version-btn",
+  "title": "变量与多 Mode",
+  "text": "变量",
+  "aria": "变量与多 Mode"
+ },
+ {
+  "cls": "version-btn",
+  "title": "版本历史",
+  "text": "版本",
+  "aria": "版本历史"
+ },
+ {
+  "cls": "export-btn",
+  "title": "导出 PNG / JPG / SVG / HTML / PDF",
+  "text": "导出",
+  "aria": ""
+ },
+ {
+  "cls": "zoom-btn",
+  "title": "缩小",
+  "text": "",
+  "aria": "缩小"
+ },
+ {
+  "cls": "zoom-value",
+  "title": "缩放到 100%",
+  "text": "21%",
+  "aria": ""
+ },
+ {
+  "cls": "zoom-btn",
+  "title": "放大",
+  "text": "",
+  "aria": "放大"
+ },
+ {
+  "cls": "zoom-btn",
+  "title": "适应画板 Shift+1 · 适应选区 Shift+2",
+  "text": "",
+  "aria": "适应画板或选区"
+ },
+ {
+  "cls": "icon-btn",
+  "title": "搜索图层（Ctrl+F）",
+  "text": "",
+  "aria": "搜索图层"
+ },
+ {
+  "cls": "icon-btn",
+  "title": "组件库",
+  "text": "",
+  "aria": "组件库"
+ },
+ {
+  "cls": "icon-btn",
+  "title": "新建页面",
+  "text": "",
+  "aria": "新建页面"
+ },
+ {
+  "cls": "icon-btn",
+  "title": "收起图层面板",
+  "text": "",
+  "aria": "收起图层面板"
+ },
+ {
+  "cls": "page-menu-btn",
+  "title": "页面操作",
+  "text": "",
+  "aria": "页面 1 页面操作"
+ },
+ {
+  "cls": "layer-caret",
+  "title": "展开图层",
+  "text": "",
+  "aria": "展开图层"
+ },
+ {
+  "cls": "layer-act",
+  "title": "隐藏（Alt+点击隐藏其他）",
+  "text": "",
+  "aria": "隐藏"
+ },
+ {
+  "cls": "layer-act",
+  "title": "锁定（Alt+点击锁定其他）",
+  "text": "",
+  "aria": "锁定"
+ },
+ {
+  "cls": "layer-caret",
+  "title": "展开图层",
+  "text": "",
+  "aria": "展开图层"
+ },
+ {
+  "cls": "layer-act",
+  "title": "隐藏（Alt+点击隐藏其他）",
+  "text": "",
+  "aria": "隐藏"
+ },
+ {
+  "cls": "layer-act",
+  "title": "锁定（Alt+点击锁定其他）",
+  "text": "",
+  "aria": "锁定"
+ },
+ {
+  "cls": "layer-caret",
+  "title": "展开图层",
+  "text": "",
+  "aria": "展开图层"
+ },
+ {
+  "cls": "layer-act",
+  "title": "隐藏（Alt+点击隐藏其他）",
+  "text": "",
+  "aria": "隐藏"
+ },
+ {
+  "cls": "layer-act",
+  "title": "锁定（Alt+点击锁定其他）",
+  "text": "",
+  "aria": "锁定"
+ },
+ {
+  "cls": "minimap-close",
+  "title": "隐藏小地图 · Shift+M",
+  "text": "×",
+  "aria": "隐藏小地图"
+ },
+ {
+  "cls": "icon-btn",
+  "title": "收起设计面板",
+  "text": "",
+  "aria": "收起设计面板"
+ },
+ {
+  "cls": "status-pixel-btn",
+  "title": "显示像素网格（放大到 600% 后可见）",
+  "text": "像素",
+  "aria": "显示像素网格"
+ }
+]

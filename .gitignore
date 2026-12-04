@@ -6,3 +6,5 @@ src-tauri/gen/
 
 # ---- 验收用的浏览器用户数据 ----
 .acceptance/chrome-profile/
+shots/_edgeprofile*/
+shots/_chrome*/
