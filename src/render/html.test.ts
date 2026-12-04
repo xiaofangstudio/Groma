@@ -91,4 +91,23 @@ describe('HTML 导出', () => {
     const result = renderFrameHtml(doc, frameId);
     expect(result?.html).not.toContain('data-node="rect-a"');
   });
+
+  it('嵌套子层只按父层相对坐标定位，不重复累加祖父偏移', () => {
+    const doc = createDoc('HTML 嵌套', 400, 300);
+    const page = doc.pages[0];
+    const frameId = doc.nodes[page.rootId].children[0];
+    const parent = doc.nodes[frameId];
+    parent.x = 40;
+    parent.y = 20;
+    const group: SceneNode = { ...rectNode('group-a', frameId), type: 'frame', x: 30, y: 10, w: 200, h: 100 };
+    const child: SceneNode = { ...rectNode('child-a', 'group-a'), x: 6, y: 8 };
+    doc.nodes['group-a'] = group;
+    doc.nodes['child-a'] = child;
+    parent.children = ['group-a'];
+    group.children = ['child-a'];
+    const result = renderFrameHtml(doc, frameId);
+    // group 相对画板 30/10；child 相对 group 6/8（父层已在 30/10 的盒子里）
+    expect(result?.html).toContain('data-node="group-a" style="position:absolute;left:30px;top:10px');
+    expect(result?.html).toContain('data-node="child-a" style="position:absolute;left:6px;top:8px');
+  });
 });

@@ -9,6 +9,7 @@ import { imageFillBox } from '../core/imageFill';
 import { getAssetDataUrl } from '../io/images';
 import { renderNodeSvg } from './svg';
 import { layoutText, renderLines, textFontSize } from '../core/textLayout';
+import { buildPresentationHtml, type DeviceFrameId } from '../io/deviceFrame';
 
 export interface HtmlExport {
   html: string;
@@ -164,7 +165,8 @@ function nodeMarkup(doc: GromaDoc, node: SceneNode, rootX: number, rootY: number
     const ellipse = node.type === 'ellipse' ? 'border-radius:50%;' : '';
     return `<div class="groma-node" data-node="${esc(node.id)}" style="${common}${ellipse}overflow:hidden;${fillBackground(node)}">${imageFillMarkup(doc, node, node.w, node.h)}</div>`;
   }
-  const children = node.children.map((id) => (doc.nodes[id] ? nodeMarkup(doc, doc.nodes[id], rootX, rootY) : '')).join('');
+  // 子层坐标相对当前节点自身，直接传给下一层，避免祖父偏移被重复计入。
+  const children = node.children.map((id) => (doc.nodes[id] ? nodeMarkup(doc, doc.nodes[id], position.x, position.y) : '')).join('');
   return `<div class="groma-node" data-node="${esc(node.id)}" style="${common}${node.clipContent ? 'overflow:hidden;' : ''}${fillBackground(node)}">${imageFillMarkup(doc, node, node.w, node.h)}${children}</div>`;
 }
 
@@ -195,7 +197,12 @@ ${body}
 }
 
 /** 把画板/区块或任意图层导出成可独立打开的 HTML；文字保持可选可编辑。 */
-export function renderFrameHtml(doc: GromaDoc, frameId: string, transparent = false): HtmlExport | null {
+export function renderFrameHtml(
+  doc: GromaDoc,
+  frameId: string,
+  transparent = false,
+  device: DeviceFrameId = 'none',
+): HtmlExport | null {
   const frame = doc.nodes[frameId];
   if (!frame || (frame.type !== 'frame' && frame.type !== 'section')) return null;
   const root = absolutePosition(doc, frame.id);
@@ -203,7 +210,11 @@ export function renderFrameHtml(doc: GromaDoc, frameId: string, transparent = fa
   const height = Math.max(1, frame.h);
   const children = frame.children.map((id) => (doc.nodes[id] ? nodeMarkup(doc, doc.nodes[id], root.x, root.y) : '')).join('');
   const body = `<div class="groma-node" data-node="${esc(frame.id)}" style="left:0;top:0;width:${num(width)}px;height:${num(height)}px;opacity:${num(frame.opacity)};${fillBackground(frame)}">${imageFillMarkup(doc, frame, width, height)}${children}</div>`;
-  return { html: shell(frame.name, width, height, body, transparent), width, height };
+  const html =
+    device === 'none'
+      ? shell(frame.name, width, height, body, transparent)
+      : buildPresentationHtml({ title: frame.name, width, height, body, frame: device, transparent });
+  return { html, width, height };
 }
 
 export function renderNodeHtml(doc: GromaDoc, nodeId: string, transparent = false): HtmlExport | null {

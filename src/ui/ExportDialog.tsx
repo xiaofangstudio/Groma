@@ -6,6 +6,13 @@ import { renderFrameJpg, renderFramePng, renderNodePng, renderSliceJpg, renderSl
 import { renderFrameSvg, renderNodeSvg, renderSliceSvg } from '../render/svg';
 import { renderFrameHtml, renderNodeHtml } from '../render/html';
 import { renderNodePdf } from '../render/pdf';
+import {
+  deviceFrames,
+  framePreviewSvg,
+  pickRecommendedFrame,
+  type DeviceFrameId,
+} from '../io/deviceFrame';
+import { renderFramedImage } from '../io/deviceFrameRaster';
 import type { GromaDoc, Page, SceneNode } from '../core/types';
 
 function pickTarget(doc: GromaDoc, page: Page, selectedId: string | null): SceneNode | null {
@@ -39,6 +46,10 @@ function parentDir(path: string): string {
 
 function esc(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function deviceLabel(id: DeviceFrameId): string {
+  return deviceFrames().find((spec) => spec.id === id)?.label ?? '';
 }
 
 /** 打包 ZIP 时附带的预览页：图片按原始比例铺开，其余格式只列文件名。 */
@@ -97,12 +108,14 @@ export function ExportDialog({ onClose, onDone }: Props) {
   const [scale, setScale] = useState(2);
   const [transparent, setTransparent] = useState(false);
   const [zip, setZip] = useState(false);
+  const [device, setDevice] = useState<DeviceFrameId>('none');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const running = useRef(false);
 
   useEffect(() => {
     if (format === 'jpg' || format === 'pdf') setTransparent(false);
+    if (format === 'svg' || format === 'pdf') setDevice('none');
   }, [format]);
 
   useEffect(() => {
@@ -129,14 +142,20 @@ export function ExportDialog({ onClose, onDone }: Props) {
         : format === 'pdf'
           ? '单页 PDF，按设计尺寸嵌入高清页面'
           : format === 'html'
-            ? '可独立打开的网页，文字可选可编辑'
+            ? '可独立打开的网页，文字可选、可套设备边框'
             : '矢量输出，固定 1×';
   const outputScale = format === 'svg' || format === 'html' || format === 'pdf' ? 1 : scale;
+  const frameCapable =
+    (format === 'html' || format === 'png' || format === 'jpg') &&
+    (single === null || single.type === 'frame' || single.type === 'section');
+  const recommended = single ? pickRecommendedFrame(single.w, single.h) : 'none';
+  const frameLabel = device === 'none' ? '' : deviceFrames().find((spec) => spec.id === device)?.label ?? '';
+  const frameSuffix = frameLabel ? ` · ${frameLabel}边框` : '';
   const outputSummary =
     targets.length > 1
-      ? `${format.toUpperCase()} · ${outputScale}× · ${targets.length} 个文件`
+      ? `${format.toUpperCase()} · ${outputScale}× · ${targets.length} 个文件${frameSuffix}`
       : single
-        ? `${format.toUpperCase()} · ${outputScale}× · ${Math.round(single.w * outputScale)} × ${Math.round(single.h * outputScale)}`
+        ? `${format.toUpperCase()} · ${outputScale}× · ${Math.round(single.w * outputScale)} × ${Math.round(single.h * outputScale)}${frameSuffix}`
         : '当前没有可导出的画板、区块或切片';
 
   async function run() {
@@ -160,10 +179,11 @@ export function ExportDialog({ onClose, onDone }: Props) {
         const frameLike = target.type === 'frame' || target.type === 'section';
         if (format === 'html') {
           const rendered = frameLike
-            ? renderFrameHtml(s.doc, target.id, transparent)
+            ? renderFrameHtml(s.doc, target.id, transparent, device)
             : renderNodeHtml(s.doc, target.id, transparent);
           if (!rendered) throw new Error(`${target.name} 渲染失败`);
-          entries.push({ name: target.name, extension: 'html', payload: rendered.html });
+          const framed = device !== 'none' && frameLike ? `-${deviceLabel(device)}边框` : '';
+          entries.push({ name: `${target.name}${framed}`, extension: 'html', payload: rendered.html });
         } else if (format === 'pdf') {
           const rendered = await renderNodePdf(s.doc, target.id, 2);
           if (!rendered) throw new Error(`${target.name} 渲染失败`);
@@ -176,6 +196,14 @@ export function ExportDialog({ onClose, onDone }: Props) {
               : renderNodeSvg(s.doc, target.id, transparent, 1);
           if (!rendered) throw new Error(`${target.name} 渲染失败`);
           entries.push({ name: target.name, extension: 'svg', payload: rendered.svg });
+        } else if (device !== 'none' && frameLike) {
+          const framed = await renderFramedImage(s.doc, target.id, device, scale, format === 'jpg' ? 'jpg' : 'png');
+          if (!framed) throw new Error(`${target.name} 渲染失败`);
+          entries.push({
+            name: `${target.name}-${deviceLabel(device)}边框@${scale}x`,
+            extension: format === 'jpg' ? 'jpg' : 'png',
+            payload: framed.dataUrl,
+          });
         } else {
           const rendered = sliced
             ? format === 'jpg'
@@ -250,6 +278,62 @@ export function ExportDialog({ onClose, onDone }: Props) {
             </div>
             <div className="export-note">{formatNote}</div>
           </div>
+
+          {frameCapable && (
+            <div className="export-section">
+              <div className="export-label export-label-row">
+                <span>设备边框</span>
+                {recommended !== 'none' && device !== recommended && (
+                  <button
+                    className="export-label-action"
+                    onClick={() => setDevice(recommended)}
+                    disabled={busy}
+                    type="button"
+                  >
+                    用推荐的{deviceLabel(recommended)}
+                  </button>
+                )}
+              </div>
+              <div className="export-frames" role="group" aria-label="设备边框">
+                <button
+                  type="button"
+                  className={`export-frame${device === 'none' ? ' is-on' : ''}`}
+                  aria-pressed={device === 'none'}
+                  onClick={() => setDevice('none')}
+                  disabled={busy}
+                >
+                  <span className="export-frame-blank" aria-hidden="true" />
+                  <span className="export-frame-name">无边框</span>
+                </button>
+                {deviceFrames().map((spec) => (
+                  <button
+                    key={spec.id}
+                    type="button"
+                    className={`export-frame${device === spec.id ? ' is-on' : ''}`}
+                    aria-pressed={device === spec.id}
+                    title={spec.hint}
+                    onClick={() => setDevice(spec.id)}
+                    disabled={busy}
+                  >
+                    <span
+                      className="export-frame-art-wrap"
+                      dangerouslySetInnerHTML={{
+                        __html: framePreviewSvg(
+                          spec.id,
+                          Math.max(12, Math.round((46 * spec.viewBox.w) / spec.viewBox.h)),
+                        ),
+                      }}
+                    />
+                    <span className="export-frame-name">{spec.label}</span>
+                    {recommended === spec.id && <span className="export-frame-badge">推荐</span>}
+                  </button>
+                ))}
+              </div>
+              <div className="export-note">
+                矢量边框，屏幕中间透出画板；{format === 'html' ? '网页里还能一键切「无边框 / 全屏」' : '位图按屏幕洞居中裁切'}
+              </div>
+            </div>
+          )}
 
           {allTargets.length > 1 && (
             <div className="export-section">

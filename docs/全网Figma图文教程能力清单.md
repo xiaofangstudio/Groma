@@ -16,6 +16,8 @@
 
 > 2026-12-01 第七批：官方 `Adjust alignment, rotation, position, and dimensions` 的**旋转与翻转**已落地——拖手旋转改为整度、`Shift` 走 10° 档（图里画的是框外拖手 + Shift 吸附，官方为 15°，按用户要求改 10°）；新增**水平/垂直翻转**（右键菜单 + `Shift H` / `Shift V`，绕自身中心镜像，可与旋转叠加，Canvas/SVG/HTML/CSS 四处导出一致）。逐条原文与 3 张官方配图见 `docs/Figma官方教程原样记录-旋转与翻转.md`。未做：旋转原点 `Alt R` 拖目标点。
 
+> 2026-12-04 第七批（网页导出与设备边框）：Figma 的**设备预览 / 导出套设备壳**已落地——导出弹窗 PNG/JPG/HTML 可选 8 格边框（无边框 + 手机/手机·打孔/平板/笔记本/显示器/电视/手表，自绘矢量、屏幕洞真挖空、按宽高比推荐），HTML 变设备预览页（纸感舞台 + 投影 + 「无边框 / 全屏」切换，点屏幕或 `F` 切换、`Esc` 退出），PNG/JPG 走位图合成（PNG 透明 / JPG 纸底）。逐条原文与 5 张配图见 `docs/Figma官方教程原样记录-第七批网页导出与设备边框.md`。
+
 > 2026-12-01 第六批：官方 `Create interactive components with variants` 的**互动组件（Change to）**已落地——原型动作新增「切换变体」，实例按 hover / click / press 自动切到同变体集的其它变体，演示期间记住状态；同时修掉选中框顶部“天线式”旋转手柄，改成 Figma 式框外四角旋转。逐条原文与 5 张官方配图见 `docs/Figma官方教程原样记录-互动组件.md`。
 
 > 2026-12-01 第五批：官方 `Create overlays in your prototypes` 的**浮层（overlay）**已落地——Open / Swap / Close overlay 三个动作、七种位置 + 手动偏移、点击外部关闭、背后遮罩（无/变暗/模糊 + 强度）、浮层内的热区与栈式关闭。逐条原文与 4 张官方配图见 `docs/Figma官方教程原样记录-原型浮层.md`。
