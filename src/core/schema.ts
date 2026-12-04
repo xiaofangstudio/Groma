@@ -59,6 +59,19 @@ function validatePaint(value: unknown): value is Paint {
   if (typeof value.color !== 'string' || !isFiniteNumber(value.opacity)) return false;
   if (value.visible !== undefined && typeof value.visible !== 'boolean') return false;
   if (value.type === 'solid') return true;
+  if (value.type === 'pattern') {
+    return (
+      ['stripes', 'dots', 'grid', 'checks', 'diagonal'].includes(String(value.patternKind)) &&
+      isFiniteNumber(value.patternSize) &&
+      value.patternSize >= 4 &&
+      value.patternSize <= 512 &&
+      isFiniteNumber(value.patternGap) &&
+      value.patternGap >= 0.5 &&
+      value.patternGap <= 512 &&
+      isFiniteNumber(value.patternAngle) &&
+      typeof value.background === 'string'
+    );
+  }
   if (!Array.isArray(value.stops) || !value.stops.every(validateStop)) return false;
   if (value.type === 'linear') {
     return ['x1', 'y1', 'x2', 'y2'].every((field) => isFiniteNumber(value[field]));
@@ -658,6 +671,12 @@ function validateNode(node: SceneNode, key: string, assets: Record<string, Image
     (node.maskType !== 'geometry' && node.maskType !== 'alpha' && node.maskType !== 'luminance')
   ) {
     issues.push(`节点 ${key} 的 maskType 非法`);
+  }
+  if (node.maskFeather !== undefined && (!Number.isFinite(node.maskFeather) || node.maskFeather < 0 || node.maskFeather > 512)) {
+    issues.push(`节点 ${key} 的 maskFeather 必须是 0–512 的数字`);
+  }
+  if (node.maskExpand !== undefined && (!Number.isFinite(node.maskExpand) || node.maskExpand < -512 || node.maskExpand > 512)) {
+    issues.push(`节点 ${key} 的 maskExpand 必须是 -512–512 的数字`);
   }
   if (node.type === 'boolean') {
     if (

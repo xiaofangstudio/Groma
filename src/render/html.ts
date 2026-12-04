@@ -3,6 +3,7 @@ import { absolutePosition, rotationPivot } from '../core/geometry';
 import { activeEffects } from '../core/effects';
 import { cornerRadiiOf } from '../core/corners';
 import { visibleFills } from '../core/fills';
+import { patternCssBackground } from '../core/pattern';
 import { imageCropOf } from '../core/image';
 import { imageFillBox } from '../core/imageFill';
 import { getAssetDataUrl } from '../io/images';
@@ -35,6 +36,7 @@ function rgba(color: string, opacity: number): string {
 }
 
 function gradientLayer(paint: Paint): string {
+  if (paint.type === 'pattern') return patternCssBackground(paint).backgroundImage;
   const stops = paint.type === 'solid' ? `${rgba(paint.color, paint.opacity)} 0%, ${rgba(paint.color, paint.opacity)} 100%` : paint.stops
     .map((stop) => `${rgba(stop.color, stop.opacity * paint.opacity)} ${num(stop.offset * 100)}%`)
     .join(', ');

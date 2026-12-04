@@ -23,7 +23,8 @@ const TEXT_STYLE_KEYS: Array<keyof SceneNode> = [
 ];
 
 function clonePaint(paint: Paint): Paint {
-  return paint.type === 'solid' ? { ...paint } : { ...paint, stops: paint.stops.map((stop) => ({ ...stop })) };
+  if (paint.type === 'solid' || paint.type === 'pattern') return { ...paint };
+  return { ...paint, stops: paint.stops.map((stop) => ({ ...stop })) };
 }
 
 function cloneStroke(stroke: Stroke): Stroke {

@@ -1774,9 +1774,20 @@ body.is-scrubbing-number {
 
 .fill-type-switch {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
   margin-top: 10px;
+}
+
+.pattern-kind-switch {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.pattern-kind-switch .fill-type-btn {
+  padding-left: 2px;
+  padding-right: 2px;
+  font-size: 12px;
 }
 
 .image-fill-block {
@@ -3422,6 +3433,7 @@ body.is-scrubbing-number {
 
 .mask-type-switch {
   margin-top: 8px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .mask-hint.is-blocked {

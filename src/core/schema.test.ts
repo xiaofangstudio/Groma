@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createDoc } from './doc';
 import { validateDoc } from './schema';
-import type { GromaDoc, SceneNode } from './types';
+import type { GromaDoc, Paint, SceneNode } from './types';
 
 function brokenDoc(): GromaDoc {
   return structuredClone(createDoc('校验测试'));
@@ -404,6 +404,41 @@ describe('场景校验', () => {
     expect(firstError(doc)).toContain('fills');
   });
 
+  it('图案填充校验种类、单元尺寸与底色', () => {
+    const doc = brokenDoc();
+    const root = doc.nodes[doc.pages[0].rootId];
+    const source = doc.nodes[root.children[0]];
+    const shape: SceneNode = {
+      ...source,
+      id: 'rect-pattern-schema',
+      type: 'rect',
+      name: '图案',
+      parentId: source.id,
+      children: [],
+      fills: [
+        {
+          type: 'pattern',
+          color: '#F2B705',
+          opacity: 1,
+          patternKind: 'checks',
+          patternSize: 32,
+          patternGap: 8,
+          patternAngle: 15,
+          background: '#221C00',
+        },
+      ],
+    };
+    doc.nodes[shape.id] = shape;
+    source.children = [shape.id];
+    expect(validateDoc(doc).ok).toBe(true);
+
+    shape.fills = [{ ...(shape.fills[0] as Extract<Paint, { type: 'pattern' }>), patternKind: 'zigzag' as never }];
+    expect(firstError(doc)).toContain('fills');
+
+    shape.fills = [{ ...(shape.fills[0] as Extract<Paint, { type: 'pattern' }>), patternKind: 'grid', patternSize: 2 }];
+    expect(firstError(doc)).toContain('fills');
+  });
+
   it('约束接受合法枚举，非法方向被拒绝', () => {
     const doc = brokenDoc();
     const root = doc.nodes[doc.pages[0].rootId];
@@ -660,6 +695,16 @@ describe('场景校验', () => {
 
     doc.nodes['mask-x'] = { ...mask, maskType: 'soft' as never };
     expect(firstError(doc)).toContain('maskType');
+
+    delete doc.nodes['mask-y'];
+    doc.nodes['mask-x'] = { ...mask, maskFeather: 24, maskExpand: -6 };
+    expect(firstError(doc)).toBe('');
+
+    doc.nodes['mask-x'] = { ...mask, maskFeather: -1 };
+    expect(firstError(doc)).toContain('maskFeather');
+
+    doc.nodes['mask-x'] = { ...mask, maskExpand: 900 };
+    expect(firstError(doc)).toContain('maskExpand');
   });
 
   it('校验逐列宽、跨列、Instance swap 与数值组件属性', () => {

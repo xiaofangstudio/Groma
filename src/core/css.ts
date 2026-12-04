@@ -3,6 +3,7 @@ import { activeEffects } from './effects';
 import { cornerRadiiOf } from './corners';
 import { visibleFills } from './fills';
 import { rotationPivot } from './geometry';
+import { patternCssBackground } from './pattern';
 
 function round(value: number): number {
   return Math.round(value * 1000) / 1000;
@@ -21,6 +22,9 @@ function paintValue(paint: Paint, stacked: boolean): string {
   if (paint.type === 'solid') {
     const color = rgba(paint.color, paint.opacity);
     return stacked ? `linear-gradient(${color}, ${color})` : color;
+  }
+  if (paint.type === 'pattern') {
+    return patternCssBackground(paint).backgroundImage;
   }
   const stops = paint.stops
     .map((stop) => `${rgba(stop.color, stop.opacity * paint.opacity)} ${round(stop.offset * 100)}%`)
@@ -77,6 +81,11 @@ export function nodeCss(doc: GromaDoc, nodeId: string): string {
     lines.push(`background-color: ${rgba(fills[0].color, fills[0].opacity)};`);
   } else if (!node.imageFill && fills.length > 0) {
     lines.push(`background-image: ${fills.map((paint) => paintValue(paint, fills.length > 1)).join(', ')};`);
+    const top = fills[0];
+    if (fills.length === 1 && top.type === 'pattern') {
+      lines.push(`background-size: ${patternCssBackground(top).backgroundSize};`);
+      lines.push('background-repeat: repeat;');
+    }
   }
   const stroke = node.strokes?.[0];
   if (stroke && stroke.width > 0) lines.push(`border: ${strokeValue(stroke)};`);

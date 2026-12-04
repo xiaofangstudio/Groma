@@ -9,6 +9,8 @@ import { imageFillBox } from '../core/imageFill';
 import { layoutGridLines, layoutGridRects } from '../core/layoutGrid';
 import { pixelGridRange } from '../core/pixelGrid';
 import { activeEffects, effectsFilter, effectsPadding, shadowColor } from '../core/effects';
+import { patternTileCanvas } from '../core/pattern';
+import { applyMaskMorphology } from './alphaMorphology';
 import type { Viewport } from '../core/viewport';
 import { getAssetImage, requestImageAsset } from '../io/images';
 import { hasCornerRadii, scaledCornerRadii, cornerPathData, type CornerRadii } from '../core/corners';
@@ -331,6 +333,20 @@ function setFillStyle(ctx: CanvasRenderingContext2D, paint: SceneNode['fills'][n
       gradient.addColorStop(stop.offset, withAlpha(stop.color, stop.opacity));
     }
     ctx.fillStyle = gradient;
+    return;
+  }
+  if (paint.type === 'pattern') {
+    const tile = patternTileCanvas(paint, s);
+    const pattern = tile ? ctx.createPattern(tile, 'repeat') : null;
+    if (pattern) {
+      if (typeof pattern.setTransform === 'function' && typeof DOMMatrix !== 'undefined') {
+        const angle = (paint.patternAngle ?? 0) * Math.PI / 180;
+        pattern.setTransform(new DOMMatrix([Math.cos(angle), Math.sin(angle), -Math.sin(angle), Math.cos(angle), ox, oy]));
+      }
+      ctx.fillStyle = pattern;
+      return;
+    }
+    ctx.fillStyle = paint.background || paint.color;
     return;
   }
   ctx.fillStyle = paint.color;
@@ -1003,16 +1019,15 @@ function drawSlice(
   ctx.restore();
 }
 
-function clipToMask(
-  ctx: CanvasRenderingContext2D,
+function maskPath(
   doc: GromaDoc,
   mask: SceneNode,
   v: Viewport,
   ox: number,
   oy: number,
-): boolean {
+): Path2D | null {
   const rings = nodeWorldRings(doc, mask);
-  if (rings.length === 0) return false;
+  if (rings.length === 0) return null;
   const path = new Path2D();
   for (const ring of rings) {
     if (ring.length < 3) continue;
@@ -1022,6 +1037,19 @@ function clipToMask(
     }
     path.closePath();
   }
+  return path;
+}
+
+function clipToMask(
+  ctx: CanvasRenderingContext2D,
+  doc: GromaDoc,
+  mask: SceneNode,
+  v: Viewport,
+  ox: number,
+  oy: number,
+): boolean {
+  const path = maskPath(doc, mask, v, ox, oy);
+  if (!path) return false;
   ctx.clip(path, 'evenodd');
   return true;
 }
@@ -1038,6 +1066,29 @@ function luminanceToAlpha(ctx: CanvasRenderingContext2D, width: number, height: 
     data[index + 3] = Math.round(255 * luminance * alpha);
   }
   ctx.putImageData(image, 0, 0);
+}
+
+/** 蒙版羽化：整块蒙版 alpha 做一次高斯模糊，边缘变软。 */
+function applyMaskFeather(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  sigma: number,
+) {
+  if (sigma <= 0) return;
+  const src = document.createElement('canvas');
+  src.width = width;
+  src.height = height;
+  const srcCtx = src.getContext('2d');
+  if (!srcCtx) return;
+  srcCtx.drawImage(ctx.canvas, 0, 0);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.clearRect(0, 0, width, height);
+  ctx.filter = `blur(${sigma}px)`;
+  ctx.drawImage(src, 0, 0);
+  ctx.filter = 'none';
 }
 
 /** Alpha/亮度蒙版需要先把上方兄弟画进离屏层，再按蒙版像素做 destination-in。 */
@@ -1122,8 +1173,30 @@ function drawPixelMaskedChildren(
   }
 
   maskCtx.setTransform(transform);
-  drawNode(maskCtx, doc, mask, ox, oy, v, opts, bounds, depth);
-  if (maskTypeOf(mask) === 'luminance') luminanceToAlpha(maskCtx, width, height);
+  if (maskTypeOf(mask) === 'luminance') {
+    drawNode(maskCtx, doc, mask, ox, oy, v, opts, bounds, depth);
+    luminanceToAlpha(maskCtx, width, height);
+  } else if (hasVisibleFill(mask)) {
+    drawNode(maskCtx, doc, mask, ox, oy, v, opts, bounds, depth);
+  } else {
+    // 空填充的蒙版没有像素，补一块纯色填充后再走同一条绘制管线，保证坐标与蒙版一致。
+    drawNode(maskCtx, doc, {
+      ...mask,
+      fills: [{ type: 'solid', color: '#000000', opacity: 1 }],
+      strokes: [],
+    }, ox, oy, v, opts, bounds, depth);
+  }
+  const feather = Math.max(0, mask.maskFeather ?? 0);
+  const expand = mask.maskExpand ?? 0;
+  if (feather > 0 || expand !== 0) {
+    const scale = v.scale;
+    maskCtx.setTransform(1, 0, 0, 1, 0, 0);
+    if (expand !== 0) {
+      applyMaskMorphology(maskCtx, width, height, Math.abs(expand) * scale, expand > 0);
+    }
+    // 与 SVG 导出保持一致：羽化值取半作为高斯 sigma，1px 羽化 ≈ 1px 软化过渡。
+    if (feather > 0) applyMaskFeather(maskCtx, width, height, feather * 0.5 * scale);
+  }
 
   layerCtx.setTransform(1, 0, 0, 1, 0, 0);
   layerCtx.globalCompositeOperation = 'destination-in';
@@ -1162,7 +1235,7 @@ function drawChildren(
   if (!mask) return;
   ctx.save();
   const pixelMasked =
-    maskTypeOf(mask) !== 'geometry' &&
+    (maskTypeOf(mask) !== 'geometry' || Math.max(0, mask.maskFeather ?? 0) > 0 || (mask.maskExpand ?? 0) !== 0) &&
     drawPixelMaskedChildren(ctx, doc, node, mask, maskIndex + 1, ox, oy, v, opts, bounds, depth);
   if (!pixelMasked) {
     clipToMask(ctx, doc, mask, v, ox, oy);

@@ -1,5 +1,6 @@
 import type { GromaDoc, Paint, SceneNode } from '../core/types';
 import { fillStack } from '../core/fills';
+import { patternGeometry } from '../core/pattern';
 import { absoluteRect, rotationPivot } from '../core/geometry';
 import { nodePathContours, penPathData, roundedContourPathData } from '../core/pen';
 import { booleanRectShape, nodeWorldRings } from '../core/boolean';
@@ -54,7 +55,44 @@ function stopsSvg(paint: Extract<Paint, { type: 'linear' | 'radial' }>): string 
     .join('');
 }
 
+function patternBodySvg(paint: Extract<Paint, { type: 'pattern' }>, period: number, gap: number): string {
+  const fg = esc(paint.color);
+  switch (paint.patternKind) {
+    case 'dots': {
+      const radius = Math.max(0.5, gap / 2);
+      const half = period / 2;
+      return [
+        `<circle cx="${n(half)}" cy="${n(half)}" r="${n(radius)}" fill="${fg}" />`,
+        `<circle cx="0" cy="0" r="${n(radius)}" fill="${fg}" />`,
+        `<circle cx="${n(period)}" cy="0" r="${n(radius)}" fill="${fg}" />`,
+        `<circle cx="0" cy="${n(period)}" r="${n(radius)}" fill="${fg}" />`,
+        `<circle cx="${n(period)}" cy="${n(period)}" r="${n(radius)}" fill="${fg}" />`,
+      ].join('');
+    }
+    case 'grid':
+      return `<rect x="0" y="0" width="${n(period)}" height="${n(gap)}" fill="${fg}" /><rect x="0" y="0" width="${n(gap)}" height="${n(period)}" fill="${fg}" />`;
+    case 'checks': {
+      const half = period / 2;
+      return `<rect x="0" y="0" width="${n(half)}" height="${n(half)}" fill="${fg}" /><rect x="${n(half)}" y="${n(half)}" width="${n(half)}" height="${n(half)}" fill="${fg}" />`;
+    }
+    case 'diagonal':
+      return `<g stroke="${fg}" stroke-width="${n(Math.max(1, gap))}"><line x1="0" y1="${n(period)}" x2="${n(period)}" y2="0" /><line x1="${n(-period)}" y1="${n(period * 2)}" x2="0" y2="${n(period)}" /><line x1="${n(period)}" y1="0" x2="${n(period * 2)}" y2="${n(-period)}" /></g>`;
+    default:
+      return `<rect x="0" y="0" width="${n(gap)}" height="${n(period)}" fill="${fg}" />`;
+  }
+}
+
 function paintAttrs(paint: Paint, defs: Defs): string {
+  if (paint.type === 'pattern') {
+    const { period, gap, angle } = patternGeometry(paint);
+    defs.seq += 1;
+    const id = `groma-pattern-${defs.seq}`;
+    const rotate = angle ? ` patternTransform="rotate(${n(angle)})"` : '';
+    defs.items.push(
+      `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${n(period)}" height="${n(period)}"${rotate}><rect width="${n(period)}" height="${n(period)}" fill="${esc(paint.background || '#FFFFFF')}" />${patternBodySvg(paint, period, gap)}</pattern>`,
+    );
+    return `fill="url(#${id})" fill-opacity="${n(paint.opacity)}"`;
+  }
   if (paint.type === 'linear') {
     defs.seq += 1;
     const id = `groma-grad-${defs.seq}`;
@@ -227,18 +265,33 @@ function emitChildren(
     .join('\n');
   const path = ringsToPath(doc, mask, originX, originY);
   const type = maskTypeOf(mask);
+  const feather = Math.max(0, mask.maskFeather ?? 0);
+  const expand = mask.maskExpand ?? 0;
+  const softening = feather > 0 || expand !== 0;
   if (!path && type === 'geometry') return `${below}${above}`;
   clipIndex.value += 1;
-  if (type === 'geometry') {
+  if (type === 'geometry' && !softening) {
     const clipId = `groma-mask-${clipIndex.value}`;
     defs.items.push(`<clipPath id="${clipId}"><path d="${esc(path)}" fill-rule="evenodd" /></clipPath>`);
     return `${below}<g clip-path="url(#${clipId})">${above}</g>`;
   }
   const maskId = `groma-mask-${clipIndex.value}`;
-  const maskContent = emitNode(doc, mask, originX, originY, clipIndex, defs, true);
-  const maskType = type === 'alpha' ? 'alpha' : 'luminance';
+  const maskType = type === 'geometry' ? 'alpha' : type === 'alpha' ? 'alpha' : 'luminance';
+  let content = type === 'geometry' ? `<path d="${esc(path)}" fill="#ffffff" fill-rule="evenodd" />` : emitNode(doc, mask, originX, originY, clipIndex, defs, true);
+  if (softening) {
+    const filterId = `groma-mask-filter-${clipIndex.value}`;
+    const parts: string[] = [];
+    if (expand !== 0) {
+      parts.push(`<feMorphology operator="${expand > 0 ? 'dilate' : 'erode'}" radius="${Math.abs(expand)}" />`);
+    }
+    if (feather > 0) parts.push(`<feGaussianBlur stdDeviation="${feather}" />`);
+    defs.items.push(
+      `<filter id="${filterId}" x="-100000" y="-100000" width="200000" height="200000" color-interpolation-filters="sRGB">${parts.join('')}</filter>`,
+    );
+    content = `<g filter="url(#${filterId})">${content}</g>`;
+  }
   defs.items.push(
-    `<mask id="${maskId}" maskUnits="userSpaceOnUse" x="-100000" y="-100000" width="200000" height="200000" mask-type="${maskType}" style="mask-type:${maskType}">${maskContent}</mask>`,
+    `<mask id="${maskId}" maskUnits="userSpaceOnUse" x="-100000" y="-100000" width="200000" height="200000" mask-type="${maskType}" style="mask-type:${maskType}">${content}</mask>`,
   );
   return `${below}<g mask="url(#${maskId})">${above}</g>`;
 }

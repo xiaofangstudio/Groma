@@ -36,7 +36,10 @@ export function collectSelectionColors(doc: GromaDoc, ids: string[]): SelectionC
     for (const paint of node.fills ?? []) {
       if (paint.visible === false) continue;
       if (paint.type === 'solid') pushColor(map, paint.color, 'fills');
-      else for (const stop of paint.stops ?? []) pushColor(map, stop.color, 'stops');
+      else if (paint.type === 'pattern') {
+        pushColor(map, paint.color, 'fills');
+        pushColor(map, paint.background, 'fills');
+      } else for (const stop of paint.stops ?? []) pushColor(map, stop.color, 'stops');
     }
     for (const stroke of node.strokes ?? []) pushColor(map, stroke.color, 'strokes');
     for (const childId of node.children) walk(childId);
@@ -75,6 +78,17 @@ export function replaceColorInSubtree(
           if (paint.color.trim().toLowerCase() !== target) return paint;
           edited = true;
           return { ...paint, color: next };
+        }
+        if (paint.type === 'pattern') {
+          if (paint.color.trim().toLowerCase() !== target && paint.background.trim().toLowerCase() !== target) {
+            return paint;
+          }
+          edited = true;
+          return {
+            ...paint,
+            color: paint.color.trim().toLowerCase() === target ? next : paint.color,
+            background: paint.background.trim().toLowerCase() === target ? next : paint.background,
+          };
         }
         if (!paint.stops?.length) return paint;
         let changed = false;
@@ -125,6 +139,9 @@ export function countLayersWithColor(doc: GromaDoc, ids: string[], color: string
     const hit = (node.fills ?? []).some((paint) => {
       if (paint.visible === false) return false;
       if (paint.type === 'solid') return paint.color.trim().toLowerCase() === target;
+      if (paint.type === 'pattern') {
+        return paint.color.trim().toLowerCase() === target || paint.background.trim().toLowerCase() === target;
+      }
       return (paint.stops ?? []).some((stop) => stop.color.trim().toLowerCase() === target);
     }) || (node.strokes ?? []).some((stroke) => stroke.color.trim().toLowerCase() === target);
     if (hit) layers += 1;

@@ -1,4 +1,5 @@
 import type { GromaDoc, Paint, Style } from '../core/types';
+import { patternCssBackground } from '../core/pattern';
 
 export interface StyleToken {
   id: string;
@@ -21,6 +22,9 @@ function paintCss(paint: Paint, stacked = false): string {
   if (paint.type === 'solid') {
     const color = alpha(paint.color, paint.opacity);
     return stacked ? `linear-gradient(${color}, ${color})` : color;
+  }
+  if (paint.type === 'pattern') {
+    return patternCssBackground(paint).backgroundImage;
   }
   const stops = paint.stops
     .map((stop) => `${alpha(stop.color, stop.opacity * paint.opacity)} ${Math.round(stop.offset * 1000) / 10}%`)

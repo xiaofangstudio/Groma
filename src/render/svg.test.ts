@@ -522,4 +522,104 @@ describe('SVG 导出', () => {
     expect(result?.svg).toContain('fill="none"');
     expect(result?.svg).not.toContain('M 10 90 L 50 90 L 90 120 Z');
   });
+
+  it('蒙版羽化导出为 feGaussianBlur 的 alpha 蒙版', () => {
+    const doc = createDoc('SVG 蒙版羽化', 400, 300);
+    const page = doc.pages[0];
+    const frameId = doc.nodes[page.rootId].children[0];
+    const mask = { ...rectNode('mask-soft', frameId), isMask: true, maskFeather: 12 };
+    const content = { ...rectNode('mask-content', frameId), fills: [{ type: 'solid' as const, color: '#F2B705', opacity: 1 }] };
+    doc.nodes[mask.id] = mask;
+    doc.nodes[content.id] = content;
+    doc.nodes[frameId].children = [mask.id, content.id];
+
+    const result = renderFrameSvg(doc, frameId, false, 1);
+    expect(result?.svg).toContain('feGaussianBlur stdDeviation="12"');
+    expect(result?.svg).toContain('mask-type="alpha"');
+    expect(result?.svg).not.toContain('clip-path="url(#groma-mask-1)"');
+  });
+
+  it('蒙版扩展导出为 feMorphology，负数走 erode', () => {
+    const doc = createDoc('SVG 蒙版扩展', 400, 300);
+    const page = doc.pages[0];
+    const frameId = doc.nodes[page.rootId].children[0];
+    const mask = { ...rectNode('mask-grow', frameId), isMask: true, maskExpand: -8 };
+    const content = { ...rectNode('mask-content2', frameId) };
+    doc.nodes[mask.id] = mask;
+    doc.nodes[content.id] = content;
+    doc.nodes[frameId].children = [mask.id, content.id];
+
+    const result = renderFrameSvg(doc, frameId, false, 1);
+    expect(result?.svg).toContain('feMorphology operator="erode" radius="8"');
+  });
+
+  it('图案填充导出为 pattern 定义并铺底色', () => {
+    const doc = createDoc('SVG 图案', 400, 300);
+    const page = doc.pages[0];
+    const frameId = doc.nodes[page.rootId].children[0];
+    const node: SceneNode = {
+      ...rectNode('rect-pattern', frameId),
+      fills: [
+        {
+          type: 'pattern',
+          color: '#F2B705',
+          opacity: 1,
+          patternKind: 'dots',
+          patternSize: 24,
+          patternGap: 8,
+          patternAngle: 30,
+          background: '#221C00',
+        },
+      ],
+    };
+    doc.nodes[node.id] = node;
+    doc.nodes[frameId].children = [node.id];
+
+    const result = renderFrameSvg(doc, frameId, false, 1);
+    expect(result?.svg).toContain('patternUnits="userSpaceOnUse" width="24" height="24"');
+    expect(result?.svg).toContain('patternTransform="rotate(30)"');
+    expect(result?.svg).toContain('fill="#221C00"');
+    expect(result?.svg).toContain('fill="url(#groma-pattern-1)"');
+  });
+
+  it('条纹图案的粗细写进 pattern 内矩形宽度', () => {
+    const doc = createDoc('SVG 条纹', 400, 300);
+    const page = doc.pages[0];
+    const frameId = doc.nodes[page.rootId].children[0];
+    const node: SceneNode = {
+      ...rectNode('rect-stripes', frameId),
+      fills: [
+        {
+          type: 'pattern',
+          color: '#00A06A',
+          opacity: 0.8,
+          patternKind: 'stripes',
+          patternSize: 40,
+          patternGap: 7,
+          patternAngle: 0,
+          background: '#FFFFFF',
+        },
+      ],
+    };
+    doc.nodes[node.id] = node;
+    doc.nodes[frameId].children = [node.id];
+
+    const result = renderFrameSvg(doc, frameId, false, 1);
+    expect(result?.svg).toContain('<rect x="0" y="0" width="7" height="40" fill="#00A06A" />');
+    expect(result?.svg).toContain('fill-opacity="0.8"');
+  });
+
+  it('无羽化无扩展时几何蒙版仍走 clipPath', () => {
+    const doc = createDoc('SVG 硬边蒙版', 400, 300);
+    const page = doc.pages[0];
+    const frameId = doc.nodes[page.rootId].children[0];
+    const mask = { ...rectNode('mask-hard', frameId), isMask: true };
+    const content = { ...rectNode('mask-content3', frameId) };
+    doc.nodes[mask.id] = mask;
+    doc.nodes[content.id] = content;
+    doc.nodes[frameId].children = [mask.id, content.id];
+
+    const result = renderFrameSvg(doc, frameId, false, 1);
+    expect(result?.svg).toContain('<clipPath id="groma-mask-1">');
+  });
 });

@@ -1,4 +1,5 @@
 import type { Paint, PaintStop } from './types';
+import { isPatternPaint, patternCssBackground } from './pattern';
 
 export type GradientPaint =
   | Extract<Paint, { type: 'linear' }>
@@ -122,6 +123,14 @@ export function toGradientPaint<T extends GradientType>(
 export function toSolidPaint(paint: Paint | undefined, fallbackColor: string): Paint {
   if (!paint || paint.type === 'solid') {
     return paint ?? { type: 'solid', color: fallbackColor, opacity: 1 };
+  }
+  if (paint.type === 'pattern') {
+    return {
+      type: 'solid',
+      color: paint.color || fallbackColor,
+      opacity: clamp(paint.opacity, 0, 1),
+      visible: paint.visible,
+    };
   }
   const stop = paint.stops[0];
   return {
@@ -255,6 +264,10 @@ function toCssColor(color: string, opacity: number): string {
 }
 
 export function paintPreview(paint: Paint, w: number, h: number): string {
+  if (isPatternPaint(paint)) {
+    const { backgroundImage, backgroundSize } = patternCssBackground(paint);
+    return `${backgroundImage} left top / ${backgroundSize} repeat`;
+  }
   if (!isGradientPaint(paint)) return paint.color;
   const width = Math.max(1, finite(w, 1));
   const height = Math.max(1, finite(h, 1));

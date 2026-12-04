@@ -40,7 +40,21 @@ export type Paint =
       r: number;
       stops: PaintStop[];
       visible?: boolean;
+    }
+  | {
+      /** 图案平铺：颜色取 foreground，背景色单独铺底。 */
+      type: 'pattern';
+      color: string;
+      opacity: number;
+      patternKind: PatternKind;
+      patternSize: number;
+      patternGap: number;
+      patternAngle: number;
+      background: string;
+      visible?: boolean;
     };
+
+export type PatternKind = 'stripes' | 'dots' | 'grid' | 'checks' | 'diagonal';
 
 export type StrokeCap = 'butt' | 'round' | 'square';
 export type StrokeJoin = 'miter' | 'round' | 'bevel';
@@ -442,6 +456,10 @@ export interface SceneNode {
   isMask?: boolean;
   /** 蒙版取像素的方式；缺省 geometry 走快速轮廓裁切。 */
   maskType?: 'geometry' | 'alpha' | 'luminance';
+  /** 蒙版边缘羽化半径（像素）：0 为硬边。 */
+  maskFeather?: number;
+  /** 蒙版扩展：正数向外扩、负数向内收，单位像素。 */
+  maskExpand?: number;
   fills: Paint[];
   cornerRadius: number;
   /** 四角独立圆角，顺序左上/右上/右下/左下；缺省时所有角使用 cornerRadius。 */

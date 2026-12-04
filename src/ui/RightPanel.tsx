@@ -25,6 +25,7 @@ import {
   toSolidPaint,
   updateGradientStops,
 } from '../core/paint';
+import { isPatternPaint, PATTERN_KINDS, toPatternPaint } from '../core/pattern';
 import { dashForKind, dashKind, formatDash, parseDashInput, type DashKind } from '../core/stroke';
 import { countSharedPenVertices } from '../core/pen';
 import { maskEligibility, maskTypeOf } from '../core/mask';
@@ -705,6 +706,7 @@ const FILL_TYPES = [
   { type: 'solid', label: '纯色' },
   { type: 'linear', label: '线性' },
   { type: 'radial', label: '径向' },
+  { type: 'pattern', label: '图案' },
 ] as const;
 
 function FillEditor({
@@ -737,6 +739,7 @@ function FillEditor({
   function changeType(type: (typeof FILL_TYPES)[number]['type']) {
     if (type === currentType) return;
     if (type === 'solid') patchFill(toSolidPaint(fill, fallbackColor));
+    else if (type === 'pattern') patchFill(toPatternPaint(fill, fallbackColor));
     else patchFill(toGradientPaint(fill, type, fallbackColor, node.w, node.h));
   }
 
@@ -763,7 +766,15 @@ function FillEditor({
     setSelectedIndex(target);
   }
 
-  const fillName = (paint: Paint) => (paint.type === 'solid' ? '纯色' : paint.type === 'linear' ? '线性' : '径向');
+  const fillName = (paint: Paint) =>
+    paint.type === 'solid'
+      ? '纯色'
+      : paint.type === 'linear'
+        ? '线性'
+        : paint.type === 'radial'
+          ? '径向'
+          : '图案';
+  const pattern = isPatternPaint(fill) ? fill : null;
 
   return (
     <>
@@ -787,7 +798,13 @@ function FillEditor({
               >
                 <span className="fill-row-swatch" style={{ background: paintPreview(paint, node.w, node.h) }} />
                 <span className="fill-row-name">{fillName(paint)}</span>
-                <span className="fill-row-value">{paint.type === 'solid' ? paint.color.toUpperCase() : `${paint.stops.length} 色标`}</span>
+                <span className="fill-row-value">
+                  {paint.type === 'solid'
+                    ? paint.color.toUpperCase()
+                    : paint.type === 'pattern'
+                      ? `${PATTERN_KINDS.find((item) => item.kind === paint.patternKind)?.label ?? '图案'} ${paint.patternSize}px`
+                      : `${paint.stops.length} 色标`}
+                </span>
               </button>
               <button
                 type="button"
@@ -930,6 +947,63 @@ function FillEditor({
               ? '角度按顺时针计；Shift 按 15° 吸附，色标位置按渐变长度计算。'
               : '色标位置按半径比例计算。'}
           </p>
+        </>
+      ) : pattern ? (
+        <>
+          <div className="fill-type-switch pattern-kind-switch" role="group" aria-label="图案种类">
+            {PATTERN_KINDS.map((item) => (
+              <button
+                key={item.kind}
+                type="button"
+                className={`fill-type-btn${pattern.patternKind === item.kind ? ' is-on' : ''}`}
+                disabled={node.locked}
+                onClick={() => patchFill({ ...pattern, patternKind: item.kind })}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+          <div className="field-grid auto-layout-numbers">
+            <NumField
+              label="单元"
+              value={pattern.patternSize}
+              min={4}
+              max={512}
+              disabled={node.locked}
+              onCommit={(n) => patchFill({ ...pattern, patternSize: n })}
+            />
+            <NumField
+              label="粗细"
+              value={pattern.patternGap}
+              min={0.5}
+              max={512}
+              disabled={node.locked}
+              onCommit={(n) => patchFill({ ...pattern, patternGap: n })}
+            />
+            <NumField
+              label="角度"
+              value={pattern.patternAngle}
+              min={-360}
+              max={360}
+              disabled={node.locked}
+              onCommit={(n) => patchFill({ ...pattern, patternAngle: n })}
+            />
+          </div>
+          <p className="ins-note">前景色</p>
+          <ColorField
+            color={pattern.color}
+            opacity={pattern.opacity}
+            disabled={node.locked}
+            onCommit={(hex) => patchFill({ ...pattern, color: hex })}
+            onOpacity={(value) => patchFill({ ...pattern, opacity: value })}
+          />
+          <p className="ins-note">底色</p>
+          <ColorField
+            color={pattern.background}
+            opacity={1}
+            disabled={node.locked}
+            onCommit={(hex) => patchFill({ ...pattern, background: hex })}
+          />
         </>
       ) : (
         <ColorField
@@ -3739,6 +3813,29 @@ function ShapeInspector({ node }: { node: SceneNode }) {
             <span>{node.isMask ? '取消蒙版' : '用作蒙版'}</span>
           </button>
           {node.isMask && (
+            <>
+              <div className="field-grid auto-layout-numbers">
+                <NumField
+                  label="羽化"
+                  value={node.maskFeather ?? 0}
+                  min={0}
+                  max={512}
+                  disabled={node.locked}
+                  onCommit={(n) => editor.applyPatch(node.id, { maskFeather: n > 0 ? n : undefined })}
+                />
+                <NumField
+                  label="扩展"
+                  value={node.maskExpand ?? 0}
+                  min={-512}
+                  max={512}
+                  disabled={node.locked}
+                  onCommit={(n) => editor.applyPatch(node.id, { maskExpand: n !== 0 ? n : undefined })}
+                />
+              </div>
+              <div className="ins-hint">羽化柔化蒙版边缘；扩展为正向外扩、为负向内收，单位像素。</div>
+            </>
+          )}
+          {node.isMask && (
             <div className="fill-type-switch mask-type-switch" role="group" aria-label="蒙版类型">
               {([
                 ['geometry', '轮廓'],
@@ -3765,7 +3862,11 @@ function ShapeInspector({ node }: { node: SceneNode }) {
           )}
           <div className={`ins-hint mask-hint${!node.isMask && !maskState.ok ? ' is-blocked' : ''}`}>
             {node.isMask
-              ? `已作为蒙版，裁切上方 ${maskState.aboveIds?.length ?? 0} 个图层`
+              ? `已作为蒙版，裁切上方 ${maskState.aboveIds?.length ?? 0} 个图层${
+                  (node.maskFeather ?? 0) > 0
+                    ? ` · 羽化 ${Math.round(node.maskFeather ?? 0)}`
+                    : ''
+                }${(node.maskExpand ?? 0) !== 0 ? ` · 扩展 ${Math.round(node.maskExpand ?? 0)}` : ''}`
               : maskState.ok
                 ? '将裁切同容器中位于其上方的图层'
                 : maskState.reason}
