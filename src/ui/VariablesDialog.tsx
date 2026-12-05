@@ -4,6 +4,7 @@ import { activeModeId, canAliasVariable, VARIABLE_PROP_LABEL, variableById, vari
 import { buildVariableExportCsv, buildVariableExportJson, parseVariableFile } from '../core/variablePort';
 import { exportTextFile } from '../io/project';
 import type { VariableType } from '../core/types';
+import { ColorPopover } from './ColorPicker';
 
 const VARIABLE_TYPES: VariableType[] = ['color', 'number', 'string', 'boolean'];
 
@@ -14,6 +15,7 @@ export function VariablesDialog({ onClose }: { onClose: () => void }) {
   const [newVarName, setNewVarName] = useState('');
   const [newVarType, setNewVarType] = useState<VariableType>('color');
   const [newModeName, setNewModeName] = useState('');
+  const [picker, setPicker] = useState<{ rect: DOMRect; collectionId: string; variableId: string } | null>(null);
   const [notice, setNotice] = useState<{ kind: 'ok' | 'warn'; text: string } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const collection = (selectedId ? s.doc.variables?.[selectedId] : null) ?? collections[0] ?? null;
@@ -236,12 +238,24 @@ export function VariablesDialog({ onClose }: { onClose: () => void }) {
                               </span>
                             ) : variable.type === 'color' ? (
                               <span className="variables-color">
-                                <input
-                                  type="color"
-                                  value={typeof value === 'string' ? value : '#2563EB'}
+                                <button
+                                  type="button"
+                                  className="color-swatch variables-swatch"
                                   aria-label={`${variable.name} 颜色`}
-                                  onChange={(e) => editor.setVariableValue(collection.id, variable.id, activeMode, e.currentTarget.value)}
-                                />
+                                  title="打开取色器"
+                                  onClick={(event) =>
+                                    setPicker({
+                                      rect: event.currentTarget.getBoundingClientRect(),
+                                      collectionId: collection.id,
+                                      variableId: variable.id,
+                                    })
+                                  }
+                                >
+                                  <span
+                                    className="color-swatch-fill"
+                                    style={{ background: typeof value === 'string' ? value : '#2563EB' }}
+                                  />
+                                </button>
                                 <code>{typeof value === 'string' ? value : ''}</code>
                               </span>
                             ) : variable.type === 'number' ? (
@@ -330,6 +344,22 @@ export function VariablesDialog({ onClose }: { onClose: () => void }) {
           <span className="variables-foot-count">{collections.length} 集合</span>
         </div>
       </div>
+      {picker ? (
+        <ColorPopover
+          anchor={picker.rect}
+          color={(() => {
+            const col = s.doc.variables?.[picker.collectionId];
+            const raw = col ? variableValue(s.doc, picker.variableId, activeModeId(s.doc, col)) : null;
+            return typeof raw === 'string' ? raw : '#2563EB';
+          })()}
+          onCommit={(hex) => {
+            const col = s.doc.variables?.[picker.collectionId];
+            if (!col) return;
+            editor.setVariableValue(picker.collectionId, picker.variableId, activeModeId(s.doc, col), hex);
+          }}
+          onClose={() => setPicker(null)}
+        />
+      ) : null}
     </div>
   );
 }
