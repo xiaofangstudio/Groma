@@ -5,6 +5,7 @@ import { buildVariableExportCsv, buildVariableExportJson, parseVariableFile } fr
 import { exportTextFile } from '../io/project';
 import type { VariableType } from '../core/types';
 import { ColorPopover } from './ColorPicker';
+import { FloatingWindow } from './FloatingWindow';
 
 const VARIABLE_TYPES: VariableType[] = ['color', 'number', 'string', 'boolean'];
 
@@ -93,14 +94,13 @@ export function VariablesDialog({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <div className="modal-backdrop" onMouseDown={onClose}>
-      <div
-        className="modal-card variables-card"
-        role="dialog"
-        aria-modal="true"
-        aria-label="变量与 Mode"
-        onMouseDown={(e) => e.stopPropagation()}
-      >
+    <FloatingWindow
+      storageKey="groma.window.variables"
+      defaultSize={{ w: 760, h: 520 }}
+      minSize={{ w: 600, h: 340 }}
+      cascade={1}
+    >
+      <div className="modal-card variables-card" aria-label="变量与 Mode">
         <div className="variables-head">
           <div>
             <div className="dialog-title">变量</div>
@@ -360,6 +360,6 @@ export function VariablesDialog({ onClose }: { onClose: () => void }) {
           onClose={() => setPicker(null)}
         />
       ) : null}
-    </div>
+    </FloatingWindow>
   );
 }

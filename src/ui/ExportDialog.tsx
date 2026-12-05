@@ -14,6 +14,7 @@ import {
 } from '../io/deviceFrame';
 import { renderFramedImage } from '../io/deviceFrameRaster';
 import type { GromaDoc, Page, SceneNode } from '../core/types';
+import { FloatingWindow } from './FloatingWindow';
 
 function pickTarget(doc: GromaDoc, page: Page, selectedId: string | null): SceneNode | null {
   if (selectedId) {
@@ -251,8 +252,13 @@ export function ExportDialog({ onClose, onDone }: Props) {
   }
 
   return (
-    <div className="modal-backdrop" onMouseDown={() => !busy && onClose()}>
-      <div className="modal-card export-card" role="dialog" aria-modal="true" aria-label="导出画板" onMouseDown={(e) => e.stopPropagation()}>
+    <FloatingWindow
+      storageKey="groma.window.export"
+      defaultSize={{ w: 460, h: 620 }}
+      minSize={{ w: 400, h: 420 }}
+      cascade={0}
+    >
+      <div className="modal-card export-card" aria-label="导出画板">
         <div className="dialog-title">导出</div>
         <div className="dialog-sub">
           {single
@@ -431,6 +437,6 @@ export function ExportDialog({ onClose, onDone }: Props) {
           </button>
         </div>
       </div>
-    </div>
+    </FloatingWindow>
   );
 }

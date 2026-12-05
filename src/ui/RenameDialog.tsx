@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { editor, useEditor } from '../state/editor';
 import { buildLayerNames, matchLayerName } from '../core/rename';
 import { topLevelSelection } from '../core/geometry';
+import { FloatingWindow } from './FloatingWindow';
 
 export function RenameDialog({ onClose }: { onClose: () => void }) {
   const s = useEditor();
@@ -34,14 +35,13 @@ export function RenameDialog({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <div className="modal-backdrop" onMouseDown={onClose}>
-      <div
-        className="modal-card rename-card"
-        role="dialog"
-        aria-modal="true"
-        aria-label="重命名图层"
-        onMouseDown={(e) => e.stopPropagation()}
-      >
+    <FloatingWindow
+      storageKey="groma.window.rename"
+      defaultSize={{ w: 488, h: 456 }}
+      minSize={{ w: 400, h: 360 }}
+      cascade={4}
+    >
+      <div className="modal-card rename-card" aria-label="重命名图层">
         <div className="rename-head">
           <div>
             <div className="dialog-title">重命名 {matchedIds.length} 个图层</div>
@@ -123,6 +123,6 @@ export function RenameDialog({ onClose }: { onClose: () => void }) {
           </button>
         </div>
       </div>
-    </div>
+    </FloatingWindow>
   );
 }

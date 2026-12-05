@@ -12,6 +12,7 @@ import {
 import type { GromaDoc, Page } from '../core/types';
 import { diffDocs, diffSummary } from '../core/diff';
 import { drawPageThumbnail } from '../render/draw';
+import { FloatingWindow } from './FloatingWindow';
 
 const PREVIEW_W = 416;
 const PREVIEW_H = 234;
@@ -212,14 +213,13 @@ export function VersionHistory({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <div className="modal-backdrop" onMouseDown={() => !busy && onClose()}>
-      <div
-        className="modal-card version-card"
-        role="dialog"
-        aria-modal="true"
-        aria-label="版本历史"
-        onMouseDown={(e) => e.stopPropagation()}
-      >
+    <FloatingWindow
+      storageKey="groma.window.version"
+      defaultSize={{ w: 780, h: 560 }}
+      minSize={{ w: 620, h: 380 }}
+      cascade={2}
+    >
+      <div className="modal-card version-card" aria-label="版本历史">
         <div className="version-head">
           <div>
             <div className="dialog-title">版本历史</div>
@@ -377,6 +377,6 @@ export function VersionHistory({ onClose }: { onClose: () => void }) {
           </div>
         </div>
       </div>
-    </div>
+    </FloatingWindow>
   );
 }

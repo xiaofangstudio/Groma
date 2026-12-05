@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { editor, useEditor } from '../state/editor';
 import { countOccurrences } from '../core/findReplace';
+import { FloatingWindow } from './FloatingWindow';
 
 export function FindReplaceDialog({ onClose }: { onClose: () => void }) {
   const s = useEditor();
@@ -53,14 +54,13 @@ export function FindReplaceDialog({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <div className="modal-backdrop" onMouseDown={onClose}>
-      <div
-        className="modal-card find-card"
-        role="dialog"
-        aria-modal="true"
-        aria-label="查找替换文本"
-        onMouseDown={(e) => e.stopPropagation()}
-      >
+    <FloatingWindow
+      storageKey="groma.window.find"
+      defaultSize={{ w: 464, h: 244 }}
+      minSize={{ w: 380, h: 224 }}
+      cascade={3}
+    >
+      <div className="modal-card find-card" aria-label="查找替换文本">
         <div className="rename-head">
           <div>
             <div className="dialog-title">查找替换文本</div>
@@ -157,6 +157,6 @@ export function FindReplaceDialog({ onClose }: { onClose: () => void }) {
           </button>
         </div>
       </div>
-    </div>
+    </FloatingWindow>
   );
 }

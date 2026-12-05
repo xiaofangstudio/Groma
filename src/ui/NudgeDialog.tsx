@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { editor } from '../state/editor';
+import { FloatingWindow } from './FloatingWindow';
 
 export function NudgeDialog({ onClose }: { onClose: () => void }) {
   const initial = editor.getNudges();
@@ -12,8 +13,13 @@ export function NudgeDialog({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <div className="modal-backdrop" onMouseDown={onClose}>
-      <div className="modal-card nudge-card" role="dialog" aria-modal="true" aria-label="微调步长" onMouseDown={(e) => e.stopPropagation()}>
+    <FloatingWindow
+      storageKey="groma.window.nudge"
+      defaultSize={{ w: 436, h: 172 }}
+      minSize={{ w: 360, h: 156 }}
+      cascade={5}
+    >
+      <div className="modal-card nudge-card" aria-label="微调步长">
         <div className="rename-head">
           <div>
             <div className="dialog-title">微调步长</div>
@@ -63,6 +69,6 @@ export function NudgeDialog({ onClose }: { onClose: () => void }) {
           </button>
         </div>
       </div>
-    </div>
+    </FloatingWindow>
   );
 }

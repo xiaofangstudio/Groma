@@ -4447,6 +4447,107 @@ body.is-scrubbing-number {
   animation: modal-fade var(--dur-180) var(--ease) both;
 }
 
+/* 浮动窗口：生产力软件的弹层都做成可拖动、可拉伸的独立窗口，不铺遮罩、不挡画布 */
+.float-window {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: var(--r-xl);
+  background: var(--bg-panel);
+  box-shadow:
+    0 22px 56px rgba(34, 28, 0, 0.2),
+    0 3px 10px rgba(34, 28, 0, 0.08);
+  animation: modal-pop var(--dur-180) var(--ease) both;
+}
+
+.float-window-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: inherit;
+}
+
+/* 卡片在窗口里只负责排版，尺寸交给窗口 */
+.float-window .modal-card {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border-radius: inherit;
+  box-shadow: none;
+  animation: none;
+}
+
+.float-window .modal-card:not(.export-card):not(.find-card):not(.rename-card):not(.nudge-card) {
+  overflow: hidden;
+}
+
+/* 窗口拉小的时候，正文自己滚，按钮区留在底部 */
+.float-window .export-body,
+.float-window .rename-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.float-window .modal-actions {
+  margin-top: auto;
+  flex: 0 0 auto;
+}
+
+/* 窗口变矮时不要把两侧栏撑破 */
+.float-window .variables-body {
+  min-height: 0;
+}
+
+/* 标题区可拖，手型提示；按钮恢复指针 */
+.float-window .variables-head,
+.float-window .version-head,
+.float-window .rename-head,
+.float-window .about-head,
+.float-window .export-card > .dialog-title {
+  cursor: grab;
+}
+
+.float-window .variables-head:active,
+.float-window .version-head:active,
+.float-window .rename-head:active,
+.float-window .about-head:active,
+.float-window .export-card > .dialog-title:active {
+  cursor: grabbing;
+}
+
+.float-window button,
+.float-window input,
+.float-window select,
+.float-window textarea,
+.float-window label {
+  cursor: default;
+}
+
+.float-resize {
+  position: absolute;
+  z-index: 3;
+  touch-action: none;
+}
+
+.float-resize-grip {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 12px;
+  height: 12px;
+  border-right: 2px solid var(--line-strong);
+  border-bottom: 2px solid var(--line-strong);
+  border-bottom-right-radius: 3px;
+  opacity: 0.7;
+  pointer-events: none;
+}
+
 .modal-card {
   width: min(376px, calc(100vw - 48px));
   padding: 26px;

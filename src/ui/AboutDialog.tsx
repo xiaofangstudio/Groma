@@ -1,11 +1,18 @@
+import { FloatingWindow } from './FloatingWindow';
+
 interface Props {
   onClose: () => void;
 }
 
 export function AboutDialog({ onClose }: Props) {
   return (
-    <div className="modal-backdrop" onMouseDown={onClose}>
-      <div className="modal-card" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="关于 Groma">
+    <FloatingWindow
+      storageKey="groma.window.about"
+      defaultSize={{ w: 392, h: 306 }}
+      minSize={{ w: 320, h: 264 }}
+      cascade={6}
+    >
+      <div className="modal-card" aria-label="关于 Groma">
         <div className="about-head">
           <img src="/groma-icon.png" alt="" draggable={false} />
           <div>
@@ -23,6 +30,6 @@ export function AboutDialog({ onClose }: Props) {
           <button className="btn btn-primary" onClick={onClose}>关闭</button>
         </div>
       </div>
-    </div>
+    </FloatingWindow>
   );
 }
