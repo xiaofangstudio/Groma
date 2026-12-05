@@ -4470,6 +4470,96 @@ body.is-scrubbing-number {
   border-radius: inherit;
 }
 
+/* 所有浮动窗口共用的标题栏：标题在左，操作与关闭统一在右 */
+.float-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 0 0 auto;
+  padding: 11px 12px 10px 18px;
+  border-bottom: 1px solid var(--line);
+  border-radius: var(--r-xl) var(--r-xl) 0 0;
+  background: var(--bg-panel);
+  cursor: grab;
+  user-select: none;
+}
+
+.float-head:active {
+  cursor: grabbing;
+}
+
+.float-head-text {
+  min-width: 0;
+}
+
+.float-title {
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 22px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.float-sub {
+  overflow: hidden;
+  margin-top: 1px;
+  color: var(--ink-muted);
+  font-size: var(--fs-11);
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.float-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+.float-win-btn {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  min-height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink-muted);
+}
+
+.float-win-btn:hover {
+  background: var(--bg-app);
+  color: var(--ink);
+}
+
+.float-win-btn.float-close:hover {
+  background: #fbe9e7;
+  color: #b3261e;
+}
+
+.about-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.about-brand img {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+}
+
 /* 卡片在窗口里只负责排版，尺寸交给窗口 */
 .float-window .modal-card {
   width: 100%;

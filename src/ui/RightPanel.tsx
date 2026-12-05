@@ -1061,6 +1061,7 @@ function ImageFillEditor({ node }: { node: SceneNode }) {
         focusX: fill?.focusX ?? 0.5,
         focusY: fill?.focusY ?? 0.5,
         opacity: fill?.opacity ?? 1,
+        tileScale: fill?.tileScale ?? 100,
       },
     });
     setOpen(false);
@@ -1124,6 +1125,7 @@ function ImageFillEditor({ node }: { node: SceneNode }) {
             {[
               { value: 'fill' as const, label: '铺满' },
               { value: 'fit' as const, label: '适应' },
+              { value: 'tile' as const, label: '平铺' },
             ].map((item) => (
               <button
                 key={item.value}
@@ -1137,22 +1139,53 @@ function ImageFillEditor({ node }: { node: SceneNode }) {
             ))}
           </div>
           <div className="field-grid text-meta">
-            <NumField
-              label="焦点X"
-              value={Math.round(fill.focusX * 100)}
-              min={0}
-              max={100}
-              disabled={node.locked}
-              onCommit={(value) => editor.applyPatch(node.id, { imageFill: { ...fill, focusX: value / 100 } })}
-            />
-            <NumField
-              label="焦点Y"
-              value={Math.round(fill.focusY * 100)}
-              min={0}
-              max={100}
-              disabled={node.locked}
-              onCommit={(value) => editor.applyPatch(node.id, { imageFill: { ...fill, focusY: value / 100 } })}
-            />
+            {fill.mode === 'tile' ? (
+              <>
+                <NumField
+                  label="单元 %"
+                  value={Math.round(fill.tileScale ?? 100)}
+                  min={5}
+                  max={800}
+                  disabled={node.locked}
+                  onCommit={(value) => editor.applyPatch(node.id, { imageFill: { ...fill, tileScale: value } })}
+                />
+                <NumField
+                  label="偏移X"
+                  value={Math.round(fill.focusX * 100)}
+                  min={0}
+                  max={100}
+                  disabled={node.locked}
+                  onCommit={(value) => editor.applyPatch(node.id, { imageFill: { ...fill, focusX: value / 100 } })}
+                />
+                <NumField
+                  label="偏移Y"
+                  value={Math.round(fill.focusY * 100)}
+                  min={0}
+                  max={100}
+                  disabled={node.locked}
+                  onCommit={(value) => editor.applyPatch(node.id, { imageFill: { ...fill, focusY: value / 100 } })}
+                />
+              </>
+            ) : (
+              <>
+                <NumField
+                  label="焦点X"
+                  value={Math.round(fill.focusX * 100)}
+                  min={0}
+                  max={100}
+                  disabled={node.locked}
+                  onCommit={(value) => editor.applyPatch(node.id, { imageFill: { ...fill, focusX: value / 100 } })}
+                />
+                <NumField
+                  label="焦点Y"
+                  value={Math.round(fill.focusY * 100)}
+                  min={0}
+                  max={100}
+                  disabled={node.locked}
+                  onCommit={(value) => editor.applyPatch(node.id, { imageFill: { ...fill, focusY: value / 100 } })}
+                />
+              </>
+            )}
           </div>
         </>
       ) : fill ? (

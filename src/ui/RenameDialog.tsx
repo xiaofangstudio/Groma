@@ -37,20 +37,14 @@ export function RenameDialog({ onClose }: { onClose: () => void }) {
   return (
     <FloatingWindow
       storageKey="groma.window.rename"
-      defaultSize={{ w: 488, h: 456 }}
-      minSize={{ w: 400, h: 360 }}
+      title={`重命名 ${matchedIds.length} 个图层`}
+      subtitle={`用 {name} 带原名，{n} 升序、{N} 降序编号；留空不会改名。`}
+      onClose={onClose}
+      defaultSize={{ w: 488, h: 470 }}
+      minSize={{ w: 400, h: 372 }}
       cascade={4}
     >
       <div className="modal-card rename-card" aria-label="重命名图层">
-        <div className="rename-head">
-          <div>
-            <div className="dialog-title">重命名 {matchedIds.length} 个图层</div>
-            <div className="dialog-sub">用 {'{name}'} 带原名，{'{n}'} 升序、{'{N}'} 降序编号；留空不会改名。</div>
-          </div>
-          <button className="dialog-close" type="button" aria-label="关闭重命名面板" onClick={onClose}>
-            ×
-          </button>
-        </div>
 
         <div className="rename-body">
           <div className="rename-preview" aria-label="改名预览">
@@ -115,9 +109,6 @@ export function RenameDialog({ onClose }: { onClose: () => void }) {
         </div>
 
         <div className="modal-actions">
-          <button type="button" className="btn" onClick={onClose}>
-            取消
-          </button>
           <button type="button" className="btn btn-primary" disabled={!ready} onClick={apply}>
             重命名
           </button>

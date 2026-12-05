@@ -838,7 +838,9 @@ function validateNode(node: SceneNode, key: string, assets: Record<string, Image
       !isRecord(fill) ||
       typeof fill.assetId !== 'string' ||
       !assets[fill.assetId] ||
-      (fill.mode !== 'fill' && fill.mode !== 'fit') ||
+      (fill.mode !== 'fill' && fill.mode !== 'fit' && fill.mode !== 'tile') ||
+      (fill.tileScale !== undefined &&
+        (!isFiniteNumber(fill.tileScale) || fill.tileScale < 5 || fill.tileScale > 800)) ||
       !isFiniteNumber(fill.focusX) ||
       !isFiniteNumber(fill.focusY) ||
       fill.focusX < 0 ||

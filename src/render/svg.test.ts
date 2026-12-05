@@ -286,6 +286,40 @@ describe('SVG 导出', () => {
     expect(result?.svg).toContain('width="200" height="100"');
   });
 
+  it('图片平铺输出 pattern 与重复单元', async () => {
+    const doc = createDoc('SVG 图片平铺', 200, 120);
+    const page = doc.pages[0];
+    const frameId = doc.nodes[page.rootId].children[0];
+    const dataUrl = 'data:image/png;base64,CCCC';
+    const asset = {
+      id: 'asset-tile',
+      name: '平铺.png',
+      mime: 'image/png',
+      file: 'assets/平铺.png',
+      w: 400,
+      h: 200,
+      bytes: 3,
+    };
+    doc.assets = { 'asset-tile': asset };
+    await registerImageAsset(asset, dataUrl);
+    doc.nodes['rect-tile'] = {
+      ...rectNode('rect-tile', frameId),
+      x: 20,
+      y: 20,
+      w: 100,
+      h: 100,
+      fills: [{ type: 'solid', color: '#D9D9D9', opacity: 1 }],
+      imageFill: { assetId: 'asset-tile', mode: 'tile', focusX: 0, focusY: 0, opacity: 1, tileScale: 50 },
+    };
+    doc.nodes[frameId].children = ['rect-tile'];
+
+    const result = renderFrameSvg(doc, frameId, false, 1);
+    expect(result?.svg).toContain('<pattern');
+    expect(result?.svg).toContain('patternUnits="userSpaceOnUse"');
+    expect(result?.svg).toContain('width="200" height="100"');
+    expect(result?.svg).toContain('fill="url(#groma-image-tile-');
+  });
+
   it('图片裁剪用嵌套 SVG 只截取源图区域', async () => {
     const doc = createDoc('SVG 裁剪', 200, 120);
     const page = doc.pages[0];

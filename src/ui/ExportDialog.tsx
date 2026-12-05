@@ -254,17 +254,20 @@ export function ExportDialog({ onClose, onDone }: Props) {
   return (
     <FloatingWindow
       storageKey="groma.window.export"
+      title="导出"
+      subtitle={
+        single
+          ? `${single.type === 'section' ? '区块' : single.type === 'slice' ? '切片' : single.type === 'frame' ? '画板' : '图层'} · ${single.name}`
+          : `本页 ${targets.length} 个画板/区块/切片`
+      }
+      onClose={() => {
+        if (!busy) onClose();
+      }}
       defaultSize={{ w: 460, h: 620 }}
       minSize={{ w: 400, h: 420 }}
       cascade={0}
     >
       <div className="modal-card export-card" aria-label="导出画板">
-        <div className="dialog-title">导出</div>
-        <div className="dialog-sub">
-          {single
-            ? `${single.type === 'section' ? '区块' : single.type === 'slice' ? '切片' : single.type === 'frame' ? '画板' : '图层'} · ${single.name}`
-            : `本页 ${targets.length} 个画板/区块/切片`}
-        </div>
 
         <div className="export-body">
           <div className="export-section">
@@ -431,7 +434,6 @@ export function ExportDialog({ onClose, onDone }: Props) {
         </div>
 
         <div className="modal-actions export-actions">
-          <button className="btn btn-quiet" onClick={onClose} disabled={busy}>取消</button>
           <button className="btn btn-primary" onClick={() => void run()} disabled={busy || targets.length === 0} autoFocus>
             {busy ? '导出中…' : zip && canZip ? `打包 ${targets.length} 个` : targets.length > 1 ? `导出 ${targets.length} 个` : '导出'}
           </button>

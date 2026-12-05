@@ -56,22 +56,14 @@ export function FindReplaceDialog({ onClose }: { onClose: () => void }) {
   return (
     <FloatingWindow
       storageKey="groma.window.find"
-      defaultSize={{ w: 464, h: 244 }}
-      minSize={{ w: 380, h: 224 }}
+      title="查找替换文本"
+      subtitle={find.trim() ? `命中 ${result.total} 处 · ${result.hits.length} 个文本图层` : '在当前页或选中子树里替换文本内容'}
+      onClose={onClose}
+      defaultSize={{ w: 464, h: 262 }}
+      minSize={{ w: 380, h: 240 }}
       cascade={3}
     >
       <div className="modal-card find-card" aria-label="查找替换文本">
-        <div className="rename-head">
-          <div>
-            <div className="dialog-title">查找替换文本</div>
-            <div className="dialog-sub">
-              {find.trim() ? `命中 ${result.total} 处 · ${result.hits.length} 个文本图层` : '在当前页或选中子树里替换文本内容'}
-            </div>
-          </div>
-          <button className="dialog-close" type="button" aria-label="关闭查找替换" onClick={onClose}>
-            ×
-          </button>
-        </div>
 
         <div className="rename-body">
           <label className="rename-input">
@@ -146,9 +138,6 @@ export function FindReplaceDialog({ onClose }: { onClose: () => void }) {
         </div>
 
         <div className="modal-actions">
-          <button type="button" className="btn" onClick={onClose}>
-            关闭
-          </button>
           <button type="button" className="btn" disabled={!find.trim() || result.total === 0} onClick={() => apply(true)}>
             替换一处
           </button>

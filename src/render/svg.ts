@@ -185,6 +185,13 @@ function imageFillMarkup(
   defs.seq += 1;
   const clipId = `groma-image-fill-${defs.seq}`;
   defs.items.push(`<clipPath id="${clipId}">${clipBody}</clipPath>`);
+  if (fill.mode === 'tile') {
+    const patternId = `groma-image-tile-${defs.seq}`;
+    defs.items.push(
+      `<pattern id="${patternId}" patternUnits="userSpaceOnUse" x="${n(box.x)}" y="${n(box.y)}" width="${n(box.w)}" height="${n(box.h)}"><image x="0" y="0" width="${n(box.w)}" height="${n(box.h)}" href="${esc(dataUrl)}" preserveAspectRatio="none" /></pattern>`,
+    );
+    return `<g clip-path="url(#${clipId})"><rect x="0" y="0" width="${n(boxW)}" height="${n(boxH)}" fill="url(#${patternId})"${fill.opacity < 1 ? ` opacity="${n(fill.opacity)}"` : ''} /></g>`;
+  }
   return `<g clip-path="url(#${clipId})"><image x="${n(box.x)}" y="${n(box.y)}" width="${n(box.w)}" height="${n(box.h)}" href="${esc(dataUrl)}" preserveAspectRatio="none"${fill.opacity < 1 ? ` opacity="${n(fill.opacity)}"` : ''} /></g>`;
 }
 

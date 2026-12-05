@@ -10,6 +10,11 @@ export interface FloatSize {
 interface FloatingWindowProps {
   /** 记住位置与尺寸的键，同一面板下次打开回到上次的地方 */
   storageKey: string;
+  title: string;
+  subtitle?: string;
+  /** 标题栏右侧、关闭按钮左侧的操作 */
+  actions?: ReactNode;
+  onClose?: () => void;
   defaultSize: FloatSize;
   minSize?: FloatSize;
   /** 逐个打开时向右下错开，避免完全重叠 */
@@ -76,14 +81,27 @@ function isInteractive(target: EventTarget | null): boolean {
  * 生产力软件里的浮动窗口：不铺遮罩、不挡画布，标题区域可拖动，四边与四角可拉伸，
  * 位置尺寸按 storageKey 记住。内容里的弹窗卡片照旧渲染，只把外层壳换掉。
  */
-export function FloatingWindow({ storageKey, defaultSize, minSize, cascade = 0, className, children }: FloatingWindowProps) {
+export function FloatingWindow({
+  storageKey,
+  title,
+  subtitle,
+  actions,
+  onClose,
+  defaultSize,
+  minSize,
+  cascade = 0,
+  className,
+  children,
+}: FloatingWindowProps) {
   const min = minSize ?? { w: 320, h: 180 };
   const [geo, setGeo] = useState<Geometry>(() => clampGeometry(readGeometry(storageKey, defaultSize, cascade), min));
   const [z, setZ] = useState(() => (zCounter += 1));
+  const [restore, setRestore] = useState<Geometry | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<{ mode: string; startX: number; startY: number; base: Geometry } | null>(null);
   const geoRef = useRef(geo);
   geoRef.current = geo;
+  const maximized = restore !== null;
 
   useLayoutEffect(() => {
     // 第一次布局后按真实视口再钳一次，防止上次在小窗口存的尺寸撑出屏幕
@@ -166,6 +184,16 @@ export function FloatingWindow({ storageKey, defaultSize, minSize, cascade = 0, 
     target.addEventListener('pointercancel', end);
   }
 
+  function toggleMaximize() {
+    if (restore) {
+      setGeo(clampGeometry(restore, min));
+      setRestore(null);
+      return;
+    }
+    setRestore(geoRef.current);
+    setGeo({ x: INSET, y: INSET, w: window.innerWidth - INSET * 2, h: window.innerHeight - INSET * 2 });
+  }
+
   const handles: Array<{ mode: string; style: React.CSSProperties }> = [
     { mode: 'n', style: { top: 0, left: EDGE, right: EDGE, height: EDGE, cursor: 'ns-resize' } },
     { mode: 's', style: { bottom: 0, left: EDGE, right: EDGE, height: EDGE, cursor: 'ns-resize' } },
@@ -183,21 +211,59 @@ export function FloatingWindow({ storageKey, defaultSize, minSize, cascade = 0, 
       className={`float-window${className ? ` ${className}` : ''}`}
       style={{ left: geo.x, top: geo.y, width: geo.w, height: geo.h, zIndex: z }}
       role="dialog"
-      aria-label={className ?? '浮动窗口'}
+      aria-label={title}
       onPointerDownCapture={() => {
         if (zCounter === z) return;
         zCounter += 1;
         setZ(zCounter);
       }}
       onPointerDown={(event) => {
-        if (dragRef.current) return;
-        const rect = rootRef.current?.getBoundingClientRect();
-        if (!rect) return;
-        if (event.clientY - rect.top > 64) return;
+        if (dragRef.current || maximized) return;
+        if (!(event.target instanceof Element) || !event.target.closest('.float-head')) return;
         if (isInteractive(event.target)) return;
         begin('move', event);
       }}
     >
+      <div
+        className="float-head"
+        onDoubleClick={(event) => {
+          if (event.target instanceof Element && event.target.closest('button')) return;
+          toggleMaximize();
+        }}
+      >
+        <div className="float-head-text">
+          <div className="float-title">{title}</div>
+          {subtitle ? <div className="float-sub">{subtitle}</div> : null}
+        </div>
+        <div className="float-head-actions">
+          {actions}
+          <button
+            type="button"
+            className="float-win-btn"
+            title={maximized ? '还原窗口' : '最大化'}
+            aria-label={maximized ? '还原窗口' : '最大化'}
+            onClick={toggleMaximize}
+          >
+            {maximized ? (
+              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+                <rect x="1" y="3" width="7" height="7" rx="1" fill="none" stroke="currentColor" strokeWidth="1.2" />
+                <path d="M4 3V2.2A1.2 1.2 0 0 1 5.2 1H10a1 1 0 0 1 1 1v4.8A1.2 1.2 0 0 1 9.8 8H9" fill="none" stroke="currentColor" strokeWidth="1.2" />
+              </svg>
+            ) : (
+              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+                <rect x="1.6" y="1.6" width="8.8" height="8.8" rx="1.2" fill="none" stroke="currentColor" strokeWidth="1.2" />
+              </svg>
+            )}
+          </button>
+          {onClose ? (
+            <button type="button" className="float-win-btn float-close" title="关闭" aria-label={`关闭${title}`} onClick={onClose}>
+              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+                <path d="M2 2l8 8M10 2l-8 8" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+              </svg>
+            </button>
+          ) : null}
+        </div>
+      </div>
       <div className="float-window-body">{children}</div>
       {handles.map((handle) => (
         <span

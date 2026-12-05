@@ -215,25 +215,21 @@ export function VersionHistory({ onClose }: { onClose: () => void }) {
   return (
     <FloatingWindow
       storageKey="groma.window.version"
+      title="版本历史"
+      subtitle="自动保存前留快照；命名版本会被固定，不随 20 份上限淘汰。"
+      onClose={() => {
+        if (!busy) onClose();
+      }}
       defaultSize={{ w: 780, h: 560 }}
       minSize={{ w: 620, h: 380 }}
       cascade={2}
+      actions={
+        <button className="btn btn-quiet version-save" onClick={saveNow} disabled={busy || !projectId}>
+          {creating ? '保存中…' : '存一个版本'}
+        </button>
+      }
     >
       <div className="modal-card version-card" aria-label="版本历史">
-        <div className="version-head">
-          <div>
-            <div className="dialog-title">版本历史</div>
-            <div className="dialog-sub">自动保存前留快照；命名版本会被固定，不随 20 份上限淘汰。</div>
-          </div>
-          <div className="version-head-actions">
-            <button className="btn btn-quiet version-save" onClick={saveNow} disabled={busy || !projectId}>
-              {creating ? '保存中…' : '存一个版本'}
-            </button>
-            <button className="dialog-close" type="button" aria-label="关闭版本历史" onClick={onClose} disabled={busy}>
-              ×
-            </button>
-          </div>
-        </div>
 
         <div className="version-body">
           <div className="version-side">
@@ -353,9 +349,6 @@ export function VersionHistory({ onClose }: { onClose: () => void }) {
             )}
           </div>
           <div className="version-action-buttons">
-            <button className="btn btn-quiet" onClick={onClose} disabled={busy}>
-              关闭
-            </button>
             {confirming ? (
               <>
                 <button className="btn btn-quiet" onClick={() => setConfirming(false)} disabled={busy}>

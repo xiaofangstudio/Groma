@@ -64,6 +64,9 @@ function imageFillMarkup(doc: GromaDoc, node: SceneNode, width: number, height: 
   const data = asset ? getAssetDataUrl(fill.assetId) : null;
   if (!asset || !data) return '';
   const box = imageFillBox(asset.w, asset.h, width, height, fill);
+  if (fill.mode === 'tile') {
+    return `<div class="groma-img" style="left:0;top:0;width:100%;height:100%;opacity:${num(fill.opacity)};background-image:url('${data}');background-repeat:repeat;background-size:${num(box.w)}px ${num(box.h)}px;background-position:${num(box.x)}px ${num(box.y)}px"></div>`;
+  }
   return `<img class="groma-img" alt="" src="${data}" style="left:${num(box.x)}px;top:${num(box.y)}px;width:${num(box.w)}px;height:${num(box.h)}px;opacity:${num(fill.opacity)}" />`;
 }
 

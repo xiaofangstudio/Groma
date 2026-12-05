@@ -474,9 +474,45 @@ function drawShapeImageFill(
     roundRectRadii(ctx, x, y, w, h, scaledCornerRadii(node, v.scale, w, h));
   }
   ctx.clip();
-  ctx.drawImage(image, x + box.x * v.scale, y + box.y * v.scale, box.w * v.scale, box.h * v.scale);
+  if (fill.mode === 'tile') {
+    drawTiledImage(
+      ctx,
+      image,
+      { x: box.x * v.scale, y: box.y * v.scale, w: box.w * v.scale, h: box.h * v.scale },
+      x,
+      y,
+      w,
+      h,
+    );
+  } else {
+    ctx.drawImage(image, x + box.x * v.scale, y + box.y * v.scale, box.w * v.scale, box.h * v.scale);
+  }
   ctx.restore();
   return true;
+}
+
+/** 在裁剪区里重复贴图；单元太小或数量过多时按最小 2px 起步，避免卡死。 */
+function drawTiledImage(
+  ctx: CanvasRenderingContext2D,
+  image: CanvasImageSource,
+  tile: { x: number; y: number; w: number; h: number },
+  left: number,
+  top: number,
+  width: number,
+  height: number,
+): void {
+  const tw = Math.max(2, tile.w);
+  const th = Math.max(2, tile.h);
+  const columns = Math.ceil(width / tw) + 2;
+  const rows = Math.ceil(height / th) + 2;
+  if (columns * rows > 4096) return;
+  const startX = left + (tile.x % tw) - tw;
+  const startY = top + (tile.y % th) - th;
+  for (let row = 0; row < rows; row += 1) {
+    for (let column = 0; column < columns; column += 1) {
+      ctx.drawImage(image, startX + column * tw, startY + row * th, tw, th);
+    }
+  }
 }
 
 /** 路径局部坐标里的图片填充；path 已在同一变换下构造。 */
@@ -502,7 +538,11 @@ function drawPathImageFill(
   ctx.save();
   ctx.globalAlpha *= fill.opacity;
   ctx.clip(path, fillRule);
-  ctx.drawImage(image, box.x, box.y, box.w, box.h);
+  if (fill.mode === 'tile') {
+    drawTiledImage(ctx, image, box, 0, 0, sourceW, sourceH);
+  } else {
+    ctx.drawImage(image, box.x, box.y, box.w, box.h);
+  }
   ctx.restore();
   return true;
 }

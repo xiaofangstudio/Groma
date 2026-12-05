@@ -8,17 +8,17 @@ export function AboutDialog({ onClose }: Props) {
   return (
     <FloatingWindow
       storageKey="groma.window.about"
-      defaultSize={{ w: 392, h: 306 }}
-      minSize={{ w: 320, h: 264 }}
+      title="关于 Groma"
+      subtitle="版本 0.1.0 · 小方工作室"
+      onClose={onClose}
+      defaultSize={{ w: 392, h: 300 }}
+      minSize={{ w: 320, h: 260 }}
       cascade={6}
     >
-      <div className="modal-card" aria-label="关于 Groma">
-        <div className="about-head">
+      <div className="modal-card about-card" aria-label="关于 Groma">
+        <div className="about-brand">
           <img src="/groma-icon.png" alt="" draggable={false} />
-          <div>
-            <div className="about-name">Groma</div>
-            <div className="about-ver">版本 0.1.0 · 小方工作室</div>
-          </div>
+          <span>Groma</span>
         </div>
         <p className="about-desc">本地优先的矢量界面设计工具。没有账号，没有云端，没有「稍后开放」。</p>
         <dl className="about-facts">
@@ -26,9 +26,6 @@ export function AboutDialog({ onClose }: Props) {
           <div><dt>工程格式</dt><dd>.groma 目录工程</dd></div>
           <div><dt>开源许可</dt><dd>MIT</dd></div>
         </dl>
-        <div className="modal-actions">
-          <button className="btn btn-primary" onClick={onClose}>关闭</button>
-        </div>
       </div>
     </FloatingWindow>
   );

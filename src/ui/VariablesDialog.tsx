@@ -96,42 +96,38 @@ export function VariablesDialog({ onClose }: { onClose: () => void }) {
   return (
     <FloatingWindow
       storageKey="groma.window.variables"
+      title="变量"
+      subtitle="集合、Mode 与图层绑定；切换 Mode 会刷新已绑定属性。"
+      onClose={onClose}
       defaultSize={{ w: 760, h: 520 }}
       minSize={{ w: 600, h: 340 }}
       cascade={1}
+      actions={
+        <>
+          <button type="button" className="variables-mini-btn" onClick={() => void exportVariables('json')}>
+            导出 JSON
+          </button>
+          <button type="button" className="variables-mini-btn" onClick={() => void exportVariables('csv')}>
+            导出 CSV
+          </button>
+          <button type="button" className="variables-mini-btn variables-import-btn" onClick={() => fileRef.current?.click()}>
+            导入
+          </button>
+          <input
+            ref={fileRef}
+            className="variables-file-input"
+            type="file"
+            accept=".json,.csv,application/json,text/csv"
+            onChange={(e) => {
+              const file = e.currentTarget.files?.[0];
+              e.currentTarget.value = '';
+              if (file) void importFile(file);
+            }}
+          />
+        </>
+      }
     >
       <div className="modal-card variables-card" aria-label="变量与 Mode">
-        <div className="variables-head">
-          <div>
-            <div className="dialog-title">变量</div>
-            <div className="dialog-sub">集合、Mode 与图层绑定；切换 Mode 会刷新已绑定属性。</div>
-          </div>
-          <div className="variables-head-tools">
-            <button type="button" className="variables-mini-btn" onClick={() => void exportVariables('json')}>
-              导出 JSON
-            </button>
-            <button type="button" className="variables-mini-btn" onClick={() => void exportVariables('csv')}>
-              导出 CSV
-            </button>
-            <button type="button" className="variables-mini-btn variables-import-btn" onClick={() => fileRef.current?.click()}>
-              导入
-            </button>
-            <input
-              ref={fileRef}
-              className="variables-file-input"
-              type="file"
-              accept=".json,.csv,application/json,text/csv"
-              onChange={(e) => {
-                const file = e.currentTarget.files?.[0];
-                e.currentTarget.value = '';
-                if (file) void importFile(file);
-              }}
-            />
-          </div>
-          <button className="dialog-close" type="button" aria-label="关闭变量面板" onClick={onClose}>
-            ×
-          </button>
-        </div>
         {notice ? (
           <div className={`variables-notice${notice.kind === 'warn' ? ' is-warn' : ''}`} role="status">
             {notice.text}
