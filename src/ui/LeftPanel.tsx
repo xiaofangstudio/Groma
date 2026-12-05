@@ -249,6 +249,7 @@ export function LeftPanel() {
   const [dropLine, setDropLine] = useState<{ y: number; left: number; width: number } | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchActive, setSearchActive] = useState(0);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [libraryQuery, setLibraryQuery] = useState('');
   const [libraryTab, setLibraryTab] = useState<'local' | 'external'>('local');
@@ -281,6 +282,14 @@ export function LeftPanel() {
     [searchOpen, searchQuery, s.doc],
   );
   const queryActive = searchQuery.trim().length > 0;
+  useEffect(() => {
+    setSearchActive(0);
+  }, [searchQuery, searchOpen]);
+  useEffect(() => {
+    if (!searchOpen) return;
+    const row = searchPopRef.current?.querySelectorAll<HTMLElement>('.page-search-row')[searchActive];
+    row?.scrollIntoView({ block: 'nearest' });
+  }, [searchActive, searchResults.length, searchOpen]);
   const libraryItems = useMemo(() => {
     const items = libraryComponents(s.doc);
     const query = libraryQuery.trim().toLowerCase();
@@ -1034,12 +1043,22 @@ export function LeftPanel() {
               value={searchQuery}
               placeholder="搜索图层名或标注"
               aria-label="搜索图层名或标注"
+              aria-activedescendant={queryActive && searchResults.length > 0 ? `search-hit-${searchActive}` : undefined}
               spellCheck={false}
               onChange={(e) => setSearchQuery(e.target.value)}
               onKeyDown={(e) => {
+                if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                  if (searchResults.length === 0) return;
+                  e.preventDefault();
+                  setSearchActive((prev) => {
+                    const next = e.key === 'ArrowDown' ? prev + 1 : prev - 1;
+                    return (next + searchResults.length) % searchResults.length;
+                  });
+                  return;
+                }
                 if (e.key !== 'Enter' || searchResults.length === 0) return;
                 e.preventDefault();
-                goToSearchHit(searchResults[0]);
+                goToSearchHit(searchResults[Math.min(searchActive, searchResults.length - 1)]);
               }}
             />
           </div>
@@ -1049,13 +1068,15 @@ export function LeftPanel() {
             ) : searchResults.length === 0 ? (
               <div className="page-search-hint">没有匹配的图层或标注</div>
             ) : (
-              searchResults.map((hit) => (
+              searchResults.map((hit, index) => (
                 <button
                   key={`${hit.pageId}:${hit.nodeId}`}
-                  className="page-search-row"
+                  id={`search-hit-${index}`}
+                  className={`page-search-row${index === searchActive ? ' is-active' : ''}`}
                   role="option"
                   aria-selected={hit.pageId === s.pageId && hit.nodeId === s.selectedId}
                   title={`${hit.pageName} / ${hit.path} / ${hit.nodeName}`}
+                  onMouseEnter={() => setSearchActive(index)}
                   onClick={() => goToSearchHit(hit)}
                 >
                   <NodeIcon type={hit.nodeType} />
@@ -1071,7 +1092,11 @@ export function LeftPanel() {
             )}
           </div>
           <div className="page-search-foot">
-            {queryActive ? <span>{searchResults.length} 个结果</span> : <span>跨页面</span>}
+            {queryActive ? (
+              <span>{searchResults.length} 个结果 · <kbd>↑</kbd><kbd>↓</kbd> 选择</span>
+            ) : (
+              <span>跨页面</span>
+            )}
             <span className="page-search-kbd">
               <kbd>Esc</kbd> 关闭
             </span>

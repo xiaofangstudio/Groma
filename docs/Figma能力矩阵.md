@@ -285,13 +285,13 @@
 ### 3.3 A02 第三批：缩略图、跨页搜索、页级视口持久化（2026-11-23 已落地）
 
 - 页缩略图：`drawPageThumbnail` 复用 `drawNode`，内容包围盒等比适配，34×22 CSS px @ DPR 2；当前页随 doc 重画，非当前页缓存；空页画淡“空”字。没有新面板。
-- 跨页搜索：页头搜索按钮 → 左栏瞬态浮层；按页深度优先搜图层名与本地标注，标注命中显示命中位置附近的原文片段；显示图层名/父级路径或标注片段/页名，回车直接打开首条结果；点击结果切页 + 选中 + 页行焦点；`Esc` 与外部点击关闭，`Esc` 恢复搜索按钮焦点。
+- 跨页搜索：页头搜索按钮 → 左栏瞬态浮层；按页深度优先搜图层名与本地标注，标注命中显示命中位置附近的原文片段；显示图层名/父级路径或标注片段/页名，`↑/↓` 循环选择并自动滚动到可见，回车打开当前结果；点击结果切页 + 选中 + 页行焦点；`Esc` 与外部点击关闭，`Esc` 恢复搜索按钮焦点。
 - 页级视口持久化：`project-ui.ts` 以 `groma:project-ui:v1:<projectId>` 存 `{pageId,viewports}`；打开工程/`--open` 读取，`EditorShell` 120ms 防抖 + `beforeunload` 写回；坏 JSON/坏视口值忽略。
 - 自动保存守卫：`savedDocRef/savedProjectRef` 跳过“首次挂载只打开就保存”，修复无端多版本。
 
 **验收**：搜索 4 条、界面记忆 2 条、`loadDoc` 恢复 1 条；16 文件 / 84 测试全绿。`thumb-base.png`、`thumb-live-rect.png`、`thumb-active-check.png` 证明缩略图实时；`search-open/query/select/crosspage/two-pages/click-first/esc.png` 覆盖搜索与焦点；`persist-page-before/reopen.png` 证明关窗重开回页面 3 且标尺位移保持。
 
-**边界**：搜索无上下键选择；`Ctrl+F` 代码有入口，但合成 `Ctrl` 不可靠，未实拍通过。非当前页缩略图不后台实时刷新。视口记忆在 WebView `localStorage`，换机器/清数据会丢视图，不影响工程内容。不做页面模板/自定义封面。
+**边界**：非当前页缩略图不后台实时刷新。视口记忆在 WebView `localStorage`，换机器/清数据会丢视图，不影响工程内容。不做页面模板/自定义封面。
 
 ### 3.4 A05 版本历史浏览与回滚（2026-11-23 已落地，未全量）
 
@@ -704,4 +704,4 @@ Groma 的对手不是“功能更多的 Figma 皮肤”，而是**能把 Figma �
 - 原型「切换变量模式」：动作菜单第 9 项；选变量集合与 Mode，演示时切该集合当前 Mode 并刷新绑定层；与「设置变量」一样不写工程。
 - 设计令牌：样式令牌之外，把变量按集合当前 Mode 一起导出；CSS 变量名 `--groma-var-集合-变量`，别名变量输出指向目标变量的 `var()`；JSON 升到 v2，新增 `variables` 数组（集合、Mode、类型、值）。
 - 画板/图层标注：右栏新增「标注」多行输入，2000 字符上限，失焦提交、一步撤销，标题旁可一键复制；只保存在工程里，不进画布/图片导出与演示；画板名右侧与图层行名称后各出现青色小圆点提示已有标注。左栏跨页搜索同时索引标注，命中时显示原文片段，`Enter` 打开第一条结果。
-- 本批 `npx tsc --noEmit` 通过；`npx vitest run --exclude src/bench/foundation.bench.test.ts --maxWorkers=2` **70 文件 / 509 tests 全绿**。真实 EXE：椭圆起始 30 / 扫过 240，拖终点手柄后扫过 329、起点不变；设置变量把绑定填充从 `#2563EB` 改为 `#27AE60`；切换变量模式把绑定圆角从 12 改为 48；画板标注输入 35 字后右栏计数与画布圆点同步。EXE 3,880,960 B；安装包 1,594,639 B；JS `index-C2scQM1G.js` 973,116 B、CSS `index-CtmRxBW1.css` 134,727 B。全量 70 文件 / 510 tests 全绿。截图 `shots/final-arc-handles.png`、`shots/final-arc-drag.png`、`shots/final-set-variable.png`、`shots/final-set-mode.png`、`shots/final-annotation.png`。边界：弧手柄只对椭圆且非完整弧生效，半径命中 10px；设置变量只写当前 Mode，不改其它 Mode；切换模式只切一个集合；演示值不持久化；变量令牌只导出当前 Mode，别名变量在目标集合内解析；标注只有纯文本、无 @ 提及与解决状态。
+- 本批 `npx tsc --noEmit` 通过；`npx vitest run --exclude src/bench/foundation.bench.test.ts --maxWorkers=2` **70 文件 / 509 tests 全绿**。真实 EXE：椭圆起始 30 / 扫过 240，拖终点手柄后扫过 329、起点不变；设置变量把绑定填充从 `#2563EB` 改为 `#27AE60`；切换变量模式把绑定圆角从 12 改为 48；画板标注输入 35 字后右栏计数与画布圆点同步。EXE 3,878,400 B；安装包 1,591,687 B；JS `index-DiBoPVMN.js` 973,728 B、CSS `index-DZQFCQik.css` 134,822 B。全量 70 文件 / 510 tests 全绿。搜索用 `↑/↓` 循环选择并自动滚动到可见，回车打开当前结果。截图 `shots/final-arc-handles.png`、`shots/final-arc-drag.png`、`shots/final-set-variable.png`、`shots/final-set-mode.png`、`shots/final-annotation.png`。边界：弧手柄只对椭圆且非完整弧生效，半径命中 10px；设置变量只写当前 Mode，不改其它 Mode；切换模式只切一个集合；演示值不持久化；变量令牌只导出当前 Mode，别名变量在目标集合内解析；标注只有纯文本、无 @ 提及与解决状态。
