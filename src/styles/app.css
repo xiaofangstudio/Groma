@@ -4407,6 +4407,28 @@ body.is-scrubbing-number {
   display: flex;
   gap: 12px;
   align-items: center;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.status-right > * {
+  flex: 0 0 auto;
+}
+
+@media (max-width: 1100px) {
+  .statusbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+    padding: 0 8px;
+  }
+
+  .status-center {
+    display: none;
+  }
+
+  .status-right {
+    gap: 8px;
+  }
 }
 
 .status-guides {
