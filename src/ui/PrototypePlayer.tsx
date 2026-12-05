@@ -72,8 +72,9 @@ function clamp(value: number, min: number, max: number): number {
 
 /** 默认缩放：16:9 填满，宽于 1024 用实际尺寸，其余整幅装下（与 Figma 推荐规则一致）。 */
 function defaultScaleMode(frame: SceneNode): PresentationScaleMode {
+  // 演示第一眼必须完整看到画板：16:9 铺满屏幕，其余一律按窗口等比适配
   if (Math.abs(frame.w / Math.max(1, frame.h) - 16 / 9) < 0.02) return 'fill-screen';
-  return frame.w > 1024 ? 'actual' : 'fit-width-height';
+  return 'fit-width-height';
 }
 
 /** 最近的、声明了 Fixed/Sticky 的祖先（含自身），用于把热区放到底图之外。 */

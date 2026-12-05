@@ -74,6 +74,17 @@ describe('原型一期', () => {
     expect(hotspots[0].rect).toEqual({ x: 40, y: 60, w: 160, h: 52 });
   });
 
+  it('画板自身的链接铺满整块画板，点空白处也能推进', () => {
+    const doc = prototypeDoc();
+    doc.nodes['frame-a'].prototype = { targetId: 'frame-b', trigger: 'click', action: 'navigate' };
+    const hotspots = prototypeHotspots(doc, 'frame-a');
+    expect(hotspots).toHaveLength(2);
+    expect(hotspots[0].node.id).toBe('frame-a');
+    expect(hotspots[0].targetId).toBe('frame-b');
+    expect(hotspots[0].rect).toEqual({ x: 0, y: 0, w: 400, h: 300 });
+    expect(hotspots[1].node.id).toBe('button');
+  });
+
   it('Smart Animate 按深度、类型和名字配对，家长变化时不重复动子层', () => {
     const doc = prototypeDoc();
     const cardA: SceneNode = {

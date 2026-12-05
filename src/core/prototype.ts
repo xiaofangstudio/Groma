@@ -208,6 +208,17 @@ export function prototypeHotspots(doc: GromaDoc, frameId: string): PrototypeHots
   if (!frame || frame.type !== 'frame') return [];
   const frameRect = absoluteRect(doc, frameId);
   const result: PrototypeHotspot[] = [];
+  // 画板自身的链接铺满整块画板：点画板空白处也能翻到下一屏（PPT 式点击推进）
+  if (
+    frame.prototype &&
+    (frame.prototype.targetId || frame.prototype.action === 'close-overlay' || frame.prototype.action === 'back')
+  ) {
+    result.push({
+      node: frame,
+      targetId: frame.prototype.targetId ?? '',
+      rect: { x: 0, y: 0, w: Math.max(0, frameRect.w), h: Math.max(0, frameRect.h) },
+    });
+  }
   const stack = [...frame.children];
   while (stack.length) {
     const node = doc.nodes[stack.pop() as string];
