@@ -1,7 +1,7 @@
 import type { GromaDoc, Page, Rect, SceneNode } from '../core/types';
 import { fillStack, isPaintVisible } from '../core/fills';
 import { absoluteRect, rotationPivot, selectionBounds } from '../core/geometry';
-import { nodePathContours, penPathData, roundedContourPathData } from '../core/pen';
+import { nodePathContours, penPathData, roundedBooleanContourPathData, roundedContourPathData } from '../core/pen';
 import { booleanRectShape, nodeWorldRings } from '../core/boolean';
 import { maskIndexForParent, maskTypeOf } from '../core/mask';
 import { imageCropOf, imageSourceRect, FULL_IMAGE_CROP } from '../core/image';
@@ -913,10 +913,17 @@ function drawVectorPath(
       ctx.restore();
       return;
     }
-    const radius = node.type === 'boolean' ? node.cornerRadius ?? 0 : 0;
+    const radius =
+      node.type === 'boolean'
+        ? Math.min(Math.max(0, node.cornerRadius ?? 0), Math.max(0, Math.min(node.w, node.h) / 2))
+        : 0;
     const closed = contours.filter((contour) => contour.closed && contour.anchors.length >= 3);
     const closedData = closed
-      .map((contour) => roundedContourPathData(contour.anchors, true, radius))
+      .map((contour) =>
+        node.type === 'boolean'
+          ? roundedBooleanContourPathData(contour.anchors, true, radius)
+          : roundedContourPathData(contour.anchors, true, radius),
+      )
       .filter(Boolean)
       .join(' ');
     const allData = contours.map((contour) => penPathData(contour.anchors, contour.closed)).filter(Boolean).join(' ');

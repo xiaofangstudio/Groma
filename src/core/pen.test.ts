@@ -13,6 +13,7 @@ import {
   penPathData,
   removePenAnchor,
   removePenVertex,
+  roundedBooleanContourPathData,
   roundedContourPathData,
   syncSharedPenVertex,
   togglePenAnchorType,
@@ -287,5 +288,59 @@ describe('钢笔路径几何', () => {
     expect(rounded.match(/A /g)).toHaveLength(4);
     expect(rounded).not.toContain('Q');
     expect(roundedContourPathData(anchors, true, 0)).toBe(penPathData(anchors, true));
+  });
+});
+
+describe('布尔结果圆角', () => {
+  it('短边采样点不会把圆角切线卡死', () => {
+    // 四条边每 1px 一个点：旧算法切线被相邻短段限制到 0.5px，半径调大也看不出变化。
+    const anchors: Array<{ x: number; y: number }> = [];
+    for (let x = 0; x < 100; x += 1) anchors.push({ x, y: 0 });
+    for (let y = 0; y < 100; y += 1) anchors.push({ x: 100, y });
+    for (let x = 100; x > 0; x -= 1) anchors.push({ x, y: 100 });
+    for (let y = 100; y > 0; y -= 1) anchors.push({ x: 0, y });
+    const old = roundedContourPathData(anchors, true, 10);
+    const next = roundedBooleanContourPathData(anchors, true, 10);
+    expect(old).not.toContain('A 10 10');
+    expect(next).toContain('A 10 10');
+    expect(next.match(/A /g)).toHaveLength(4);
+  });
+
+  it('离散圆弧采样点不被误当成角点', () => {
+    const anchors = Array.from({ length: 48 }, (_, index) => {
+      const angle = (Math.PI * 2 * index) / 48;
+      return { x: 50 + Math.cos(angle) * 50, y: 50 + Math.sin(angle) * 50 };
+    });
+    const next = roundedBooleanContourPathData(anchors, true, 20);
+    expect(next).not.toContain('A ');
+    expect(next).toBe(penPathData(anchors, true));
+  });
+
+  it('两个圆交集的尖角能按半径收圆，其余弧线保持原样', () => {
+    // 两个半径 50、圆心相距 60 的圆，交集是一个左右两个尖角的透镜。
+    const circle = (cx: number) =>
+      Array.from({ length: 48 }, (_, index) => {
+        const angle = (Math.PI * 2 * index) / 48;
+        return { x: cx + Math.cos(angle) * 50, y: 50 + Math.sin(angle) * 50 };
+      });
+    const a = circle(20);
+    const b = circle(80);
+    // 只取落在另一个圆内的点，再补上交点，拼成透镜轮廓。
+    const inside = (point: { x: number; y: number }, cx: number) => Math.hypot(point.x - cx, point.y - 50) <= 50.0001;
+    const top = { x: 50, y: 50 - Math.sqrt(50 * 50 - 30 * 30) };
+    const bottom = { x: 50, y: 50 + Math.sqrt(50 * 50 - 30 * 30) };
+    const rightArc = a
+      .filter((point) => inside(point, 80) && point.x >= 50)
+      .sort((p, q) => p.y - q.y);
+    const leftArc = b
+      .filter((point) => inside(point, 20) && point.x <= 50)
+      .sort((p, q) => q.y - p.y);
+    const anchors = [top, ...rightArc, bottom, ...leftArc];
+    const next = roundedBooleanContourPathData(anchors, true, 24);
+    expect(next).toContain('A ');
+    // 圆角只发生在两个尖角，弧线采样点不会被逐点收圆。
+    expect(next.match(/A /g)?.length ?? 0).toBeLessThanOrEqual(2);
+    // 半径超过短边一半时按几何上限收敛，避免把细长交集压成一条缝。
+    expect(roundedBooleanContourPathData(anchors, true, 200)).toBe(roundedBooleanContourPathData(anchors, true, 30));
   });
 });

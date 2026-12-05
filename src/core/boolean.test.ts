@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { booleanEligibility, booleanGroupBuild, booleanPathNode, booleanRectShape, vectorActionBuild, vectorActionEligibility } from './boolean';
 import { applyCommand } from './commands';
 import { createDoc } from './doc';
+import { absolutePosition } from './geometry';
 import type { GromaDoc, SceneNode } from './types';
 
 function docWithRects(): { doc: GromaDoc; a: string; b: string; frame: string } {
@@ -123,7 +124,41 @@ describe('布尔路径', () => {
     expect(result.doc.nodes[frame].children).toEqual(['c', 'bool-top']);
   });
 
-  it('差集按图层 z-order 取底层减上层，不听选择顺序', () => {    const { doc, a, b } = docWithRects();
+  it('布尔组整体移动时位置不会被缓存刷新拉回，子层跟着一起走', () => {
+    const { doc, a, b } = docWithRects();
+    const built = applyCommand(doc, { type: 'boolean', ids: [a, b], op: 'union', makeId: () => 'bool-move' });
+    if (!built.node || !built.doc) throw new Error('布尔命令没有返回节点');
+    const before = built.node;
+    const childBefore = built.doc.nodes[a];
+    const moved = applyCommand(built.doc, {
+      type: 'patch',
+      id: before.id,
+      patch: { x: before.x + 30, y: before.y + 20 },
+    });
+    if (!moved.after || !moved.doc) throw new Error('移动补丁没有返回节点');
+    expect(moved.after.x).toBeCloseTo(before.x + 30, 2);
+    expect(moved.after.y).toBeCloseTo(before.y + 20, 2);
+    // 子层坐标是相对布尔组原点的局部值，组平移时局部坐标不变，世界坐标跟着走。
+    expect(moved.doc.nodes[a].x).toBeCloseTo(childBefore.x, 2);
+    expect(moved.doc.nodes[a].y).toBeCloseTo(childBefore.y, 2);
+    expect(absolutePosition(moved.doc, a).x).toBeCloseTo(absolutePosition(built.doc, a).x + 30, 2);
+    expect(absolutePosition(moved.doc, a).y).toBeCloseTo(absolutePosition(built.doc, a).y + 20, 2);
+  });
+
+  it('布尔组圆角超过短边一半时收回到几何上限', () => {
+    const { doc, a, b } = docWithRects();
+    const built = applyCommand(doc, { type: 'boolean', ids: [a, b], op: 'union', makeId: () => 'bool-radius' });
+    if (!built.node || !built.doc) throw new Error('布尔命令没有返回节点');
+    const capped = applyCommand(built.doc, {
+      type: 'patch',
+      id: built.node.id,
+      patch: { cornerRadius: 200 },
+    });
+    expect(capped.after?.cornerRadius).toBeCloseTo(Math.min(built.node.w, built.node.h) / 2, 2);
+  });
+
+  it('差集按图层 z-order 取底层减上层，不听选择顺序', () => {
+    const { doc, a, b } = docWithRects();
     doc.nodes.b = { ...doc.nodes.b, w: 50 };
     const reversed = booleanPathNode(doc, [b, a], 'subtract', 'bool-6');
     expect('node' in reversed).toBe(true);

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { booleanPathNode, vectorActionBuild } from './boolean';
 import { createDoc } from './doc';
+import { penPathData, roundedBooleanContourPathData } from './pen';
 import type { GromaDoc, SceneNode } from './types';
 
 function ellipseDoc(): { doc: GromaDoc; a: string; b: string } {
@@ -68,5 +69,19 @@ describe('椭圆交集', () => {
     if ('error' in turned) throw new Error(turned.error);
     const spin = box(turned.node);
     expect(Math.abs(spin.w - plain.w) + Math.abs(spin.h - plain.h)).toBeGreaterThan(2);
+  });
+
+  it('交集结果的圆角只收四处尖角，离散弧线不被逐点收圆', () => {
+    const { doc, a, b } = ellipseDoc();
+    const result = booleanPathNode(doc, [a, b], 'intersect', 'x');
+    if ('error' in result) throw new Error(result.error);
+    const contour = result.node.pathContours?.[0];
+    if (!contour) throw new Error('没有交集轮廓');
+    const plain = penPathData(contour.anchors, true);
+    const rounded = roundedBooleanContourPathData(contour.anchors, true, 40);
+    expect(rounded).not.toBe(plain);
+    expect(rounded).toContain('A ');
+    // 这两个椭圆相交出四个真实尖角，四段圆弧之外的点都保持原样。
+    expect(rounded.match(/A /g)).toHaveLength(4);
   });
 });

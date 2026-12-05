@@ -2005,6 +2005,15 @@ export function CanvasView() {
       }
 
       const hit = hitTest(current.doc, statePage, world.x, world.y);
+      // 分组只有点在子图层之间的空白处才算容器，点在子图层上应拖动整组。
+      const deepHit = hit && hit.type === 'group'
+        ? hitTestDeep(current.doc, statePage, world.x, world.y)
+        : hit;
+      const containerHit =
+        hit &&
+        (hit.type === 'frame' ||
+          hit.type === 'section' ||
+          (hit.type === 'group' && deepHit?.id === hit.id));
       // Shift / Ctrl / Cmd 或连选模式都把命中对象追加进选区；已选中的再点一次则移出。
       const additivePick = e.shiftKey || e.ctrlKey || e.metaKey || current.clickAdditive;
       if (hit && additivePick) {
@@ -2012,7 +2021,7 @@ export function CanvasView() {
         return;
       }
 
-      if (hit && (hit.type === 'frame' || hit.type === 'group' || hit.type === 'boolean' || hit.type === 'section')) {
+      if (containerHit) {
         // 容器空白处按下：先按框选待定，拖动才框，原地松手才选容器本身。
         // 带 Shift / Ctrl / Cmd 或连选模式时原地松手把容器追加进已有选区，而不是清空重选。
         const containerAdditive = e.shiftKey || e.ctrlKey || e.metaKey || current.clickAdditive;

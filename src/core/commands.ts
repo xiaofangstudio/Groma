@@ -192,6 +192,12 @@ function scaleBooleanGroup(
 function patchNode(doc: GromaDoc, id: string, patch: NodePatch): CommandResult {
   const before = requireNode(doc, id);
   const afterBase: SceneNode = { ...before, ...sanitizePatch(patch) };
+  if (afterBase.type === 'boolean') {
+    // 布尔轮廓超过短边一半的圆角无法成立，直接收回到几何上限，避免输入框显示
+    // 200 但实际只有 30、看起来“调了没变化”。
+    const maxRadius = Math.max(0, Math.min(afterBase.w, afterBase.h) / 2);
+    if ((afterBase.cornerRadius ?? 0) > maxRadius) afterBase.cornerRadius = maxRadius;
+  }
   const resized = before.w !== afterBase.w || before.h !== afterBase.h;
   let nextDoc: GromaDoc =
     afterBase.type === 'boolean' && resized
