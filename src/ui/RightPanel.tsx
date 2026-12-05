@@ -2814,14 +2814,30 @@ function PrototypeSection({ node }: { node: SceneNode }) {
 
 function AnnotationSection({ node }: { node: SceneNode }) {
   const [draft, setDraft] = useState(node.annotation ?? '');
+  const [copied, setCopied] = useState(false);
   useEffect(() => {
     setDraft(node.annotation ?? '');
+    setCopied(false);
   }, [node.id, node.annotation]);
   return (
     <section className="ins-section">
       <div className="ins-title-row">
         <h3 className="ins-title">标注</h3>
         <span className="style-count">{node.annotation ? `${node.annotation.length} 字` : '可选'}</span>
+        <button
+          type="button"
+          className="variables-mini-btn"
+          disabled={!draft.trim()}
+          onClick={() => {
+            copyText(draft).then((ok) => {
+              if (!ok) return;
+              setCopied(true);
+              window.setTimeout(() => setCopied(false), 1500);
+            });
+          }}
+        >
+          {copied ? '已复制' : '复制'}
+        </button>
       </div>
       <textarea
         className="annotation-field"
