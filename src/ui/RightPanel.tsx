@@ -13,6 +13,7 @@ import { nodeCss } from '../core/css';
 import { evalEquation } from '../core/numeric';
 import { collectSelectionColors } from '../core/selectionColors';
 import { copyText } from './clipboard';
+import { ColorPopover } from './ColorPicker';
 import { DEFAULT_BACKGROUND_BLUR, DEFAULT_DROP_SHADOW, DEFAULT_INNER_SHADOW, DEFAULT_LAYER_BLUR } from '../core/effects';
 import {
   addGradientStop,
@@ -256,6 +257,7 @@ function ColorField({
 }) {
   const [draft, setDraft] = useState(color.toUpperCase());
   const [alpha, setAlpha] = useState(String(Math.round((opacity ?? 1) * 100)));
+  const [picker, setPicker] = useState<DOMRect | null>(null);
   useEffect(() => setDraft(color.toUpperCase()), [color]);
   useEffect(() => setAlpha(String(Math.round((opacity ?? 1) * 100))), [opacity]);
 
@@ -281,15 +283,16 @@ function ColorField({
 
   return (
     <div className="color-field">
-      <input
-        type="color"
+      <button
+        type="button"
         className="color-swatch"
-        value={normalizeHex(draft) ?? '#FFFFFF'}
         disabled={disabled}
-        aria-label="填充颜色"
-        onChange={(e) => setDraft(e.target.value.toUpperCase())}
-        onBlur={(e) => commit(e.target.value)}
-      />
+        aria-label="打开取色器"
+        title="打开取色器"
+        onClick={(event) => setPicker(event.currentTarget.getBoundingClientRect())}
+      >
+        <span className="color-swatch-fill" style={{ background: normalizeHex(draft) ?? '#FFFFFF' }} />
+      </button>
       <input
         className="field-input hex-input"
         value={draft}
@@ -325,6 +328,20 @@ function ColorField({
         }}
       />
       <span className="color-alpha-unit">%</span>
+      {picker ? (
+        <ColorPopover
+          anchor={picker}
+          color={normalizeHex(draft) ?? color}
+          opacity={opacity}
+          onPreview={(hex) => setDraft(hex)}
+          onCommit={(hex) => {
+            setDraft(hex);
+            if (hex !== color.toUpperCase()) onCommit(hex);
+          }}
+          onOpacity={onOpacity}
+          onClose={() => setPicker(null)}
+        />
+      ) : null}
     </div>
   );
 }
