@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { RULER, drawEditor, drawRulers, drawSelectionLayer, invalidateOverviewFrameCache, supportsCornerRadiusHandle, type DrawStats } from '../render/draw';import { screenToWorld, zoomAt, type Viewport } from '../core/viewport';
 import { hitTestGuide, guideScreenPosition } from '../core/guides';
+import { ellipseArcOf, isFullEllipse } from '../core/ellipseArc';
 import { arrowGeometry } from '../core/arrow';
 import { lineGeometry } from '../core/line';
 import {
@@ -52,6 +53,17 @@ import { vectorActionEligibility, type BooleanOp } from '../core/boolean';
 import { copySelectionPng, copySelectionSvg } from './copyExport';
 
 type Handle = 'tl' | 'tr' | 'bl' | 'br' | 't' | 'r' | 'b' | 'l';
+
+interface ArcHandleDrag {
+  pointerId: number;
+  id: string;
+  mode: 'start' | 'end';
+  center: { x: number; y: number };
+  radius: { x: number; y: number };
+  rotation: number;
+  start: number;
+  sweep: number;
+}
 
 const SNAP_PX = 8;
 
@@ -367,6 +379,34 @@ interface ScreenRect {
 
 let penVertexSeq = 0;
 
+function arcHandlePoint(node: SceneNode, rect: Rect, degree: number): { x: number; y: number } {
+  const rad = (degree * Math.PI) / 180;
+  const rotation = ((node.rotation ?? 0) * Math.PI) / 180;
+  const cx = rect.x + rect.w / 2;
+  const cy = rect.y + rect.h / 2;
+  const lx = (rect.w / 2) * Math.cos(rad);
+  const ly = (rect.h / 2) * Math.sin(rad);
+  return {
+    x: cx + lx * Math.cos(rotation) - ly * Math.sin(rotation),
+    y: cy + lx * Math.sin(rotation) + ly * Math.cos(rotation),
+  };
+}
+
+function arcHandleAt(doc: GromaDoc, id: string, x: number, y: number, scale: number): 'start' | 'end' | null {
+  const node = doc.nodes[id];
+  if (!node || node.type !== 'ellipse') return null;
+  const arc = ellipseArcOf(node);
+  if (isFullEllipse(arc)) return null;
+  const rect = absoluteRect(doc, id);
+  const tolerance = 10 / Math.max(0.01, scale);
+  const start = arcHandlePoint(node, rect, arc.start);
+  const end = arcHandlePoint(node, rect, arc.start + arc.sweep);
+  if (Math.hypot(x - start.x, y - start.y) <= tolerance) return 'start';
+  if (Math.hypot(x - end.x, y - end.y) <= tolerance) return 'end';
+  return null;
+}
+
+
 function newPenVertexId(): string {
   penVertexSeq += 1;
   return `v${Date.now().toString(36)}-${penVertexSeq}`;
@@ -383,6 +423,7 @@ export function CanvasView() {
   const resizeRef = useRef<ResizeDrag | null>(null);
   const scaleRef = useRef<ScaleDrag | null>(null);
   const cornerRadiusRef = useRef<CornerRadiusDrag | null>(null);
+  const arcRef = useRef<ArcHandleDrag | null>(null);
   const cropRef = useRef<CropDrag | null>(null);
   const gradientRef = useRef<GradientDrag | null>(null);
   const rotateRef = useRef<RotateDrag | null>(null);
@@ -1974,6 +2015,30 @@ export function CanvasView() {
     }
 
     if (current.tool === 'move') {
+      if (current.selectedIds.length === 1) {
+        const id = current.selectedIds[0];
+        const mode = arcHandleAt(current.doc, id, world.x, world.y, current.viewport.scale);
+        const node = current.doc.nodes[id];
+        if (mode && node?.type === 'ellipse') {
+          e.preventDefault();
+          const rect = absoluteRect(current.doc, id);
+          const arc = ellipseArcOf(node);
+          arcRef.current = {
+            pointerId: e.pointerId,
+            id,
+            mode,
+            center: { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 },
+            radius: { x: rect.w / 2, y: rect.h / 2 },
+            rotation: node.rotation ?? 0,
+            start: arc.start,
+            sweep: arc.sweep,
+          };
+          editor.beginTransaction([id]);
+          setInteracting(true);
+          e.currentTarget.setPointerCapture(e.pointerId);
+          return;
+        }
+      }
       const handle = handleAt(world.x, world.y);
       if (handle && current.selectedIds.length === 1) {
         const id = current.selectedIds[0];
@@ -2154,6 +2219,31 @@ export function CanvasView() {
         corner === 'tl' || corner === 'br' ? 'nwse-resize' : corner === 'tr' || corner === 'bl' ? 'nesw-resize' : 'default';
     } else if (e.currentTarget.style.cursor.includes('resize')) {
       e.currentTarget.style.cursor = '';
+    }
+    const arcDrag = arcRef.current;
+    if (arcDrag && arcDrag.pointerId === e.pointerId) {
+      const p = contentPoint(e);
+      const world = screenToWorld(current.viewport, p.x, p.y);
+      const rotation = (arcDrag.rotation * Math.PI) / 180;
+      const dx = world.x - arcDrag.center.x;
+      const dy = world.y - arcDrag.center.y;
+      const localX = dx * Math.cos(rotation) + dy * Math.sin(rotation);
+      const localY = -dx * Math.sin(rotation) + dy * Math.cos(rotation);
+      let degree = (Math.atan2(localY / Math.max(1, arcDrag.radius.y), localX / Math.max(1, arcDrag.radius.x)) * 180) / Math.PI;
+      degree = ((degree % 360) + 360) % 360;
+      if (e.shiftKey) degree = Math.round(degree / 15) * 15;
+      const normalize = (value: number) => ((value % 360) + 360) % 360;
+      if (arcDrag.mode === 'start') {
+        const end = normalize(arcDrag.start + arcDrag.sweep);
+        let sweep = normalize(end - degree);
+        if (sweep < 0.5) sweep = 360;
+        editor.updateSilent(arcDrag.id, { arcStart: Math.round(degree), arcSweep: Math.round(sweep) });
+      } else {
+        let sweep = normalize(degree - arcDrag.start);
+        if (sweep < 0.5) sweep = 360;
+        editor.updateSilent(arcDrag.id, { arcSweep: Math.round(sweep) });
+      }
+      return;
     }
     const cornerDrag = cornerRadiusRef.current;
     if (cornerDrag && cornerDrag.pointerId === e.pointerId) {
@@ -2604,6 +2694,15 @@ export function CanvasView() {
   }
 
   function finish(e: React.PointerEvent<HTMLCanvasElement>) {
+    if (arcRef.current?.pointerId === e.pointerId) {
+      arcRef.current = null;
+      editor.endTransaction();
+      setInteracting(false);
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+      return;
+    }
     if (cornerRadiusRef.current?.pointerId === e.pointerId) {
       cornerRadiusRef.current = null;
       editor.endTransaction();
@@ -2860,6 +2959,11 @@ export function CanvasView() {
   }
 
   function cancel(e: React.PointerEvent<HTMLCanvasElement>) {
+    if (arcRef.current) {
+      arcRef.current = null;
+      editor.cancelTransaction();
+      setInteracting(false);
+    }
     if (cornerRadiusRef.current) {
       cornerRadiusRef.current = null;
       editor.cancelTransaction();

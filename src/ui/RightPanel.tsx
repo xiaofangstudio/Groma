@@ -40,7 +40,7 @@ import { libraryComponents, variantFacets, variantLabel, variantMatchesFacet, va
 import { componentSourceState, componentTransferIssues, type ComponentSourceState } from '../core/library';
 import { ancestorInstance, instancePath, overrideLabels } from '../core/instance';
 import { componentPropertyOwner, instancePropertyValue, propertiesForInstance } from '../core/componentProperties';
-import { activeModeId, canBindVariable, VARIABLE_PROP_LABEL, variableBindingProps, variableCollections, type VariableProp } from '../core/variables';
+import { activeModeId, canBindVariable, VARIABLE_PROP_LABEL, variableBindingProps, variableById, variableCollections, variableTypeLabel, variableValue, type VariableProp } from '../core/variables';
 import { cornerRadiiOf, type CornerRadii } from '../core/corners';
 import { addFill, fillLabel, moveFill, removeFill, toggleFillVisible, updateFill } from '../core/fills';
 import {
@@ -2326,7 +2326,28 @@ function PrototypeSection({ node }: { node: SceneNode }) {
     (frame) => frame.id !== node.id && !frame.isVariantSet && !frame.variantSetId,
   );
   const linked = node.prototype?.targetId ?? '';
+  const protoVariables = Object.values(s.doc.variables ?? {}).flatMap((collection) =>
+    Object.values(collection.variables)
+      .filter((variable) => !variable.alias)
+      .map((variable) => ({ ...variable, collectionName: collection.name })),
+  );
+  const protoCollections = Object.values(s.doc.variables ?? {});
+  const selectedProtoCollection =
+    protoCollections.find((collection) => collection.id === node.prototype?.variableCollectionId) ?? null;
+  const selectedProtoMode =
+    selectedProtoCollection?.modes.find((mode) => mode.id === node.prototype?.variableModeId) ?? null;
+  const selectedVariable = node.prototype?.variableId ? variableById(s.doc, node.prototype.variableId) : null;
+  const selectedVariableValue = selectedVariable ? variableValue(s.doc, selectedVariable.id) : null;
+  const variableValueText =
+    node.prototype?.variableValue !== undefined
+      ? String(node.prototype.variableValue)
+      : selectedVariableValue === null
+        ? ''
+        : String(selectedVariableValue);
   const scrollFrame = nearestFrame(s.doc, node.id);
+  const protoSummary = node.prototype
+    ? `${TRIGGER_LABEL[node.prototype.trigger ?? 'click']} · ${prototypeActionLabels.find((item) => item.value === (node.prototype?.action ?? 'navigate'))?.label ?? '导航到'}`
+    : '无交互';
   const scrollTargets = useMemo(() => {
     if (!scrollFrame) return [] as { id: string; name: string; depth: number }[];
     const list: { id: string; name: string; depth: number }[] = [];
@@ -2368,7 +2389,7 @@ function PrototypeSection({ node }: { node: SceneNode }) {
     <section className="ins-section">
       <div className="ins-title-row">
         <h3 className="ins-title">原型</h3>
-        <span className="style-count">{linked ? TRIGGER_LABEL[node.prototype?.trigger ?? 'click'] : '无交互'}</span>
+        <span className="style-count">{protoSummary}</span>
       </div>
       {node.type === 'frame' ? (
         <>
@@ -2464,7 +2485,7 @@ function PrototypeSection({ node }: { node: SceneNode }) {
         value={node.prototype?.action ?? 'navigate'}
         disabled={node.locked}
         options={prototypeActionLabels.map(({ value, label }) => ({ value, label }))}
-        onChange={(value) => editor.setPrototypeAction(node.id, value as 'navigate' | 'back' | 'open-overlay' | 'swap-overlay' | 'close-overlay' | 'change-variant' | 'scroll-to')}
+        onChange={(value) => editor.setPrototypeAction(node.id, value as 'navigate' | 'back' | 'open-overlay' | 'swap-overlay' | 'close-overlay' | 'change-variant' | 'scroll-to' | 'set-variable' | 'set-variable-mode')}
       />
       {node.prototype?.action === 'change-variant' ? (
         <p className="ins-note">
@@ -2476,6 +2497,93 @@ function PrototypeSection({ node }: { node: SceneNode }) {
       {node.prototype?.action === 'close-overlay' || node.prototype?.action === 'back' ? (
         <p className="ins-note">这个动作不需要目标画板；从浮层里的按钮触发“关闭浮层”，或回到上一屏。</p>
       ) : null}
+      {node.prototype?.action === 'set-variable' ? (
+        <div className="proto-variable-row">
+          <label className="proto-target-row">
+            <span className="field-label">变量</span>
+            <select
+              className="proto-select"
+              value={node.prototype?.variableId ?? ''}
+              disabled={node.locked || protoVariables.length === 0}
+              aria-label="原型变量"
+              onChange={(event) => editor.setPrototypeVariable(node.id, event.currentTarget.value, undefined)}
+            >
+              <option value="">{protoVariables.length === 0 ? '当前工程还没有变量' : '无'}</option>
+              {protoVariables.map((variable) => (
+                <option key={variable.id} value={variable.id}>
+                  {variable.collectionName} / {variable.name}（{variableTypeLabel(variable.type)}）
+                </option>
+              ))}
+            </select>
+          </label>
+          <LineField
+            label="值"
+            value={variableValueText}
+            ariaLabel="原型变量值"
+            placeholder={
+              selectedVariable?.type === 'color'
+                ? '#2563EB'
+                : selectedVariable?.type === 'number'
+                  ? '12'
+                  : selectedVariable?.type === 'boolean'
+                    ? 'true / false'
+                    : '文本'
+            }
+            disabled={node.locked || !selectedVariable}
+            onCommit={(text) => editor.setPrototypeVariable(node.id, node.prototype?.variableId ?? '', text)}
+          />
+          <p className="ins-note">
+            {selectedVariable
+              ? `演示时把「${selectedVariable.name}」改成这个值，所有绑定它的图层立即刷新；只影响本次演示，不改工程。`
+              : '先在变量面板建立变量，再选择要改写的变量。'}
+          </p>
+        </div>
+      ) : node.prototype?.action === 'set-variable-mode' ? (
+        <div className="proto-variable-row">
+          <label className="proto-target-row">
+            <span className="field-label">变量集合</span>
+            <select
+              className="proto-select"
+              value={node.prototype?.variableCollectionId ?? ''}
+              disabled={node.locked || protoCollections.length === 0}
+              aria-label="原型变量集合"
+              onChange={(event) => {
+                const collection = protoCollections.find((item) => item.id === event.currentTarget.value);
+                editor.setPrototypeVariableMode(node.id, event.currentTarget.value, collection?.modes[0]?.id ?? '');
+              }}
+            >
+              <option value="">{protoCollections.length === 0 ? '当前工程还没有变量集合' : '无'}</option>
+              {protoCollections.map((collection) => (
+                <option key={collection.id} value={collection.id}>
+                  {collection.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="proto-target-row">
+            <span className="field-label">Mode</span>
+            <select
+              className="proto-select"
+              value={node.prototype?.variableModeId ?? ''}
+              disabled={node.locked || !selectedProtoCollection}
+              aria-label="原型变量模式"
+              onChange={(event) => editor.setPrototypeVariableMode(node.id, node.prototype?.variableCollectionId ?? '', event.currentTarget.value)}
+            >
+              <option value="">{selectedProtoCollection ? '无' : '先选变量集合'}</option>
+              {(selectedProtoCollection?.modes ?? []).map((mode) => (
+                <option key={mode.id} value={mode.id}>
+                  {mode.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="ins-note">
+            {selectedProtoMode
+              ? `演示时把「${selectedProtoCollection?.name ?? ''}」切到「${selectedProtoMode.name}」，所有绑定变量立即刷新；只影响本次演示，不改工程。`
+              : '先在变量面板建立集合与 Mode，再选择要切换到的模式。'}
+          </p>
+        </div>
+      ) : node.prototype?.action === 'close-overlay' || node.prototype?.action === 'back' ? null : (
       <label className="proto-target-row">
         <span className="field-label">{node.prototype?.action === 'change-variant' ? '目标变体' : node.prototype?.action === 'scroll-to' ? '滚动到' : '点击跳转'}</span>
         {node.prototype?.action === 'change-variant' ? (
@@ -2529,7 +2637,8 @@ function PrototypeSection({ node }: { node: SceneNode }) {
         </select>
         )}
       </label>
-      {linked ? (
+      )}
+      {linked || node.prototype?.action === 'set-variable' || node.prototype?.action === 'set-variable-mode' || node.prototype?.action === 'close-overlay' || node.prototype?.action === 'back' ? (
         <>
           <div className="field-grid">
             <SelectField

@@ -2984,6 +2984,12 @@ body.is-scrubbing-number {
   gap: 8px;
 }
 
+.proto-variable-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 .proto-select {
   height: 28px;
   min-width: 0;

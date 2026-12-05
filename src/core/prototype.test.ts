@@ -177,6 +177,23 @@ describe('原型一期', () => {
     doc.nodes.button.prototype = { targetId: 'frame-b', trigger: 'key', keyName: 'Space' };
     expect(validateDoc(doc).ok).toBe(true);
 
+    doc.nodes.button.prototype = { targetId: '', action: 'set-variable', variableId: 'color-primary', variableValue: '#27AE60' };
+    expect(validateDoc(doc).ok).toBe(true);
+
+    doc.nodes.button.prototype = { targetId: '', action: 'set-variable-mode', variableCollectionId: 'theme', variableModeId: 'dark' };
+    expect(validateDoc(doc).ok).toBe(true);
+
+    doc.nodes.button.prototype = { targetId: '', action: 'set-variable-mode', variableCollectionId: 3 as unknown as string, variableModeId: 'dark' };
+    expect(validateDoc(doc).ok).toBe(false);
+
+    doc.nodes.button.prototype = {
+      targetId: '',
+      action: 'set-variable',
+      variableId: 'color-primary',
+      variableValue: { bad: true } as unknown as string,
+    };
+    expect(validateDoc(doc).ok).toBe(false);
+
     doc.nodes.button.prototype = { targetId: 'frame-b', trigger: 'after-delay', delayMs: -1 };
     expect(validateDoc(doc).ok).toBe(false);
 
@@ -185,6 +202,23 @@ describe('原型一期', () => {
     expect(result2.ok).toBe(false);
     if (result2.ok) throw new Error('expected invalid trigger');
     expect(result2.errors.join(' ')).toContain('原型触发');
+  });
+
+  it('设置变量动作没有目标画板也生成热区', () => {
+    const doc = prototypeDoc();
+    doc.nodes.button.prototype = { targetId: '', action: 'set-variable', variableId: 'color-primary', variableValue: '#27AE60' };
+    const hotspots = prototypeHotspots(doc, 'frame-a');
+    expect(hotspots).toHaveLength(1);
+    expect(hotspots[0].node.id).toBe('button');
+    expect(hotspots[0].targetId).toBe('');
+  });
+
+  it('切换变量模式没有目标画板也生成热区', () => {
+    const doc = prototypeDoc();
+    doc.nodes.button.prototype = { targetId: '', action: 'set-variable-mode', variableCollectionId: 'theme', variableModeId: 'dark' };
+    const hotspots = prototypeHotspots(doc, 'frame-a');
+    expect(hotspots).toHaveLength(1);
+    expect(hotspots[0].node.id).toBe('button');
   });
 
   it('滚动外沿取所有可见子层的最右/最下，不把画板自身算成负数', () => {

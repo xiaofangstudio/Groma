@@ -211,7 +211,7 @@ export function prototypeHotspots(doc: GromaDoc, frameId: string): PrototypeHots
   // 画板自身的链接铺满整块画板：点画板空白处也能翻到下一屏（PPT 式点击推进）
   if (
     frame.prototype &&
-    (frame.prototype.targetId || frame.prototype.action === 'close-overlay' || frame.prototype.action === 'back')
+    (frame.prototype.targetId || frame.prototype.action === 'close-overlay' || frame.prototype.action === 'back' || frame.prototype.action === 'set-variable' || frame.prototype.action === 'set-variable-mode')
   ) {
     result.push({
       node: frame,
@@ -225,7 +225,7 @@ export function prototypeHotspots(doc: GromaDoc, frameId: string): PrototypeHots
     if (!node) continue;
     if (
       node.prototype &&
-      (node.prototype.targetId || node.prototype.action === 'close-overlay' || node.prototype.action === 'back')
+      (node.prototype.targetId || node.prototype.action === 'close-overlay' || node.prototype.action === 'back' || node.prototype.action === 'set-variable' || node.prototype.action === 'set-variable-mode')
     ) {
       const abs = absoluteRect(doc, node.id);
       result.push({

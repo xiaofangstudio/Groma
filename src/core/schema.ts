@@ -142,7 +142,7 @@ function validateEffect(value: unknown): boolean {
 }
 
 const STYLE_KINDS = new Set<StyleKind>(['fill', 'stroke', 'effect', 'text']);
-const PROTOTYPE_ACTIONS = new Set(['navigate', 'back', 'open-overlay', 'swap-overlay', 'close-overlay', 'change-variant', 'scroll-to']);
+const PROTOTYPE_ACTIONS = new Set(['navigate', 'back', 'open-overlay', 'swap-overlay', 'close-overlay', 'change-variant', 'scroll-to', 'set-variable', 'set-variable-mode']);
 const OVERLAY_POSITIONS = new Set(['top-left', 'top-center', 'top-right', 'center', 'bottom-left', 'bottom-center', 'bottom-right', 'manual']);
 
 function validateTextStyle(value: unknown): boolean {
@@ -644,11 +644,28 @@ function validateNode(node: SceneNode, key: string, assets: Record<string, Image
     } else {
       if (typeof node.prototype.targetId !== 'string') {
         issues.push(`节点 ${key} 的原型目标必须是画板 id 字符串`);
-      } else if (!node.prototype.targetId && node.prototype.action !== 'back' && node.prototype.action !== 'close-overlay') {
+      } else if (!node.prototype.targetId && node.prototype.action !== 'back' && node.prototype.action !== 'close-overlay' && node.prototype.action !== 'set-variable' && node.prototype.action !== 'set-variable-mode') {
         issues.push(`节点 ${key} 的原型目标必须是非空画板 id`);
       }
       if (node.prototype.action !== undefined && !PROTOTYPE_ACTIONS.has(String(node.prototype.action))) {
         issues.push(`节点 ${key} 的原型动作只支持 ${[...PROTOTYPE_ACTIONS].join('/')}`);
+      }
+      if (node.prototype.variableId !== undefined && typeof node.prototype.variableId !== 'string') {
+        issues.push(`节点 ${key} 的原型变量必须是字符串 id`);
+      }
+      if (
+        node.prototype.variableValue !== undefined &&
+        typeof node.prototype.variableValue !== 'string' &&
+        typeof node.prototype.variableValue !== 'number' &&
+        typeof node.prototype.variableValue !== 'boolean'
+      ) {
+        issues.push(`节点 ${key} 的原型变量值必须是字符串、数字或布尔`);
+      }
+      if (node.prototype.variableCollectionId !== undefined && typeof node.prototype.variableCollectionId !== 'string') {
+        issues.push(`节点 ${key} 的原型变量集合必须是字符串 id`);
+      }
+      if (node.prototype.variableModeId !== undefined && typeof node.prototype.variableModeId !== 'string') {
+        issues.push(`节点 ${key} 的原型变量 Mode 必须是字符串 id`);
       }
       if (node.prototype.trigger !== undefined && !['click', 'hover', 'press', 'mouse-enter', 'mouse-leave', 'mouse-down', 'mouse-up', 'after-delay', 'drag-left', 'drag-right', 'drag-up', 'drag-down', 'key'].includes(String(node.prototype.trigger))) {
         issues.push(`节点 ${key} 的原型触发非法`);

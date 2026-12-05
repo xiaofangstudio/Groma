@@ -293,3 +293,61 @@ export function variableTypeLabel(type: VariableType): string {
   if (type === 'boolean') return '布尔';
   return '文本';
 }
+
+/**
+ * 原型「设置变量」：把原始值按变量类型解析后写入当前 Mode，并物化所有已绑定节点。
+ * 别名变量拒绝写入，避免一次点击改到别的集合；非法值返回 null。
+ */
+export function applyVariableValue(
+  doc: GromaDoc,
+  variableId: string,
+  raw: string | number | boolean,
+): GromaDoc | null {
+  const variable = variableById(doc, variableId);
+  if (!variable || variable.alias) return null;
+  const collection = doc.variables?.[variable.collectionId];
+  if (!collection) return null;
+  let value: string | number | boolean | null = null;
+  if (variable.type === 'color') {
+    const text = String(raw).trim();
+    if (/^#[0-9a-f]{6}$/i.test(text)) value = text.toLowerCase();
+  } else if (variable.type === 'number') {
+    const number = typeof raw === 'number' ? raw : Number(String(raw).trim());
+    if (Number.isFinite(number)) value = number;
+  } else if (variable.type === 'boolean') {
+    if (typeof raw === 'boolean') value = raw;
+    else {
+      const text = String(raw).trim().toLowerCase();
+      if (text === 'true' || text === '1' || text === '是' || text === '开') value = true;
+      else if (text === 'false' || text === '0' || text === '否' || text === '关') value = false;
+    }
+  } else {
+    value = String(raw);
+  }
+  if (value === null) return null;
+  const mode = activeModeId(doc, collection);
+  const nextVariable: Variable = {
+    ...variable,
+    values: { ...variable.values, [mode]: value },
+  };
+  const nextCollection: VariableCollection = {
+    ...collection,
+    variables: { ...collection.variables, [variable.id]: nextVariable },
+  };
+  const nextDoc: GromaDoc = {
+    ...doc,
+    variables: { ...(doc.variables ?? {}), [collection.id]: nextCollection },
+  };
+  return materializeVariables(nextDoc, collection.id).doc;
+}
+
+/** 原型「切换变量模式」：切集合的当前 Mode 并立即物化该集合绑定层。 */
+export function applyVariableMode(doc: GromaDoc, collectionId: string, modeId: string): GromaDoc | null {
+  const collection = doc.variables?.[collectionId];
+  if (!collection || !collection.modes.some((mode) => mode.id === modeId)) return null;
+  const nextDoc: GromaDoc = {
+    ...doc,
+    variableModes: { ...(doc.variableModes ?? {}), [collectionId]: modeId },
+  };
+  return materializeVariables(nextDoc, collectionId).doc;
+}

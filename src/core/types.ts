@@ -289,7 +289,7 @@ export type Style =
 
 export type StyleRefs = Partial<Record<StyleKind, string>>;
 
-export type PrototypeAction = 'navigate' | 'back' | 'open-overlay' | 'swap-overlay' | 'close-overlay' | 'change-variant' | 'scroll-to';
+export type PrototypeAction = 'navigate' | 'back' | 'open-overlay' | 'swap-overlay' | 'close-overlay' | 'change-variant' | 'scroll-to' | 'set-variable' | 'set-variable-mode';
 
 export type OverlayPosition =
   | 'top-left'
@@ -334,6 +334,13 @@ export interface PrototypeLink {
   direction?: 'left' | 'right' | 'up' | 'down';
   /** 跳转时沿用目标画板上次的滚动位置；缺省回到顶部。 */
   preserveScroll?: boolean;
+  /** set-variable：要改写的变量 id；指向别名变量时拒绝执行。 */
+  variableId?: string;
+  /** set-variable：目标值；按变量类型解析，颜色用 #RRGGBB。 */
+  variableValue?: string | number | boolean;
+  /** set-variable-mode：要切换的变量集合与 Mode。 */
+  variableCollectionId?: string;
+  variableModeId?: string;
 }
 
 export type VariableType = 'color' | 'number' | 'string' | 'boolean';

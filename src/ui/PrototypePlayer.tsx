@@ -3,6 +3,7 @@ import type { CSSProperties } from 'react';
 import { absoluteRect } from '../core/geometry';
 import { prototypeHotspots, prototypeScrollExtent, prototypeScrollLayers, smartAnimatePairs, stickyTopInParent } from '../core/prototype';
 import { overlayBackdrop, overlayRect } from '../core/overlay';
+import { applyVariableMode, applyVariableValue } from '../core/variables';
 import {
   deviceScaleBox,
   findPresentationDevice,
@@ -310,6 +311,25 @@ export function PrototypePlayer() {
       }
       return;
     }
+    if (action === 'set-variable') {
+      const variableId = link.variableId;
+      if (!variableId || link.variableValue === undefined) return;
+      const next = applyVariableValue(doc, variableId, link.variableValue);
+      if (!next) return;
+      setVariantDoc(next);
+      setTick((value) => value + 1);
+      return;
+    }
+    if (action === 'set-variable-mode') {
+      const collectionId = link.variableCollectionId;
+      const modeId = link.variableModeId;
+      if (!collectionId || !modeId) return;
+      const next = applyVariableMode(doc, collectionId, modeId);
+      if (!next) return;
+      setVariantDoc(next);
+      setTick((value) => value + 1);
+      return;
+    }
     if (action === 'close-overlay') {
       setOverlayStack([]);
       return;
@@ -508,9 +528,18 @@ export function PrototypePlayer() {
 
   const renderHotspot = (node: SceneNode, targetId: string, keyPrefix: string, style: CSSProperties) => {
     const target = doc.nodes[targetId];
-    const action = node.prototype?.action ?? 'navigate';
-    const ok = action === 'change-variant' ? Boolean(target?.variantSetId) : action === 'scroll-to' ? Boolean(target) : Boolean(target?.type === 'frame');
     const link = node.prototype;
+    const action = link?.action ?? 'navigate';
+    const ok =
+      action === 'set-variable'
+        ? Boolean(link?.variableId && link.variableValue !== undefined)
+        : action === 'set-variable-mode'
+          ? Boolean(link?.variableCollectionId && link?.variableModeId)
+          : action === 'change-variant'
+          ? Boolean(target?.variantSetId)
+          : action === 'scroll-to'
+            ? Boolean(target)
+            : Boolean(target?.type === 'frame');
     const trigger = link?.trigger ?? 'click';
     const fire = () => {
       if (!link) return;
@@ -530,11 +559,19 @@ export function PrototypePlayer() {
                 ? '切换到'
                 : link?.action === 'scroll-to'
                   ? '滚动到'
-                  : '跳转到';
+                : link?.action === 'set-variable'
+                  ? '设置变量'
+                  : link?.action === 'set-variable-mode'
+                    ? '切换变量模式'
+                    : '跳转到';
     const label =
       ok || link?.action === 'close-overlay' || link?.action === 'back'
         ? `${verb} ${target?.name ?? ''}`.trim()
-        : '目标画板已失效';
+        : link?.action === 'set-variable'
+          ? '变量或值未设置'
+          : link?.action === 'set-variable-mode'
+            ? '变量集合或 Mode 未设置'
+            : '目标画板已失效';
     return (
       <button
         key={`${keyPrefix}${node.id}`}

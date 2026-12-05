@@ -80,7 +80,7 @@ export function overlayDestinationIds(nodes: Record<string, SceneNode>): Set<str
   return ids;
 }
 
-export const prototypeActionLabels: { value: 'navigate' | 'back' | 'open-overlay' | 'swap-overlay' | 'close-overlay' | 'change-variant' | 'scroll-to'; label: string }[] = [
+export const prototypeActionLabels: { value: 'navigate' | 'back' | 'open-overlay' | 'swap-overlay' | 'close-overlay' | 'change-variant' | 'scroll-to' | 'set-variable' | 'set-variable-mode'; label: string }[] = [
   { value: 'navigate', label: '导航到' },
   { value: 'open-overlay', label: '打开浮层' },
   { value: 'swap-overlay', label: '交换浮层' },
@@ -88,4 +88,6 @@ export const prototypeActionLabels: { value: 'navigate' | 'back' | 'open-overlay
   { value: 'scroll-to', label: '滚动到' },
   { value: 'back', label: '返回' },
   { value: 'change-variant', label: '切换变体' },
+  { value: 'set-variable', label: '设置变量' },
+  { value: 'set-variable-mode', label: '切换变量模式' },
 ];

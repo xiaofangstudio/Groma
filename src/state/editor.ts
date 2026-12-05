@@ -3488,7 +3488,51 @@ export const editor = {
       const node = s.doc.nodes[id];
       if (!node || node.locked) return s;
       const next: PrototypeLink = { ...(node.prototype ?? { targetId: '' }), action };
-      if (action === 'close-overlay' || action === 'back') next.targetId = node.prototype?.targetId ?? '';
+      if (action === 'close-overlay' || action === 'back' || action === 'set-variable' || action === 'set-variable-mode') next.targetId = node.prototype?.targetId ?? '';
+      const result = applyCommand(s.doc, { type: 'patch', id, patch: { prototype: next } });
+      if (!result.after) return s;
+      return {
+        ...s,
+        doc: result.doc,
+        past: [...s.past, { kind: 'patch', id, before: node, after: result.after } as HistoryEntry].slice(-200),
+        future: [],
+      };
+    });
+  },
+
+  setPrototypeVariable(id: string, variableId: string, variableValue?: string | number | boolean) {
+    set((s) => {
+      const node = s.doc.nodes[id];
+      if (!node || node.locked) return s;
+      const previous = node.prototype ?? { targetId: '' };
+      const next: PrototypeLink = {
+        ...previous,
+        action: 'set-variable',
+        variableId: variableId || undefined,
+        variableValue,
+      };
+      const result = applyCommand(s.doc, { type: 'patch', id, patch: { prototype: next } });
+      if (!result.after) return s;
+      return {
+        ...s,
+        doc: result.doc,
+        past: [...s.past, { kind: 'patch', id, before: node, after: result.after } as HistoryEntry].slice(-200),
+        future: [],
+      };
+    });
+  },
+
+  setPrototypeVariableMode(id: string, collectionId: string, modeId: string) {
+    set((s) => {
+      const node = s.doc.nodes[id];
+      if (!node || node.locked) return s;
+      const previous = node.prototype ?? { targetId: '' };
+      const next: PrototypeLink = {
+        ...previous,
+        action: 'set-variable-mode',
+        variableCollectionId: collectionId || undefined,
+        variableModeId: modeId || undefined,
+      };
       const result = applyCommand(s.doc, { type: 'patch', id, patch: { prototype: next } });
       if (!result.after) return s;
       return {

@@ -19,7 +19,7 @@ import { childStackIndices } from '../core/autoLayout';
 import { alignedEllipseBox, alignedStrokeBox } from '../core/strokeGeometry';
 import { canHaveStrokeSides, isPartialStroke, STROKE_SIDES, strokeSideInset, strokeSidesOf, strokeSideSegments, strokeSideWidth } from '../core/strokeSides';
 import { layoutText, listPrefix, renderLines, textFontSize, textMeasure, verticalTrimInset } from '../core/textLayout';
-import { ellipseArcOf, traceEllipseArc } from '../core/ellipseArc';
+import { ellipseArcOf, isFullEllipse, traceEllipseArc } from '../core/ellipseArc';
 
 export const RULER = 20;
 
@@ -2089,6 +2089,28 @@ function drawSelection(
       } else {
         ctx.fillRect(left + inset - 4, top + inset - 4, 8, 8);
         ctx.strokeRect(left + inset - 4, top + inset - 4, 8, 8);
+      }
+    }
+    // 椭圆弧起止点手柄：拖起点改起始角并保持终点，拖终点改扫过角。
+    if (nodes[0].type === 'ellipse') {
+      const arc = ellipseArcOf(nodes[0]);
+      if (!isFullEllipse(arc)) {
+        const rx = w / 2;
+        const ry = h / 2;
+        const lcx = (0.5 - pivot.x) * w;
+        const lcy = (0.5 - pivot.y) * h;
+        for (const degree of [arc.start, arc.start + arc.sweep]) {
+          const rad = (degree * Math.PI) / 180;
+          const hx = lcx + rx * Math.cos(rad);
+          const hy = lcy + ry * Math.sin(rad);
+          ctx.beginPath();
+          ctx.arc(hx, hy, 4.5, 0, Math.PI * 2);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(34, 28, 0, 0.86)';
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+        }
       }
     }
     ctx.restore();

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createDoc } from './doc';
 import { validateDoc } from './schema';
-import { activeModeId, canAliasVariable, canBindVariable, materializeVariables, stripVariableRefs, variableBindingProps, variableById, variableDependsOnCollection, variableValue } from './variables';
+import { activeModeId, applyVariableMode, applyVariableValue, canAliasVariable, canBindVariable, materializeVariables, stripVariableRefs, variableBindingProps, variableById, variableDependsOnCollection, variableValue } from './variables';
 import type { GromaDoc, SceneNode, VariableCollection } from './types';
 
 function themedDoc(): GromaDoc {
@@ -267,5 +267,41 @@ describe('Variables 与多 Mode 一期', () => {
     expect(cleaned.variables?.semantic?.variables['color-alias'].alias).toBeUndefined();
     expect(cleaned.variables?.theme?.variables['radius-card'].alias).toBeUndefined();
     expect(validateDoc(cleaned).ok).toBe(true);
+  });
+
+  it('原型设置变量按类型解析并立即物化绑定层', () => {
+    const doc = themedDoc();
+    const frameId = doc.nodes[doc.pages[0].rootId].children[0];
+    const next = applyVariableValue(doc, 'color-primary', '#27AE60');
+    if (!next) throw new Error('expected color update');
+    expect(next.variables?.theme.variables['color-primary'].values['mode-a']).toBe('#27ae60');
+    expect(next.nodes[frameId].fills[0]?.color).toBe('#27ae60');
+    expect(validateDoc(next).ok).toBe(true);
+
+    const radius = applyVariableValue(next, 'radius-card', '42');
+    if (!radius) throw new Error('expected number update');
+    expect(radius.variables?.theme.variables['radius-card'].values['mode-a']).toBe(42);
+    expect(radius.nodes[frameId].cornerRadius).toBe(42);
+  });
+
+  it('原型设置变量拒绝非法值与别名变量', () => {
+    const doc = aliasDoc();
+    expect(applyVariableValue(doc, 'color-primary', 'not-a-color')).toBeNull();
+    expect(applyVariableValue(doc, 'radius-card', 'abc')).toBeNull();
+    expect(applyVariableValue(doc, 'color-alias', '#111111')).toBeNull();
+    expect(applyVariableValue(doc, 'missing', '#111111')).toBeNull();
+  });
+
+  it('原型切换变量模式会切当前 Mode 并物化绑定层', () => {
+    const doc = themedDoc();
+    const frameId = doc.nodes[doc.pages[0].rootId].children[0];
+    const next = applyVariableMode(doc, 'theme', 'mode-b');
+    if (!next) throw new Error('expected mode switch');
+    expect(next.variableModes?.theme).toBe('mode-b');
+    expect(next.nodes[frameId].fills[0]?.color).toBe('#F2B705');
+    expect(next.nodes[frameId].cornerRadius).toBe(18);
+    expect(validateDoc(next).ok).toBe(true);
+    expect(applyVariableMode(doc, 'theme', 'missing')).toBeNull();
+    expect(applyVariableMode(doc, 'missing', 'mode-b')).toBeNull();
   });
 });
