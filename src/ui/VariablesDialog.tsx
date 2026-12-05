@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { editor, useEditor } from '../state/editor';
-import { activeModeId, canAliasVariable, VARIABLE_PROP_LABEL, variableById, variableCollections, variableTypeLabel, variableValue } from '../core/variables';
+import { activeModeId, canAliasVariable, variableById, variableCollections, variableTypeLabel, variableValue } from '../core/variables';
 import { buildVariableExportCsv, buildVariableExportJson, parseVariableFile } from '../core/variablePort';
 import { exportTextFile } from '../io/project';
 import type { VariableType } from '../core/types';
@@ -16,6 +16,9 @@ export function VariablesDialog({ onClose }: { onClose: () => void }) {
   const [newVarName, setNewVarName] = useState('');
   const [newVarType, setNewVarType] = useState<VariableType>('color');
   const [newModeName, setNewModeName] = useState('');
+  const [collectionName, setCollectionName] = useState('');
+  const [editingVar, setEditingVar] = useState<{ id: string; value: string } | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [picker, setPicker] = useState<{ rect: DOMRect; collectionId: string; variableId: string } | null>(null);
   const [notice, setNotice] = useState<{ kind: 'ok' | 'warn'; text: string } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -26,6 +29,12 @@ export function VariablesDialog({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     if (!collection && selectedId) setSelectedId(null);
   }, [collection, selectedId]);
+
+  useEffect(() => {
+    setCollectionName(collection?.name ?? '');
+    setConfirmDelete(false);
+    setEditingVar(null);
+  }, [collection?.id, collection?.name]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -57,6 +66,27 @@ export function VariablesDialog({ onClose }: { onClose: () => void }) {
       setNewVarName('');
       setNewVarType('color');
     }
+  }
+
+  function commitCollectionName() {
+    if (!collection) return;
+    if (!editor.renameVariableCollection(collection.id, collectionName)) setCollectionName(collection.name);
+  }
+
+  function deleteCollection() {
+    if (!collection) return;
+    if (!confirmDelete) {
+      setConfirmDelete(true);
+      return;
+    }
+    const id = collection.id;
+    if (editor.deleteVariableCollection(id)) setSelectedId(null);
+  }
+
+  function commitVariableName() {
+    if (!collection || !editingVar) return;
+    editor.renameVariable(collection.id, editingVar.id, editingVar.value);
+    setEditingVar(null);
   }
 
   async function exportVariables(format: 'json' | 'csv') {
@@ -100,7 +130,7 @@ export function VariablesDialog({ onClose }: { onClose: () => void }) {
       subtitle="集合、Mode 与图层绑定；切换 Mode 会刷新已绑定属性。"
       onClose={onClose}
       defaultSize={{ w: 760, h: 520 }}
-      minSize={{ w: 600, h: 340 }}
+      minSize={{ w: 720, h: 340 }}
       cascade={1}
       actions={
         <>
@@ -170,6 +200,32 @@ export function VariablesDialog({ onClose }: { onClose: () => void }) {
               </div>
             ) : (
               <>
+                <div className="variables-main-head">
+                  <label className="variables-name-field">
+                    <span>集合名称</span>
+                    <input
+                      className="field-input"
+                      value={collectionName}
+                      onChange={(e) => setCollectionName(e.currentTarget.value)}
+                      onBlur={commitCollectionName}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') e.currentTarget.blur();
+                        if (e.key === 'Escape') {
+                          setCollectionName(collection.name);
+                          e.currentTarget.blur();
+                        }
+                      }}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    className={`variables-danger-btn${confirmDelete ? ' is-armed' : ''}`}
+                    onClick={deleteCollection}
+                    onBlur={() => setConfirmDelete(false)}
+                  >
+                    {confirmDelete ? '再点一次确认' : '删除集合'}
+                  </button>
+                </div>
                 <div className="variables-mode-row">
                   <span className="variables-section-label">Mode</span>
                   <div className="variables-modes" role="group" aria-label="变量 Mode">
@@ -208,6 +264,7 @@ export function VariablesDialog({ onClose }: { onClose: () => void }) {
                     <span>当前值</span>
                     <span>引用</span>
                     <span>绑定</span>
+                    <span />
                   </div>
                   {Object.values(collection.variables).length === 0 ? (
                     <div className="variables-empty">这个集合还没有变量。下面新增一个颜色或数值变量。</div>
@@ -224,7 +281,27 @@ export function VariablesDialog({ onClose }: { onClose: () => void }) {
                       );
                       return (
                         <div className="variables-row" key={variable.id}>
-                          <span className="variables-name" title={variable.name}>{variable.name}</span>
+                          {editingVar?.id === variable.id ? (
+                            <input
+                              className="field-input variables-name-input"
+                              autoFocus
+                              value={editingVar.value}
+                              onChange={(e) => setEditingVar({ id: variable.id, value: e.currentTarget.value })}
+                              onBlur={commitVariableName}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') e.currentTarget.blur();
+                                if (e.key === 'Escape') setEditingVar(null);
+                              }}
+                            />
+                          ) : (
+                            <span
+                              className="variables-name"
+                              title={`${variable.name}（双击重命名）`}
+                              onDoubleClick={() => setEditingVar({ id: variable.id, value: variable.name })}
+                            >
+                              {variable.name}
+                            </span>
+                          )}
                           <span className="variables-type">{variableTypeLabel(variable.type)}</span>
                           <span className="variables-value">
                             {variable.alias ? (
@@ -295,11 +372,22 @@ export function VariablesDialog({ onClose }: { onClose: () => void }) {
                           </span>
                           <span className="variables-bind-note">
                             {variable.type === 'color'
-                              ? VARIABLE_PROP_LABEL.fill
+                              ? '填充/描边'
                               : variable.type === 'number'
-                                ? VARIABLE_PROP_LABEL.cornerRadius
-                                : '暂不可绑'}
+                                ? '数值'
+                                : variable.type === 'string'
+                                  ? '文本内容'
+                                  : '可见性'}
                           </span>
+                          <button
+                            type="button"
+                            className="variables-row-delete"
+                            title="删除变量"
+                            aria-label={`删除变量 ${variable.name}`}
+                            onClick={() => editor.deleteVariable(collection.id, variable.id)}
+                          >
+                            ×
+                          </button>
                         </div>
                       );
                     })
@@ -336,7 +424,7 @@ export function VariablesDialog({ onClose }: { onClose: () => void }) {
         </div>
 
         <div className="variables-foot">
-          <span>变量可引用同类型变量；改目标值或切目标 Mode 会沿引用链刷新。颜色绑填充/描边，数值绑圆角/间距/字号。</span>
+          <span>颜色绑填充/描边，数值绑圆角/间距/字号/透明度，文本绑文本内容，布尔绑图层可见性；双击变量名可重命名。</span>
           <span className="variables-foot-count">{collections.length} 集合</span>
         </div>
       </div>

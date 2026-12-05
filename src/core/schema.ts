@@ -690,7 +690,7 @@ function validateNode(node: SceneNode, key: string, assets: Record<string, Image
     if (!isRecord(node.variableBindings)) {
       issues.push(`节点 ${key} 的 variableBindings 必须是对象`);
     } else {
-      const allowed = new Set(['fill', 'stroke', 'cornerRadius', 'strokeWidth', 'gap', 'padding', 'fontSize']);
+      const allowed = new Set(['fill', 'stroke', 'cornerRadius', 'strokeWidth', 'gap', 'padding', 'fontSize', 'opacity', 'text', 'visible']);
       for (const [prop, id] of Object.entries(node.variableBindings)) {
         if (!allowed.has(prop) || typeof id !== 'string' || !id) {
           issues.push(`节点 ${key} 的 variableBindings 含非法绑定`);
@@ -1103,7 +1103,11 @@ export function validateDoc(value: unknown): DocValidation {
         issues.push(`节点 ${id} 绑定了不存在的变量 ${String(varId)}`);
       } else if ((prop === 'fill' || prop === 'stroke') && variable.type !== 'color') {
         issues.push(`节点 ${id} 的${prop === 'fill' ? '填充' : '描边'}变量必须是颜色类型`);
-      } else if (prop !== 'fill' && prop !== 'stroke' && variable.type !== 'number') {
+      } else if (prop === 'text' && variable.type !== 'string') {
+        issues.push(`节点 ${id} 的文本变量必须是文本类型`);
+      } else if (prop === 'visible' && variable.type !== 'boolean') {
+        issues.push(`节点 ${id} 的可见性变量必须是布尔类型`);
+      } else if (prop !== 'fill' && prop !== 'stroke' && prop !== 'text' && prop !== 'visible' && variable.type !== 'number') {
         issues.push(`节点 ${id} 的${prop}变量必须是数值类型`);
       }
     }

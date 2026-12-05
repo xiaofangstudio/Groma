@@ -4848,6 +4848,73 @@ body.is-scrubbing-number {
   font-size: var(--fs-13);
 }
 
+.variables-main-head {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  padding-bottom: 10px;
+}
+
+.variables-name-field {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--ink-muted);
+  font-size: var(--fs-10);
+}
+
+.variables-name-field .field-input {
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg-panel);
+  font-weight: 600;
+}
+
+.variables-danger-btn {
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--bg-panel);
+  color: var(--ink-muted);
+  font-size: var(--fs-10);
+  cursor: pointer;
+}
+
+.variables-danger-btn:hover,
+.variables-danger-btn.is-armed {
+  border-color: #c4483a;
+  color: #b23b2e;
+}
+
+.variables-row-delete {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.variables-row-delete:hover {
+  background: rgba(196, 72, 58, 0.1);
+  color: #b23b2e;
+}
+
+.variables-name-input {
+  height: 26px;
+  padding: 0 6px;
+  font-size: var(--fs-11);
+}
+
 .variables-mode-row {
   display: flex;
   align-items: center;
@@ -4912,8 +4979,8 @@ body.is-scrubbing-number {
 .variables-table-head,
 .variables-row {
   display: grid;
-  grid-template-columns: minmax(112px, 1fr) 42px minmax(128px, 1.15fr) 118px 48px;
-  gap: 8px;
+  grid-template-columns: minmax(96px, 1fr) 38px minmax(116px, 1.1fr) 100px 66px 20px;
+  gap: 6px;
   align-items: center;
 }
 

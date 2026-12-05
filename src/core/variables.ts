@@ -1,6 +1,16 @@
 import type { GromaDoc, SceneNode, Variable, VariableCollection, VariableType } from './types';
 
-export type VariableProp = 'fill' | 'stroke' | 'cornerRadius' | 'strokeWidth' | 'gap' | 'padding' | 'fontSize';
+export type VariableProp =
+  | 'fill'
+  | 'stroke'
+  | 'cornerRadius'
+  | 'strokeWidth'
+  | 'gap'
+  | 'padding'
+  | 'fontSize'
+  | 'opacity'
+  | 'text'
+  | 'visible';
 
 export const VARIABLE_PROP_LABEL: Record<VariableProp, string> = {
   fill: '填充',
@@ -10,6 +20,9 @@ export const VARIABLE_PROP_LABEL: Record<VariableProp, string> = {
   gap: '自动布局间距',
   padding: '内边距',
   fontSize: '字号',
+  opacity: '不透明度',
+  text: '文本内容',
+  visible: '图层可见性',
 };
 
 const COLOR_PROPS = new Set<VariableProp>(['fill', 'stroke']);
@@ -17,7 +30,9 @@ const COLOR_PROPS = new Set<VariableProp>(['fill', 'stroke']);
 /** 节点当前可绑定的变量属性；只露出节点真正持有的字段。 */
 export function variableBindingProps(node: SceneNode): VariableProp[] {
   if (node.type === 'page') return [];
-  const props: VariableProp[] = ['fill'];
+  const props: VariableProp[] = [];
+  if (node.type === 'text') props.push('text');
+  props.push('fill', 'opacity', 'visible');
   if (node.strokes?.length) {
     props.push('stroke', 'strokeWidth');
   }
@@ -95,6 +110,8 @@ export function variableDependsOnCollection(doc: GromaDoc, variableId: string, c
 }
 
 export function canBindVariable(variable: Variable, prop: VariableProp): boolean {
+  if (prop === 'text') return variable.type === 'string';
+  if (prop === 'visible') return variable.type === 'boolean';
   return COLOR_PROPS.has(prop) ? variable.type === 'color' : variable.type === 'number';
 }
 
@@ -173,6 +190,24 @@ export function materializeNodeVariables(doc: GromaDoc, node: SceneNode): SceneN
       if (next.fontSize !== fontSize) next = { ...next, fontSize };
     }
   }
+  const opacityId = bindings.opacity;
+  if (opacityId) {
+    const value = variableValue(doc, opacityId);
+    if (typeof value === 'number' && Number.isFinite(value)) {
+      const opacity = Math.round(Math.min(100, Math.max(0, value))) / 100;
+      if (next.opacity !== opacity) next = { ...next, opacity };
+    }
+  }
+  const textId = bindings.text;
+  if (textId && next.type === 'text') {
+    const value = variableValue(doc, textId);
+    if (typeof value === 'string' && next.text !== value) next = { ...next, text: value };
+  }
+  const visibleId = bindings.visible;
+  if (visibleId) {
+    const value = variableValue(doc, visibleId);
+    if (typeof value === 'boolean' && next.visible !== value) next = { ...next, visible: value };
+  }
   return next;
 }
 
@@ -206,6 +241,43 @@ export function materializeVariables(doc: GromaDoc, collectionId?: string): Mate
     beforeNodes,
     afterNodes,
   };
+}
+
+/** 删除变量/集合前清掉节点绑定与其它变量对它们的引用，避免留下悬空 id。 */
+export function stripVariableRefs(doc: GromaDoc, removedIds: Set<string>): GromaDoc {
+  if (removedIds.size === 0) return doc;
+  let changed = false;
+  const nodes = { ...doc.nodes };
+  for (const node of Object.values(doc.nodes)) {
+    const bindings = node.variableBindings;
+    if (!bindings) continue;
+    const kept = Object.entries(bindings).filter(([, id]) => !removedIds.has(id));
+    if (kept.length === Object.keys(bindings).length) continue;
+    changed = true;
+    nodes[node.id] = {
+      ...node,
+      variableBindings: kept.length ? (Object.fromEntries(kept) as SceneNode['variableBindings']) : undefined,
+    };
+  }
+  const variables = { ...(doc.variables ?? {}) };
+  for (const [collectionId, collection] of Object.entries(variables)) {
+    let collectionChanged = false;
+    const nextVariables: VariableCollection['variables'] = {};
+    for (const [variableId, variable] of Object.entries(collection.variables)) {
+      if (variable.alias && removedIds.has(variable.alias)) {
+        const { alias: _alias, ...rest } = variable;
+        nextVariables[variableId] = rest;
+        collectionChanged = true;
+      } else {
+        nextVariables[variableId] = variable;
+      }
+    }
+    if (collectionChanged) {
+      changed = true;
+      variables[collectionId] = { ...collection, variables: nextVariables };
+    }
+  }
+  return changed ? { ...doc, nodes, variables } : doc;
 }
 
 export function defaultValueForType(type: VariableType): string | number | boolean {

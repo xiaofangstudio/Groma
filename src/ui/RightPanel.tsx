@@ -2612,11 +2612,19 @@ function VariablesSection({ node }: { node: SceneNode }) {
   );
   const colors = all.filter((item) => canBindVariable(item.variable, 'fill'));
   const numbers = all.filter((item) => canBindVariable(item.variable, 'cornerRadius'));
+  const strings = all.filter((item) => canBindVariable(item.variable, 'text'));
+  const booleans = all.filter((item) => canBindVariable(item.variable, 'visible'));
   const supported = variableBindingProps(node);
-  const visibleProps = supported.filter((prop) => (prop === 'fill' || prop === 'stroke' ? colors.length > 0 : numbers.length > 0));
+  const poolFor = (prop: VariableProp) => {
+    if (prop === 'fill' || prop === 'stroke') return colors;
+    if (prop === 'text') return strings;
+    if (prop === 'visible') return booleans;
+    return numbers;
+  };
+  const visibleProps = supported.filter((prop) => poolFor(prop).length > 0);
   if (visibleProps.length === 0) return null;
   const optionsFor = (prop: VariableProp) =>
-    (prop === 'fill' || prop === 'stroke' ? colors : numbers).map(({ collection, variable }) => ({
+    poolFor(prop).map(({ collection, variable }) => ({
       value: variable.id,
       label: `${collection.name} / ${variable.name}`,
     }));

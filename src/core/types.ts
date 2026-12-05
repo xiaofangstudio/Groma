@@ -345,6 +345,9 @@ export interface VariableBindings {
   gap?: string;
   padding?: string;
   fontSize?: string;
+  opacity?: string;
+  text?: string;
+  visible?: string;
 }
 
 /** 实例内部覆盖：键为从实例根到子层的子索引路径，如 "0.1"。 */

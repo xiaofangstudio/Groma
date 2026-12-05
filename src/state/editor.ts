@@ -32,7 +32,7 @@ import { ancestorInstance, instancePath, mergeInstanceOverride, nodeAtPath, over
 import { componentPropertyOwner } from '../core/componentProperties';
 import { collectSelectionColors, countLayersWithColor, replaceColorInSubtree } from '../core/selectionColors';
 import { countOccurrences, findText as findTextInDoc, replaceText as replaceTextInDoc } from '../core/findReplace';
-import { activeModeId, canAliasVariable, canBindVariable, defaultValueForType, materializeNodeVariables, materializeVariables, variableById, type VariableProp } from '../core/variables';
+import { activeModeId, canAliasVariable, canBindVariable, defaultValueForType, materializeNodeVariables, materializeVariables, stripVariableRefs, variableById, type VariableProp } from '../core/variables';
 import { applyVariableImport, type VariableImport, type VariableImportResult } from '../core/variablePort';
 
 export type Tool = 'move' | 'hand' | 'scale' | 'eyedropper' | 'frame' | 'section' | 'rect' | 'ellipse' | 'text' | 'line' | 'arrow' | 'polygon' | 'star' | 'slice' | 'pen';
@@ -882,6 +882,22 @@ export const editor = {
     set((s) => ({ ...s, guidesLocked: !s.guidesLocked }));
   },
 
+  clearGuides(): boolean {
+    const page = state.doc.pages.find((p) => p.id === state.pageId);
+    if (!page?.guides?.length) return false;
+    const after: GromaDoc = {
+      ...state.doc,
+      pages: state.doc.pages.map((p) => (p.id === page.id ? { ...p, guides: [] } : p)),
+    };
+    set((s) => ({
+      ...s,
+      doc: after,
+      past: [...s.past, { kind: 'doc', beforeDoc: s.doc, afterDoc: after } as HistoryEntry].slice(-200),
+      future: [],
+    }));
+    return true;
+  },
+
   /** 视图菜单/状态栏切换像素网格。 */
   togglePixelGrid() {
     set((s) => ({ ...s, pixelGrid: !s.pixelGrid }));
@@ -1300,6 +1316,81 @@ export const editor = {
     return variableId;
   },
 
+  renameVariableCollection(collectionId: string, name: string): boolean {
+    const collection = state.doc.variables?.[collectionId];
+    const next = name.trim().slice(0, 40);
+    if (!collection || !next || collection.name === next) return false;
+    const after: GromaDoc = {
+      ...state.doc,
+      variables: { ...(state.doc.variables ?? {}), [collectionId]: { ...collection, name: next } },
+    };
+    set((s) => ({
+      ...s,
+      doc: after,
+      past: [...s.past, { kind: 'doc', beforeDoc: s.doc, afterDoc: after } as HistoryEntry].slice(-200),
+      future: [],
+    }));
+    return true;
+  },
+
+  deleteVariableCollection(collectionId: string): boolean {
+    const collection = state.doc.variables?.[collectionId];
+    if (!collection) return false;
+    const removedIds = new Set(Object.keys(collection.variables));
+    const variables = { ...(state.doc.variables ?? {}) };
+    delete variables[collectionId];
+    const variableModes = { ...(state.doc.variableModes ?? {}) };
+    delete variableModes[collectionId];
+    const after = stripVariableRefs({ ...state.doc, variables, variableModes }, removedIds);
+    set((s) => ({
+      ...s,
+      doc: after,
+      past: [...s.past, { kind: 'doc', beforeDoc: s.doc, afterDoc: after } as HistoryEntry].slice(-200),
+      future: [],
+    }));
+    return true;
+  },
+
+  renameVariable(collectionId: string, variableId: string, name: string): boolean {
+    const collection = state.doc.variables?.[collectionId];
+    const variable = collection?.variables[variableId];
+    const next = name.trim().slice(0, 40);
+    if (!collection || !variable || !next || variable.name === next) return false;
+    const after: GromaDoc = {
+      ...state.doc,
+      variables: {
+        ...(state.doc.variables ?? {}),
+        [collectionId]: {
+          ...collection,
+          variables: { ...collection.variables, [variableId]: { ...variable, name: next } },
+        },
+      },
+    };
+    set((s) => ({
+      ...s,
+      doc: after,
+      past: [...s.past, { kind: 'doc', beforeDoc: s.doc, afterDoc: after } as HistoryEntry].slice(-200),
+      future: [],
+    }));
+    return true;
+  },
+
+  deleteVariable(collectionId: string, variableId: string): boolean {
+    const collection = state.doc.variables?.[collectionId];
+    if (!collection?.variables[variableId]) return false;
+    const variables = { ...collection.variables };
+    delete variables[variableId];
+    let after = stripVariableRefs({ ...state.doc, variables: { ...(state.doc.variables ?? {}), [collectionId]: { ...collection, variables } } }, new Set([variableId]));
+    after = materializeVariables(after, collectionId).doc;
+    set((s) => ({
+      ...s,
+      doc: after,
+      past: [...s.past, { kind: 'doc', beforeDoc: s.doc, afterDoc: after } as HistoryEntry].slice(-200),
+      future: [],
+    }));
+    return true;
+  },
+
   setVariableValue(collectionId: string, variableId: string, modeId: string, value: string | number | boolean): boolean {
     const collection = state.doc.variables?.[collectionId];
     const variable = collection?.variables[variableId];
@@ -1379,6 +1470,9 @@ export const editor = {
       cornerRadius: materialized.cornerRadius,
       cornerRadii: materialized.cornerRadii,
       fontSize: materialized.fontSize,
+      opacity: materialized.opacity,
+      text: materialized.text,
+      visible: materialized.visible,
     });
     return true;
   },

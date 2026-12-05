@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createDoc } from './doc';
 import { validateDoc } from './schema';
-import { activeModeId, canAliasVariable, materializeVariables, variableById, variableDependsOnCollection, variableValue } from './variables';
-import type { GromaDoc, VariableCollection } from './types';
+import { activeModeId, canAliasVariable, canBindVariable, materializeVariables, stripVariableRefs, variableBindingProps, variableById, variableDependsOnCollection, variableValue } from './variables';
+import type { GromaDoc, SceneNode, VariableCollection } from './types';
 
 function themedDoc(): GromaDoc {
   const doc = createDoc('变量', 400, 300);
@@ -193,5 +193,79 @@ describe('Variables 与多 Mode 一期', () => {
     expect(result.ok).toBe(false);
     if (result.ok) throw new Error('expected cycle error');
     expect(result.errors.join(' ')).toContain('循环引用');
+  });
+
+  it('文本、可见性与不透明度绑定同批物化', () => {
+    const doc = themedDoc();
+    const collection = doc.variables?.theme as VariableCollection;
+    collection.variables['copy-title'] = {
+      id: 'copy-title',
+      name: '标题文案',
+      type: 'string',
+      collectionId: 'theme',
+      values: { 'mode-a': '旧标题', 'mode-b': '新标题' },
+    };
+    collection.variables['show-title'] = {
+      id: 'show-title',
+      name: '显示标题',
+      type: 'boolean',
+      collectionId: 'theme',
+      values: { 'mode-a': true, 'mode-b': false },
+    };
+    collection.variables['alpha-soft'] = {
+      id: 'alpha-soft',
+      name: '柔和透明度',
+      type: 'number',
+      collectionId: 'theme',
+      values: { 'mode-a': 100, 'mode-b': 140 },
+    };
+    const frameId = doc.nodes[doc.pages[0].rootId].children[0];
+    const base = doc.nodes[frameId];
+    const textNode = {
+      ...base,
+      id: 'text-a',
+      type: 'text' as const,
+      name: '标题',
+      text: '旧标题',
+      fontSize: 24,
+      fontWeight: 400,
+      children: [],
+      parentId: frameId,
+      variableBindings: { text: 'copy-title', visible: 'show-title', opacity: 'alpha-soft' },
+    } as SceneNode;
+    const bound: GromaDoc = {
+      ...doc,
+      nodes: {
+        ...doc.nodes,
+        'text-a': textNode,
+        [frameId]: { ...doc.nodes[frameId], children: [...doc.nodes[frameId].children, 'text-a'] },
+      },
+      variableModes: { theme: 'mode-b' },
+    };
+    expect(variableBindingProps(textNode)).toContain('text');
+    expect(canBindVariable(collection.variables['copy-title'], 'text')).toBe(true);
+    expect(canBindVariable(collection.variables['show-title'], 'text')).toBe(false);
+    const next = materializeVariables(bound, 'theme');
+    const after = next.doc.nodes['text-a'];
+    expect(after.type).toBe('text');
+    if (after.type !== 'text') throw new Error('expected text node');
+    expect(after.text).toBe('新标题');
+    expect(after.visible).toBe(false);
+    expect(after.opacity).toBe(1);
+    const check = validateDoc(next.doc);
+    expect(check.ok).toBe(true);
+  });
+
+  it('删除变量时清掉节点绑定与其它变量引用', () => {
+    const doc = aliasDoc();
+    const frameId = doc.nodes[doc.pages[0].rootId].children[0];
+    doc.nodes[frameId] = { ...doc.nodes[frameId], variableBindings: { fill: 'color-primary', stroke: 'color-alias' } };
+    const radius = doc.variables?.theme?.variables['radius-card'];
+    if (radius) radius.alias = 'color-primary';
+    const cleaned = stripVariableRefs(doc, new Set(['color-primary']));
+    expect(cleaned.nodes[frameId].variableBindings).toEqual({ stroke: 'color-alias' });
+    expect(cleaned.variables?.semantic?.variables['color-alias'].alias).toBeUndefined();
+    expect(cleaned.variables?.theme?.variables['radius-card'].alias).toBeUndefined();
+    expect(validateDoc(cleaned).ok).toBe(true);
   });
 });

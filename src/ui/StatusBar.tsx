@@ -1,7 +1,7 @@
 import { editor, useEditor } from '../state/editor';
 import { useCursor } from '../state/cursor';
 import { countArtboards } from '../core/doc';
-import { IconEye, IconEyeOff, IconGridLayout, IconLock, IconUnlock } from './icons';
+import { IconEye, IconEyeOff, IconGridLayout, IconLock, IconTrash, IconUnlock } from './icons';
 
 export function StatusBar() {
   const s = useEditor();
@@ -77,6 +77,15 @@ export function StatusBar() {
               onClick={() => editor.toggleGuidesLocked()}
             >
               {s.guidesLocked ? <IconLock size={12} /> : <IconUnlock size={12} />}
+            </button>
+            <button
+              type="button"
+              className="status-guide-btn"
+              title="清空本页参考线"
+              aria-label="清空本页参考线"
+              onClick={() => editor.clearGuides()}
+            >
+              <IconTrash size={12} />
             </button>
           </span>
         ) : null}
