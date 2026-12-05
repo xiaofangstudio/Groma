@@ -1439,5 +1439,20 @@ describe('翻转图层', () => {
     editor.applySampledColor('#F2B705');
     expect(getState().doc.nodes[a].strokes![0].color).toBe('#F2B705');
   });
+
+  it('标注写入工程并可一步撤销', () => {
+    const a = editor.addNode({
+      type: 'rect',
+      parentId: rootId(),
+      x: 10,
+      y: 10,
+      w: 80,
+      h: 40,
+    });
+    expect(editor.setAnnotation(a, '  按钮 hover 切深色  ')).toBe(true);
+    expect(getState().doc.nodes[a].annotation).toBe('按钮 hover 切深色');
+    editor.undo();
+    expect(getState().doc.nodes[a].annotation).toBeUndefined();
+  });
 });
 
