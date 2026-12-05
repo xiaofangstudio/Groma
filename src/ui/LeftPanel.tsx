@@ -171,7 +171,9 @@ const LayerNode = memo(function LayerNode({
           {children.length > 0 && <IconChevronRight size={11} />}
         </button>
         <NodeIcon node={node} />
-        <LayerName node={node} />        {node.isVariantSet && <span className="mask-chip">变体集</span>}
+        <LayerName node={node} />
+        {node.annotation && <span className="layer-annotation-dot" title="有本地标注" />}
+        {node.isVariantSet && <span className="mask-chip">变体集</span>}
         {node.variantSetId && <span className="mask-chip">变体</span>}
         {node.isComponent && !node.variantSetId && <span className="mask-chip">组件</span>}
         {node.componentOf && <span className="mask-chip">实例</span>}

@@ -1209,6 +1209,15 @@ kbd {
   white-space: nowrap;
 }
 
+.layer-annotation-dot {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  margin: 0 4px 0 2px;
+  border-radius: 50%;
+  background: #0f766e;
+}
+
 .layer-name-input {
   flex: 1;
   min-width: 0;
