@@ -12,6 +12,10 @@ import { RenameDialog } from './RenameDialog';
 import { FindReplaceDialog } from './FindReplaceDialog';
 import { NudgeDialog } from './NudgeDialog';
 import { QuickActions } from './QuickActions';
+import { RULER } from '../render/draw';
+import { screenToWorld } from '../core/viewport';
+import { dropImagePaths, dropImagesToCanvas } from '../io/dropImages';
+import { isGromaProjectPath } from '../core/dropFiles';
 
 function isTyping(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -25,6 +29,8 @@ export function EditorShell() {
   const [nudgeOpen, setNudgeOpen] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
   const [findOpen, setFindOpen] = useState(false);
+  const [dropActive, setDropActive] = useState(false);
+  const [dropBusy, setDropBusy] = useState(false);
   const opacityBuffer = useRef('');
   const opacityAt = useRef(0);
   const savedDocRef = useRef(doc);
@@ -47,6 +53,88 @@ export function EditorShell() {
       window.removeEventListener('groma:nudge', onNudge);
       window.removeEventListener('groma:quick-actions', onQuick);
       window.removeEventListener('groma:find-replace', onFind);
+    };
+  }, []);
+
+  // 从系统拖入图片：Tauri 原生 drop 事件，落到画布时按落点居中插入图片图层。
+  useEffect(() => {
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+
+    const placeImages = (paths: string[], clientX: number, clientY: number) => {
+      const images = dropImagePaths(paths);
+      if (images.length === 0) {
+        if (paths.some((path) => isGromaProjectPath(path))) {
+          window.dispatchEvent(new CustomEvent('groma:toast', { detail: '工程包请回欢迎页打开' }));
+        } else if (paths.length > 0) {
+          window.dispatchEvent(new CustomEvent('groma:toast', { detail: '只支持拖入 PNG / JPG / WebP 图片' }));
+        }
+        return;
+      }
+      const state = getState();
+      if (!state.projectId) {
+        window.dispatchEvent(new CustomEvent('groma:toast', { detail: '工程还没落盘，无法写入图片' }));
+        return;
+      }
+      const rect = document.querySelector('.canvas-area canvas')?.getBoundingClientRect();
+      const inside = rect && clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom;
+      const point = inside
+        ? screenToWorld(state.viewport, clientX - rect.left - RULER, clientY - rect.top - RULER)
+        : screenToWorld(state.viewport, 0, 0);
+      setDropBusy(true);
+      void dropImagesToCanvas(state.projectId, images, point)
+        .then((count) => {
+          if (count > 0) {
+            window.dispatchEvent(new CustomEvent('groma:toast', { detail: `已导入 ${count} 张图片` }));
+          }
+        })
+        .catch((error: unknown) => {
+          const message = error instanceof Error ? error.message : String(error);
+          window.dispatchEvent(new CustomEvent('groma:toast', { detail: `导入图片失败：${message}` }));
+        })
+        .finally(() => {
+          if (!disposed) setDropBusy(false);
+        });
+    };
+
+    // 非原生入口（MCP / 自动化 / 测试）复用同一条落图链路。
+    const onDropFiles = (event: Event) => {
+      const detail = (event as CustomEvent<{ paths?: string[]; x?: number; y?: number }>).detail;
+      if (!detail || !Array.isArray(detail.paths)) return;
+      setDropActive(false);
+      placeImages(detail.paths, Number(detail.x ?? 0), Number(detail.y ?? 0));
+    };
+    window.addEventListener('groma:drop-files', onDropFiles);
+
+    void (async () => {
+      try {
+        const { getCurrentWebview } = await import('@tauri-apps/api/webview');
+        const stop = await getCurrentWebview().onDragDropEvent((event) => {
+          const payload = event.payload;
+          if (payload.type === 'enter' || payload.type === 'over') {
+            const hasImage = payload.type === 'enter' && dropImagePaths(payload.paths).length > 0;
+            setDropActive(hasImage);
+            return;
+          }
+          if (payload.type === 'leave') {
+            setDropActive(false);
+            return;
+          }
+          setDropActive(false);
+          const dpr = window.devicePixelRatio || 1;
+          placeImages(payload.paths ?? [], payload.position.x / dpr, payload.position.y / dpr);
+        });
+        if (disposed) stop();
+        else unlisten = stop;
+      } catch (error) {
+        /* 非 Tauri 环境（测试/浏览器预览）没有拖放事件 */
+        console.warn('拖放监听未注册', error);
+      }
+    })();
+    return () => {
+      disposed = true;
+      window.removeEventListener('groma:drop-files', onDropFiles);
+      unlisten?.();
     };
   }, []);
 
@@ -300,6 +388,11 @@ export function EditorShell() {
         <LeftPanel />
         <main className="canvas-area">
           <CanvasView />
+          {dropActive ? (
+            <div className="canvas-drop-hint" aria-live="polite">
+              <span className="canvas-drop-card">{dropBusy ? '正在导入…' : '松开把图片放到画布'}</span>
+            </div>
+          ) : null}
         </main>
         <RightPanel />
       </div>
