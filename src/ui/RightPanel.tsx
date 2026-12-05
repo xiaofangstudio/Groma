@@ -3841,7 +3841,7 @@ function ShapeInspector({ node }: { node: SceneNode }) {
           </>
         ) : (
           <button
-            className="wide-action"
+            className="wide-action is-add"
             disabled={node.locked}
             onClick={() =>
               editor.applyPatch(node.id, {

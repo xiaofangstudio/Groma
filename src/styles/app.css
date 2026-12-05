@@ -3480,6 +3480,22 @@ body.is-scrubbing-number {
   transition: background var(--dur-120), border-color var(--dur-120);
 }
 
+/* 空状态里的「添加 XX」：虚线 + 居中，读起来是入口而不是只读输入框 */
+.wide-action.is-add {
+  justify-content: center;
+  border-style: dashed;
+  border-color: var(--line-strong);
+  color: var(--ink-muted);
+  font-size: var(--fs-11);
+}
+
+.wide-action.is-add:hover:not(:disabled) {
+  border-style: solid;
+  border-color: var(--brand);
+  background: var(--brand-soft);
+  color: var(--ink);
+}
+
 .ins-action-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -3731,6 +3747,7 @@ body.is-scrubbing-number {
 .canvas-tip.has-boolean-bar {
   bottom: 56px;
   max-width: calc(100% - 24px);
+  display: none;
 }
 
 .boolean-bar {
@@ -3741,6 +3758,7 @@ body.is-scrubbing-number {
   display: flex;
   align-items: center;
   gap: 1px;
+  width: max-content;
   max-width: calc(100% - 32px);
   padding: 3px 4px 3px 8px;
   border: 1px solid var(--line-strong);
@@ -3756,6 +3774,8 @@ body.is-scrubbing-number {
   font-size: var(--fs-10);
   font-weight: 700;
   letter-spacing: 0.02em;
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .boolean-bar-item {
@@ -3770,6 +3790,8 @@ body.is-scrubbing-number {
   color: var(--ink-body);
   font: inherit;
   font-size: var(--fs-11);
+  flex: 0 0 auto;
+  white-space: nowrap;
   cursor: default;
 }
 
