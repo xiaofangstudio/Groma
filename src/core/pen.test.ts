@@ -302,8 +302,8 @@ describe('布尔结果圆角', () => {
     const old = roundedContourPathData(anchors, true, 10);
     const next = roundedBooleanContourPathData(anchors, true, 10);
     expect(old).not.toContain('A 10 10');
-    expect(next).toContain('A 10 10');
-    expect(next.match(/A /g)).toHaveLength(4);
+    expect(next).not.toContain('A ');
+    expect(next.match(/C /g)).toHaveLength(4);
   });
 
   it('离散圆弧采样点不被误当成角点', () => {
@@ -337,10 +337,11 @@ describe('布尔结果圆角', () => {
       .sort((p, q) => q.y - p.y);
     const anchors = [top, ...rightArc, bottom, ...leftArc];
     const next = roundedBooleanContourPathData(anchors, true, 24);
-    expect(next).toContain('A ');
+    expect(next).not.toContain('A ');
     // 圆角只发生在两个尖角，弧线采样点不会被逐点收圆。
-    expect(next.match(/A /g)?.length ?? 0).toBeLessThanOrEqual(2);
+    expect(next.match(/C /g)).toHaveLength(2);
     // 半径超过短边一半时按几何上限收敛，避免把细长交集压成一条缝。
     expect(roundedBooleanContourPathData(anchors, true, 200)).toBe(roundedBooleanContourPathData(anchors, true, 30));
   });
+
 });

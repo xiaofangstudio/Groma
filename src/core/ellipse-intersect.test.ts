@@ -80,8 +80,8 @@ describe('椭圆交集', () => {
     const plain = penPathData(contour.anchors, true);
     const rounded = roundedBooleanContourPathData(contour.anchors, true, 40);
     expect(rounded).not.toBe(plain);
-    expect(rounded).toContain('A ');
-    // 这两个椭圆相交出四个真实尖角，四段圆弧之外的点都保持原样。
-    expect(rounded.match(/A /g)).toHaveLength(4);
+    expect(rounded).not.toContain('A ');
+    // 这两个椭圆相交出四个真实尖角，四段圆角曲线之外的点都保持原样。
+    expect(rounded.match(/C /g)).toHaveLength(4);
   });
 });

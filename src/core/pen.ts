@@ -588,6 +588,8 @@ export function roundedContourPathData(anchors: PenAnchor[], closed: boolean, ra
 
 /** 布尔结果把圆弧离散成大量短线段；夹角小于该值只当圆弧采样，不当角点。 */
 const BOOLEAN_CORNER_TURN = 0.35;
+/** 尖角可能被拆到相邻几个点上；超过该值的相邻转折先归为一组再判断。 */
+const BOOLEAN_JOIN_TURN = 0.35;
 
 function cleanContourPoints(anchors: PenAnchor[]): Array<{ x: number; y: number }> {
   const points: Array<{ x: number; y: number }> = [];
@@ -611,7 +613,8 @@ function cleanContourPoints(anchors: PenAnchor[]): Array<{ x: number; y: number 
  * 与普通轮廓不同，布尔结果的圆弧已经离散成许多间距很小的采样点。如果沿用
  * roundedContourPathData，切线长度会被相邻短线段卡死，半径调多大都几乎没变化。
  * 这里只把方向真正转折的凸角当角点，切线沿整条折线跨过若干采样点量取，
- * 中间被吃掉的弧线点直接跳过，其余弧线保持原样。
+ * 中间被吃掉的弧线点直接跳过，其余弧线保持原样。收口用端点切向的三次贝塞尔，
+ * 保证接缝 G1 连续；圆形 A 圆角在两侧本身是圆弧时会留下尖肩。
  */
 export function roundedBooleanContourPathData(anchors: PenAnchor[], closed: boolean, radius: number): string {
   if (!closed || anchors.length < 3 || radius <= 0) return penPathData(anchors, closed);
@@ -637,7 +640,32 @@ export function roundedBooleanContourPathData(anchors: PenAnchor[], closed: bool
     segLength.push(Math.hypot(next.x - points[i].x, next.y - points[i].y));
   }
 
-  const cornerAngles = new Map<number, number>();
+  // 布尔尖角常被离散成相邻的两三个转折点（例如 68° + 22°）。只抹大的那个，
+  // 旁边会剩一个 20° 的小尖；这里把相邻的大转折合并成一个角统一收圆。
+  // 角度用“沿轮廓探针距离”的弦方向估算，避免 0.4px 的针尖短边把真实夹角带偏。
+  const probeDistance = Math.min(8, Math.max(2, cornerRadius * 0.2));
+  const probePoint = (from: number, dir: 1 | -1): { x: number; y: number } => {
+    let acc = 0;
+    let k = from;
+    let guard = 0;
+    while (guard < n) {
+      const j = dir > 0 ? (k + 1) % n : (k - 1 + n) % n;
+      const seg = dir > 0 ? segLength[k] : segLength[j];
+      if (acc + seg >= probeDistance) {
+        const t = seg <= 0.0001 ? 0 : (probeDistance - acc) / seg;
+        return { x: points[k].x + (points[j].x - points[k].x) * t, y: points[k].y + (points[j].y - points[k].y) * t };
+      }
+      acc += seg;
+      k = j;
+      guard += 1;
+      if (k === from) break;
+    }
+    return points[k];
+  };
+  // 先用相邻点找出“疑似尖角”，再用探针弦方向修正真实夹角。若对每个点都探针，
+  // 尖角旁边的点会跨过针尖取到另一侧方向，反而把整条弧误判成角。
+  const localAngle = new Array<number>(n).fill(0);
+  const convex = new Array<boolean>(n).fill(false);
   for (let i = 0; i < n; i += 1) {
     const prev = points[(i - 1 + n) % n];
     const current = points[i];
@@ -651,106 +679,173 @@ export function roundedBooleanContourPathData(anchors: PenAnchor[], closed: bool
     if (lenIn < 0.01 || lenOut < 0.01) continue;
     const turn = (inX / lenIn) * (outY / lenOut) - (inY / lenIn) * (outX / lenOut);
     const dot = (inX / lenIn) * (outX / lenOut) + (inY / lenIn) * (outY / lenOut);
-    const angle = Math.atan2(Math.abs(turn), dot);
-    if (angle < BOOLEAN_CORNER_TURN || turn * orientation <= 0) continue;
-    cornerAngles.set(i, angle);
+    localAngle[i] = Math.atan2(Math.abs(turn), dot);
+    convex[i] = turn * orientation > 0;
   }
-  if (cornerAngles.size === 0) return penPathData(anchors, closed);
+  const turnAngles = new Array<number>(n).fill(0);
+  const candidate = new Array<boolean>(n).fill(false);
+  for (let i = 0; i < n; i += 1) {
+    if (!convex[i] || localAngle[i] < BOOLEAN_JOIN_TURN) continue;
+    const current = points[i];
+    const prev = probePoint(i, -1);
+    const next = probePoint(i, 1);
+    const inX = current.x - prev.x;
+    const inY = current.y - prev.y;
+    const outX = next.x - current.x;
+    const outY = next.y - current.y;
+    const lenIn = Math.hypot(inX, inY);
+    const lenOut = Math.hypot(outX, outY);
+    if (lenIn < 0.01 || lenOut < 0.01) continue;
+    const turn = (inX / lenIn) * (outY / lenOut) - (inY / lenIn) * (outX / lenOut);
+    const dot = (inX / lenIn) * (outX / lenOut) + (inY / lenIn) * (outY / lenOut);
+    const angle = Math.atan2(Math.abs(turn), dot);
+    if (angle < BOOLEAN_JOIN_TURN) continue;
+    turnAngles[i] = angle;
+    candidate[i] = true;
+  }
 
-  const corners = [...cornerAngles.keys()].sort((a, b) => a - b);
-  // 每个角点到相邻角点的折线长度：半径再大也不能越过中点，避免两个圆角互相吃掉。
-  const sideLength = (from: number, to: number, dir: 1 | -1): number => {
+  type Cluster = { start: number; end: number; turn: number };
+  let groups: Cluster[] = [];
+  for (let i = 0; i < n; i += 1) {
+    if (!candidate[i]) continue;
+    let j = i;
+    let turn = 0;
+    while (j < n && candidate[j]) {
+      turn += turnAngles[j];
+      j += 1;
+    }
+    groups.push({ start: i, end: j - 1, turn });
+    i = j;
+  }
+  if (groups.length > 1 && groups[0].start === 0 && groups[groups.length - 1].end === n - 1) {
+    const head = groups.shift() as Cluster;
+    const tail = groups.pop() as Cluster;
+    groups = [{ start: tail.start, end: head.end + n, turn: head.turn + tail.turn }, ...groups];
+  }
+  groups = groups.filter((group) => group.turn >= BOOLEAN_CORNER_TURN);
+  if (groups.length === 0) return penPathData(anchors, closed);
+
+  const distanceTo = (from: number, to: number, dir: 1 | -1): number => {
     let total = 0;
-    let index = from;
-    while (index !== to) {
-      total += dir > 0 ? segLength[index] : segLength[(index - 1 + n) % n];
-      index = (index + dir + n) % n;
+    let cursor = from;
+    let guard = 0;
+    while (cursor !== to && guard < n) {
+      total += dir > 0 ? segLength[cursor] : segLength[(cursor - 1 + n) % n];
+      cursor = (cursor + dir + n) % n;
+      guard += 1;
     }
     return total;
   };
 
-  const before: Array<{ x: number; y: number }> = [];
-  const after: Array<{ x: number; y: number }> = [];
-  const arcRadii: number[] = new Array(n).fill(0);
+  interface CornerEntry {
+    inX: number;
+    inY: number;
+    outX: number;
+    outY: number;
+    c1x: number;
+    c1y: number;
+    c2x: number;
+    c2y: number;
+  }
+  const entries = new Map<number, CornerEntry>();
   const removed = new Set<number>();
-
-  for (const i of corners) {
-    const angle = cornerAngles.get(i) ?? 0;
-    const prevCorner = [...corners].reverse().find((value) => value < i) ?? corners[corners.length - 1];
-    const nextCorner = corners.find((value) => value > i) ?? corners[0];
-    // 相邻两个圆角最多各吃掉 44% 的边，必须留出中间一段；否则两段浅弧会在中点
-    // 对接，半径越大反而把交集压成一条细缝。
-    const maxIn = sideLength(i, prevCorner, -1) * 0.44;
-    const maxOut = sideLength(i, nextCorner, 1) * 0.44;
-    const tangent = Math.tan((Math.PI - angle) / 2);
-    let trim = tangent > 1e-4 ? cornerRadius / tangent : Math.min(maxIn, maxOut);
-    trim = Math.min(trim, maxIn, maxOut);
+  for (let c = 0; c < groups.length; c += 1) {
+    const group = groups[c];
+    const start = group.start % n;
+    const exit = group.end % n;
+    const prev = groups[(c - 1 + groups.length) % groups.length];
+    const next = groups[(c + 1) % groups.length];
+    const maxIn = distanceTo(start, prev.end % n, -1) * 0.44;
+    const maxOut = distanceTo(exit, next.start % n, 1) * 0.44;
+    // 转角 delta 的圆角切线长 t = R * tan(delta / 2)；被邻角限幅后反推实际半径。
+    const halfTan = Math.tan(Math.min(group.turn, Math.PI * 0.98) / 2);
+    if (halfTan <= 0.0001) continue;
+    const trim = Math.min(cornerRadius * halfTan, maxIn, maxOut);
     if (trim <= 0.01) continue;
 
-    // 从角点沿折线往回量 trim，切线点可能落在若干段之后。
     let acc = 0;
-    let k = i;
-    let inPoint = points[i];
-    let keepIn = i;
+    let k = start;
+    let inX = points[start].x;
+    let inY = points[start].y;
+    let keepIn = start;
     while (true) {
       const j = (k - 1 + n) % n;
       const seg = segLength[j];
       if (acc + seg >= trim) {
         const t = seg <= 0.0001 ? 0 : (trim - acc) / seg;
-        inPoint = { x: points[k].x + (points[j].x - points[k].x) * t, y: points[k].y + (points[j].y - points[k].y) * t };
+        inX = points[k].x + (points[j].x - points[k].x) * t;
+        inY = points[k].y + (points[j].y - points[k].y) * t;
         keepIn = j;
         break;
       }
       acc += seg;
       k = j;
-      if (k === i) break;
+      if (k === start) break;
     }
-    // 向前同理。
+
     acc = 0;
-    k = i;
-    let outPoint = points[i];
-    let keepOut = i;
+    k = exit;
+    let outX = points[exit].x;
+    let outY = points[exit].y;
+    let keepOut = exit;
     while (true) {
       const j = (k + 1) % n;
       const seg = segLength[k];
       if (acc + seg >= trim) {
         const t = seg <= 0.0001 ? 0 : (trim - acc) / seg;
-        outPoint = { x: points[k].x + (points[j].x - points[k].x) * t, y: points[k].y + (points[j].y - points[k].y) * t };
+        outX = points[k].x + (points[j].x - points[k].x) * t;
+        outY = points[k].y + (points[j].y - points[k].y) * t;
         keepOut = j;
         break;
       }
       acc += seg;
       k = j;
-      if (k === i) break;
+      if (k === exit) break;
     }
 
-    before[i] = inPoint;
-    after[i] = outPoint;
-    arcRadii[i] = trim * tangent;
-    for (let index = (keepIn + 1) % n; index !== i; index = (index + 1) % n) removed.add(index);
-    for (let index = (i + 1) % n; index !== keepOut; index = (index + 1) % n) removed.add(index);
+    // 用三次贝塞尔连接两个切线点，端点方向取当前线段的走向，保证接缝 G1 连续。
+    // 圆形 A 圆角在两侧本身就是圆弧时无法同时相切，会留下 20° 左右的尖肩。
+    const inNext = (keepIn + 1) % n;
+    const inLen = Math.hypot(points[inNext].x - points[keepIn].x, points[inNext].y - points[keepIn].y) || 1;
+    const outLen = Math.hypot(points[keepOut].x - points[k].x, points[keepOut].y - points[k].y) || 1;
+    const control = trim * 0.5523;
+    entries.set(start, {
+      inX,
+      inY,
+      outX,
+      outY,
+      c1x: inX + ((points[inNext].x - points[keepIn].x) / inLen) * control,
+      c1y: inY + ((points[inNext].y - points[keepIn].y) / inLen) * control,
+      c2x: outX - ((points[keepOut].x - points[k].x) / outLen) * control,
+      c2y: outY - ((points[keepOut].y - points[k].y) / outLen) * control,
+    });
+    for (let index = (keepIn + 1) % n; index !== keepOut; index = (index + 1) % n) removed.add(index);
   }
-  if (arcRadii.every((value) => value <= 0.01)) return penPathData(anchors, closed);
+  if (entries.size === 0) return penPathData(anchors, closed);
 
-  const first = corners.find((i) => arcRadii[i] > 0.01);
-  if (first === undefined) return penPathData(anchors, closed);
-  const parts = [`M ${fmtPathNumber(after[first].x)} ${fmtPathNumber(after[first].y)}`];
-  const sweep = orientation >= 0 ? 1 : 0;
-  for (let step = 1; step < n; step += 1) {
-    const i = (first + step) % n;
-    if (removed.has(i)) continue;
-    if (cornerAngles.has(i) && arcRadii[i] > 0.01) {
-      parts.push(`L ${fmtPathNumber(before[i].x)} ${fmtPathNumber(before[i].y)}`);
+  const first = groups[0];
+  const firstStart = first.start % n;
+  const firstEntry = entries.get(firstStart);
+  if (!firstEntry) return penPathData(anchors, closed);
+  const parts = [`M ${fmtPathNumber(firstEntry.outX)} ${fmtPathNumber(firstEntry.outY)}`];
+  let index = (first.end + 1) % n;
+  let guard = 0;
+  while (index !== firstStart && guard <= n) {
+    const entry = entries.get(index);
+    if (entry) {
+      parts.push(`L ${fmtPathNumber(entry.inX)} ${fmtPathNumber(entry.inY)}`);
       parts.push(
-        `A ${fmtPathNumber(arcRadii[i])} ${fmtPathNumber(arcRadii[i])} 0 0 ${sweep} ${fmtPathNumber(after[i].x)} ${fmtPathNumber(after[i].y)}`,
+        `C ${fmtPathNumber(entry.c1x)} ${fmtPathNumber(entry.c1y)} ${fmtPathNumber(entry.c2x)} ${fmtPathNumber(entry.c2y)} ${fmtPathNumber(entry.outX)} ${fmtPathNumber(entry.outY)}`,
       );
-    } else {
-      parts.push(`L ${fmtPathNumber(points[i].x)} ${fmtPathNumber(points[i].y)}`);
+    } else if (!removed.has(index)) {
+      parts.push(`L ${fmtPathNumber(points[index].x)} ${fmtPathNumber(points[index].y)}`);
     }
+    index = (index + 1) % n;
+    guard += 1;
   }
-  parts.push(`L ${fmtPathNumber(before[first].x)} ${fmtPathNumber(before[first].y)}`);
+  parts.push(`L ${fmtPathNumber(firstEntry.inX)} ${fmtPathNumber(firstEntry.inY)}`);
   parts.push(
-    `A ${fmtPathNumber(arcRadii[first])} ${fmtPathNumber(arcRadii[first])} 0 0 ${sweep} ${fmtPathNumber(after[first].x)} ${fmtPathNumber(after[first].y)}`,
+    `C ${fmtPathNumber(firstEntry.c1x)} ${fmtPathNumber(firstEntry.c1y)} ${fmtPathNumber(firstEntry.c2x)} ${fmtPathNumber(firstEntry.c2y)} ${fmtPathNumber(firstEntry.outX)} ${fmtPathNumber(firstEntry.outY)}`,
   );
   parts.push('Z');
   return parts.join(' ');
