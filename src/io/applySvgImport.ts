@@ -13,7 +13,11 @@ export interface SvgImportResult {
  * 把解析后的 SVG 图形真正落进当前画面。
  * 内嵌图片先写入工程 assets，再注册到渲染缓存；没有工程时只保留本次会话可用的数据。
  */
-export async function applySvgImport(parsed: SvgImport, projectId: string | null): Promise<SvgImportResult> {
+export async function applySvgImport(
+  parsed: SvgImport,
+  projectId: string | null,
+  place?: { x: number; y: number },
+): Promise<SvgImportResult> {
   const warnings = [...parsed.warnings];
   const imageAssets = parsed.assets ?? [];
   for (const item of imageAssets) {
@@ -38,7 +42,7 @@ export async function applySvgImport(parsed: SvgImport, projectId: string | null
     }
     await registerImageAsset(item.asset, item.dataUrl);
   }
-  const ids = editor.importFrames(parsed);
+  const ids = editor.importFrames(parsed, place);
   const count = parsed.frames.reduce(
     (sum, frame) => sum + frame.children.reduce((childSum, child) => childSum + 1 + child.children.length, 0),
     0,

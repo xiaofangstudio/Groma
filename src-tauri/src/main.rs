@@ -790,6 +790,27 @@ fn groma_write_asset(
 }
 
 #[tauri::command]
+fn groma_read_text_file(path: String) -> Result<String, String> {
+    let file = PathBuf::from(&path);
+    if !file.is_file() {
+        return Err("文件不存在".to_string());
+    }
+    let ext = file
+        .extension()
+        .and_then(|value| value.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if !matches!(ext.as_str(), "svg" | "txt" | "md") {
+        return Err("只支持拖入 SVG / TXT / Markdown 文本文件".to_string());
+    }
+    let meta = fs::metadata(&file).map_err(|error| format!("读取文件信息失败：{error}"))?;
+    if meta.len() > 4_000_000 {
+        return Err("文本文件超过 4MB".to_string());
+    }
+    fs::read_to_string(&file).map_err(|error| format!("读取文本失败：{error}"))
+}
+
+#[tauri::command]
 fn groma_read_asset(id: String, file: String) -> Result<String, String> {
     let dir = project_dir(&id)?;
     if !dir.exists() {
@@ -1127,6 +1148,7 @@ fn main() {
             groma_export_zip,
             groma_write_asset,
             groma_read_asset,
+            groma_read_text_file,
             groma_open_in_app,
             groma_read_handoff_image,
             groma_list_snapshots,

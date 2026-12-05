@@ -159,31 +159,73 @@ export function TopBar() {
         (entry) => entry.kind === 'file' && entry.type.startsWith('image/'),
       );
       const file = item?.getAsFile();
-      if (!file) return;
-      event.preventDefault();
-      if (!s.projectId) {
-        setToast({ title: '无法粘贴图片', detail: '先保存工程，再把图片放进 assets' });
+      if (file) {
+        event.preventDefault();
+        if (!s.projectId) {
+          setToast({ title: '无法粘贴图片', detail: '先保存工程，再把图片放进 assets' });
+          return;
+        }
+        setImporting(true);
+        importImageAsset(s.projectId, file)
+          .then(({ asset }) => {
+            const current = getState();
+            const target = current.selectedId ? current.doc.nodes[current.selectedId] : null;
+            if (target && !target.locked && (target.type === 'rect' || target.type === 'ellipse' || target.type === 'path' || target.type === 'boolean')) {
+              editor.applyPatch(target.id, {
+                imageFill: { assetId: asset.id, mode: 'fill', focusX: 0.5, focusY: 0.5, opacity: 1 },
+              });
+              setToast({ title: '已填充形状', detail: `${target.name} · ${asset.name}` });
+            } else {
+              editor.insertImage(asset);
+              setToast({ title: '已粘贴图片', detail: `${asset.name} · ${asset.w} × ${asset.h}` });
+            }
+          })
+          .catch((error) => {
+            setToast({ title: '粘贴失败', detail: error instanceof Error ? error.message : String(error) });
+          })
+          .finally(() => setImporting(false));
         return;
       }
-      setImporting(true);
-      importImageAsset(s.projectId, file)
-        .then(({ asset }) => {
-          const current = getState();
-          const target = current.selectedId ? current.doc.nodes[current.selectedId] : null;
-          if (target && !target.locked && (target.type === 'rect' || target.type === 'ellipse' || target.type === 'path' || target.type === 'boolean')) {
-            editor.applyPatch(target.id, {
-              imageFill: { assetId: asset.id, mode: 'fill', focusX: 0.5, focusY: 0.5, opacity: 1 },
-            });
-            setToast({ title: '已填充形状', detail: `${target.name} · ${asset.name}` });
-          } else {
-            editor.insertImage(asset);
-            setToast({ title: '已粘贴图片', detail: `${asset.name} · ${asset.w} × ${asset.h}` });
+
+      const text = event.clipboardData?.getData('text/plain') ?? '';
+      if (!text.trim()) return;
+      event.preventDefault();
+
+      if (/<svg[\s>]/i.test(text)) {
+        try {
+          const parsed = parseSvgDrawing(text, '粘贴图形');
+          if (parsed.frames.every((frame) => frame.children.length === 0)) {
+            setToast({ title: '没有可粘贴的 SVG', detail: '剪贴板里没有图形节点' });
+            return;
           }
-        })
-        .catch((error) => {
-          setToast({ title: '粘贴失败', detail: error instanceof Error ? error.message : String(error) });
-        })
-        .finally(() => setImporting(false));
+          const current = getState();
+          const place = {
+            x: (current.viewSize.w / 2 - current.viewport.x) / current.viewport.scale,
+            y: (current.viewSize.h / 2 - current.viewport.y) / current.viewport.scale,
+          };
+          setImporting(true);
+          applySvgImport(parsed, current.projectId, place)
+            .then((result) => {
+              setToast({
+                title: '已粘贴 SVG',
+                detail: `${result.count} 个图层${result.warnings.length ? ` · ${result.warnings[0]}` : ''}`,
+              });
+            })
+            .catch((error) => {
+              setToast({ title: '粘贴 SVG 失败', detail: error instanceof Error ? error.message : String(error) });
+            })
+            .finally(() => setImporting(false));
+        } catch (error) {
+          setToast({ title: '粘贴 SVG 失败', detail: error instanceof Error ? error.message : String(error) });
+        }
+        return;
+      }
+
+      const id = editor.pasteText(text);
+      if (id) {
+        const node = getState().doc.nodes[id];
+        setToast({ title: '已粘贴文本', detail: node?.name ?? '文本图层' });
+      }
     };
     window.addEventListener('paste', onPaste);
     return () => window.removeEventListener('paste', onPaste);

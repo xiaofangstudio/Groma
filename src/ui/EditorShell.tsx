@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
 import { editor, getState, useEditor } from '../state/editor';
 import { saveProject } from '../io/project';
 import { saveProjectUi } from '../state/project-ui';
+import { parseSvgDrawing } from '../io/importSvg';
+import { applySvgImport } from '../io/applySvgImport';
 import { TopBar } from './TopBar';
 import { LeftPanel } from './LeftPanel';
 import { RightPanel } from './RightPanel';
@@ -15,7 +18,7 @@ import { QuickActions } from './QuickActions';
 import { RULER } from '../render/draw';
 import { screenToWorld } from '../core/viewport';
 import { dropImagePaths, dropImagesToCanvas } from '../io/dropImages';
-import { isGromaProjectPath } from '../core/dropFiles';
+import { dropSvgPaths, dropTextPaths, isGromaProjectPath } from '../core/dropFiles';
 
 function isTyping(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -61,13 +64,53 @@ export function EditorShell() {
     let disposed = false;
     let unlisten: (() => void) | undefined;
 
+    const placeTextDrops = (paths: string[], clientX: number, clientY: number) => {
+      const svgPath = dropSvgPaths(paths)[0];
+      const textPath = dropTextPaths(paths)[0];
+      if (!svgPath && !textPath) return;
+      const state = getState();
+      const rect = document.querySelector('.canvas-area canvas')?.getBoundingClientRect();
+      const inside = rect && clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom;
+      const point = inside
+        ? screenToWorld(state.viewport, clientX - rect.left - RULER, clientY - rect.top - RULER)
+        : screenToWorld(state.viewport, 0, 0);
+      setDropBusy(true);
+      void (async () => {
+        try {
+          if (svgPath) {
+            const source = await invoke<string>('groma_read_text_file', { path: svgPath });
+            const parsed = parseSvgDrawing(source, svgPath.split(/[\\/]/).pop()?.replace(/\.svg$/i, '') || '拖入图形');
+            if (parsed.frames.every((frame) => frame.children.length === 0)) {
+              throw new Error('SVG 里没有可导入的图形');
+            }
+            const result = await applySvgImport(parsed, state.projectId, point);
+            window.dispatchEvent(new CustomEvent('groma:toast', { detail: `已拖入 SVG · ${result.count} 个图层` }));
+          } else if (textPath) {
+            const source = await invoke<string>('groma_read_text_file', { path: textPath });
+            const id = editor.pasteText(source, point);
+            if (!id) throw new Error('文本为空');
+            window.dispatchEvent(new CustomEvent('groma:toast', { detail: `已拖入文本 · ${getState().doc.nodes[id]?.name ?? '文本'}` }));
+          }
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          window.dispatchEvent(new CustomEvent('groma:toast', { detail: `拖入失败：${message}` }));
+        } finally {
+          if (!disposed) setDropBusy(false);
+        }
+      })();
+    };
+
     const placeImages = (paths: string[], clientX: number, clientY: number) => {
       const images = dropImagePaths(paths);
       if (images.length === 0) {
+        if (dropSvgPaths(paths).length > 0 || dropTextPaths(paths).length > 0) {
+          placeTextDrops(paths, clientX, clientY);
+          return;
+        }
         if (paths.some((path) => isGromaProjectPath(path))) {
           window.dispatchEvent(new CustomEvent('groma:toast', { detail: '工程包请回欢迎页打开' }));
         } else if (paths.length > 0) {
-          window.dispatchEvent(new CustomEvent('groma:toast', { detail: '只支持拖入 PNG / JPG / WebP 图片' }));
+          window.dispatchEvent(new CustomEvent('groma:toast', { detail: '支持拖入图片 / SVG / TXT / Markdown' }));
         }
         return;
       }
@@ -112,8 +155,12 @@ export function EditorShell() {
         const stop = await getCurrentWebview().onDragDropEvent((event) => {
           const payload = event.payload;
           if (payload.type === 'enter' || payload.type === 'over') {
-            const hasImage = payload.type === 'enter' && dropImagePaths(payload.paths).length > 0;
-            setDropActive(hasImage);
+            const supported =
+              payload.type === 'enter' &&
+              (dropImagePaths(payload.paths).length > 0 ||
+                dropSvgPaths(payload.paths).length > 0 ||
+                dropTextPaths(payload.paths).length > 0);
+            setDropActive(supported);
             return;
           }
           if (payload.type === 'leave') {
@@ -398,7 +445,7 @@ export function EditorShell() {
           <CanvasView />
           {dropActive ? (
             <div className="canvas-drop-hint" aria-live="polite">
-              <span className="canvas-drop-card">{dropBusy ? '正在导入…' : '松开把图片放到画布'}</span>
+              <span className="canvas-drop-card">{dropBusy ? '正在导入…' : '松开导入图片 / SVG / 文本'}</span>
             </div>
           ) : null}
         </main>

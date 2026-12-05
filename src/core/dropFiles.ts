@@ -13,3 +13,13 @@ export function dropImagePaths(paths: string[]): string[] {
 export function isGromaProjectPath(path: string): boolean {
   return /\.groma[\\/]?$/i.test(path.trim());
 }
+
+/** 可拖入后解析成矢量图层的 SVG 文件。 */
+export function dropSvgPaths(paths: string[]): string[] {
+  return paths.filter((path) => /\.svg$/i.test(path.trim()));
+}
+
+/** 可拖入后变成文本图层的纯文本 / Markdown 文件。 */
+export function dropTextPaths(paths: string[]): string[] {
+  return paths.filter((path) => /\.(txt|md|markdown)$/i.test(path.trim()));
+}

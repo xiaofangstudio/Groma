@@ -1548,6 +1548,10 @@ export const editor = {
     shapeInnerRatio?: number;
     arrowHeadData?: string;
     strokes?: Stroke[];
+    /** 文本节点内容；从系统剪贴板粘贴纯文本时直接带上。 */
+    text?: string;
+    fontSize?: number;
+    fontWeight?: number;
   }): string {
     const id = newNodeId(input.type);
     set((s) => {
@@ -1640,7 +1644,9 @@ export const editor = {
                 [{ color: '#221C00', opacity: 1, width: 2, dash: [], cap: 'butt' as const, join: 'miter' as const }],
             }
           : {}),
-        ...(input.type === 'text' ? { text: '文本', fontSize: 24, fontWeight: 600 } : {}),
+        ...(input.type === 'text'
+          ? { text: input.text ?? '文本', fontSize: input.fontSize ?? 24, fontWeight: input.fontWeight ?? 600 }
+          : {}),
       };
       const result = applyCommand(s.doc, { type: 'insert', parentId: parent.id, node });
       const past = [
@@ -1656,6 +1662,69 @@ export const editor = {
       return { ...withSelection(s, [id]), doc: result.doc, past, future: [] };
     });
     return id;
+  },
+
+  /** 从系统剪贴板粘贴纯文本：优先落进选中的容器，否则落到视口中心，一条历史。 */
+  pasteText(raw: string, place?: { x: number; y: number }): string | null {
+    const text = raw.replace(/\r\n?/g, '\n').replace(/\u0000/g, '').trim();
+    if (!text) return null;
+    const s = getState();
+    const page = s.doc.pages.find((item) => item.id === s.pageId) ?? s.doc.pages[0];
+    const root = page ? s.doc.nodes[page.rootId] : undefined;
+    if (!page || !root) return null;
+
+    const selected = s.selectedId ? s.doc.nodes[s.selectedId] : undefined;
+    let parent = root;
+    if (place) {
+      const frame = deepestFrame(s.doc, page, place.x, place.y);
+      if (frame) parent = frame;
+    } else if (selected && (selected.type === 'frame' || selected.type === 'section' || selected.type === 'group')) {
+      parent = selected;
+    } else if (selected && selected.parentId) {
+      const owner = s.doc.nodes[selected.parentId];
+      if (owner && (owner.type === 'frame' || owner.type === 'section' || owner.type === 'group')) parent = owner;
+    } else {
+      const centerX = (s.viewSize.w / 2 - s.viewport.x) / s.viewport.scale;
+      const centerY = (s.viewSize.h / 2 - s.viewport.y) / s.viewport.scale;
+      const frame = s.viewSize.w > 0 && s.viewSize.h > 0 ? deepestFrame(s.doc, page, centerX, centerY) : null;
+      if (frame) parent = frame;
+    }
+
+    const fontSize = 24;
+    const lines = text.split('\n');
+    const naturalW = Math.max(
+      fontSize * 4,
+      ...lines.map((line) =>
+        Array.from(line).reduce((sum, char) => sum + (char.charCodeAt(0) > 255 ? fontSize : fontSize * 0.56), 0),
+      ),
+    );
+    const w = Math.max(24, Math.min(720, Math.ceil(naturalW + 2)));
+    const h = Math.max(fontSize * 1.3 + 2, Math.ceil(lines.length * fontSize * 1.3 + 2));
+    const container = parent.type === 'page' ? null : parent;
+    const parentOrigin = place && container ? absolutePosition(s.doc, container.id) : { x: 0, y: 0 };
+    const x = place
+      ? Math.round(place.x - parentOrigin.x - w / 2)
+      : container
+        ? Math.round((container.w - w) / 2)
+        : Math.round((s.viewSize.w / 2 - s.viewport.x) / s.viewport.scale - w / 2);
+    const y = place
+      ? Math.round(place.y - parentOrigin.y - h / 2)
+      : container
+        ? Math.round((container.h - h) / 2)
+        : Math.round((s.viewSize.h / 2 - s.viewport.y) / s.viewport.scale - h / 2);
+
+    return this.addNode({
+      type: 'text',
+      parentId: parent.id,
+      x,
+      y,
+      w,
+      h,
+      name: lines[0].trim().slice(0, 24) || '文本',
+      text,
+      fontSize,
+      fontWeight: 400,
+    });
   },
 
   insertImage(asset: ImageAsset, place?: { x?: number; y?: number; w?: number; h?: number }): string {

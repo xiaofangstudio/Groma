@@ -12,6 +12,26 @@ describe('editor 命令与历史', () => {
     editor.newDoc('测试工程');
   });
 
+  it('粘贴多行纯文本生成文本图层，并可一步撤销', () => {
+    const id = editor.pasteText('第一行\n第二行更长的内容');
+    expect(id).toBeTruthy();
+    const node = getState().doc.nodes[id as string];
+    expect(node.type).toBe('text');
+    expect(node.text).toBe('第一行\n第二行更长的内容');
+    expect(node.w).toBeGreaterThan(24);
+    expect(node.h).toBeGreaterThan(30);
+    expect(getState().selectedId).toBe(id);
+
+    editor.undo();
+    expect(getState().doc.nodes[id as string]).toBeUndefined();
+  });
+
+  it('空白文本粘贴不产生图层', () => {
+    const before = Object.keys(getState().doc.nodes).length;
+    expect(editor.pasteText('   \n  ')).toBeNull();
+    expect(Object.keys(getState().doc.nodes).length).toBe(before);
+  });
+
   it('改主组件子层后实例即时联动，并可一步撤销', () => {
     const master = editor.addNode({ type: 'frame', parentId: rootId(), x: 40, y: 40, w: 160, h: 48 });
     const child = editor.addNode({ type: 'rect', parentId: master, x: 10, y: 10, w: 100, h: 20 });
