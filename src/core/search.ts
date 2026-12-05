@@ -8,6 +8,18 @@ export interface NodeSearchHit {
   nodeType: SceneNode['type'];
   /** 从顶层到父节点的名字，不含页面根节点；顶层节点为“顶层”。 */
   path: string;
+  /** 命中来源：图层名或本地标注。 */
+  matchedOn: 'name' | 'annotation';
+  /** 标注命中时，截取命中位置附近的一小段原文。 */
+  annotationSnippet?: string;
+}
+
+function snippetAround(text: string, query: string): string {
+  const index = text.toLowerCase().indexOf(query);
+  if (index < 0) return text.slice(0, 48);
+  const start = Math.max(0, index - 4);
+  const end = Math.min(text.length, index + query.length + 18);
+  return `${start > 0 ? '…' : ''}${text.slice(start, end)}${end < text.length ? '…' : ''}`;
 }
 
 function parentPath(doc: GromaDoc, node: SceneNode, rootId: string): string {
@@ -35,7 +47,9 @@ export function searchPageNodes(doc: GromaDoc, rawQuery: string, limit = 30): No
     if (hits.length >= max) return;
     const node = doc.nodes[nodeId];
     if (!node || node.type === 'page') return;
-    if (node.name.toLowerCase().includes(query)) {
+    const nameHit = node.name.toLowerCase().includes(query);
+    const annotationHit = (node.annotation ?? '').toLowerCase().includes(query);
+    if (nameHit || annotationHit) {
       hits.push({
         pageId,
         pageName,
@@ -43,6 +57,8 @@ export function searchPageNodes(doc: GromaDoc, rawQuery: string, limit = 30): No
         nodeName: node.name,
         nodeType: node.type,
         path: parentPath(doc, node, rootId),
+        matchedOn: nameHit ? 'name' : 'annotation',
+        annotationSnippet: !nameHit && annotationHit ? snippetAround(node.annotation ?? '', query) : undefined,
       });
       if (hits.length >= max) return;
     }

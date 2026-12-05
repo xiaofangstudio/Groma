@@ -84,8 +84,23 @@ describe('跨页面图层搜索', () => {
     expect(searchPageNodes(doc, '桌面')[0]?.path).toBe('顶层');
   });
 
-  it('结果按页面顺序和文档顺序截断到上限', () => {
-    const doc = createDoc('测试', 1440, 900, 'One');
+  it('可以按本地标注命中，并标记命中来源', () => {
+    const doc = createDoc('测试', 1440, 900, '桌面 1440');
+    const root = doc.nodes[doc.pages[0].rootId];
+    const frameId = root.children[0];
+    let next = applyCommand(doc, {
+      type: 'insert',
+      parentId: frameId,
+      node: { ...node('cta', 'rect', '主按钮', frameId), annotation: 'hover 时切深色，数据来自 /api/theme' },
+    }).doc;
+
+    const hit = searchPageNodes(next, 'API/THEME')[0];
+    expect(hit).toMatchObject({ nodeId: 'cta', nodeName: '主按钮', matchedOn: 'annotation' });
+    expect(hit.annotationSnippet).toContain('/api/theme');
+    expect(searchPageNodes(next, '主按钮')[0]?.matchedOn).toBe('name');
+  });
+
+  it('结果按页面顺序和文档顺序截断到上限', () => {    const doc = createDoc('测试', 1440, 900, 'One');
     const makeId = idFactory();
     const second = addPage(doc, makeId, 'Two');
     const firstRoot = second.doc.nodes[second.doc.pages[0].rootId];

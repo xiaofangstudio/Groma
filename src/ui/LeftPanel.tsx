@@ -836,8 +836,8 @@ export function LeftPanel() {
           <button
             ref={searchButtonRef}
             className={`icon-btn${searchOpen ? ' is-active' : ''}`}
-            title="搜索图层（Ctrl+F）"
-            aria-label="搜索图层"
+            title="搜索图层或标注（Ctrl+F）"
+            aria-label="搜索图层或标注"
             aria-expanded={searchOpen}
             onClick={() => (searchOpen ? closeSearch(true) : openSearch())}
           >
@@ -1030,17 +1030,22 @@ export function LeftPanel() {
               ref={searchInput}
               className="page-search-input"
               value={searchQuery}
-              placeholder="搜索图层名"
-              aria-label="搜索图层名"
+              placeholder="搜索图层名或标注"
+              aria-label="搜索图层名或标注"
               spellCheck={false}
               onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter' || searchResults.length === 0) return;
+                e.preventDefault();
+                goToSearchHit(searchResults[0]);
+              }}
             />
           </div>
           <div className="page-search-results" role="listbox" aria-label="搜索结果">
             {!queryActive ? (
-              <div className="page-search-hint">输入图层名称，跨页面查找</div>
+              <div className="page-search-hint">输入图层名称或标注，跨页面查找</div>
             ) : searchResults.length === 0 ? (
-              <div className="page-search-hint">没有匹配的图层</div>
+              <div className="page-search-hint">没有匹配的图层或标注</div>
             ) : (
               searchResults.map((hit) => (
                 <button
@@ -1054,7 +1059,9 @@ export function LeftPanel() {
                   <NodeIcon type={hit.nodeType} />
                   <span className="page-search-main">
                     <span className="page-search-name">{hit.nodeName}</span>
-                    <span className="page-search-path">{hit.path}</span>
+                    <span className="page-search-path">
+                      {hit.matchedOn === 'annotation' ? `标注 · ${hit.annotationSnippet ?? ''}` : hit.path}
+                    </span>
                   </span>
                   <span className="page-search-page">{hit.pageName}</span>
                 </button>
