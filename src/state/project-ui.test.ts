@@ -48,4 +48,11 @@ describe('工程界面记忆', () => {
     );
     expect(loadProjectUi('mixed')).toEqual({ viewports: { good: { x: 1, y: 2, scale: 4 } } });
   });
+
+  it('连选模式按工程记住', () => {
+    saveProjectUi('c', { pageId: 'p1', viewports: {}, clickAdditive: true });
+    expect(loadProjectUi('c')?.clickAdditive).toBe(true);
+    saveProjectUi('d', { pageId: 'p1' });
+    expect(loadProjectUi('d')?.clickAdditive).toBeUndefined();
+  });
 });

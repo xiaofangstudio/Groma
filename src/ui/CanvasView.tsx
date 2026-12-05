@@ -44,7 +44,7 @@ import { Minimap } from './Minimap';
 import { setPenAnchorSelection } from '../state/pen-selection';
 import { setCursor } from '../state/cursor';
 import { subscribeImages } from '../io/images';
-import type { Guide, ImageCrop, Rect, SceneNode } from '../core/types';
+import type { GromaDoc, Guide, ImageCrop, Page, Rect, SceneNode } from '../core/types';
 import { imageCropOf, MIN_IMAGE_CROP } from '../core/image';
 import { isAutoLayoutChild } from '../core/autoLayout';
 import { linearGradientOffsetAt, linearGradientPoint, moveLinearGradient, setGradientStopOffset, setLinearGradientEndpoint } from '../core/paint';
@@ -78,6 +78,21 @@ function BooleanGlyph({ op }: { op: BooleanOp }) {
       {op === 'exclude' && <path className="boolean-glyph-solid" d="M7 2H14V9H9V5H7Z" />}
     </svg>
   );
+}
+
+/**
+ * 单击选择：普通点击替换选区，additive 时追加/移除。
+ * 分组命中会被 hitTest 提升到最外层分组；Shift 点同一分组里的另一个子元素时，
+ * 命中仍是已选分组，但实际点到的深层节点不同——此时保持选区，不能把分组整个取消。
+ */
+function selectPick(doc: GromaDoc, page: Page, wx: number, wy: number, hit: SceneNode, additive: boolean) {
+  if (!additive) {
+    editor.select(hit.id);
+    return;
+  }
+  const deep = hitTestDeep(doc, page, wx, wy);
+  if (deep && deep.id !== hit.id && getState().selectedIds.includes(hit.id)) return;
+  editor.select(hit.id, true);
 }
 
 /**
@@ -219,9 +234,12 @@ interface MoveDrag {
   pointerId: number;
   ids: string[];
   startWorld: { x: number; y: number };
+  startScreen: { x: number; y: number };
   origins: Record<string, { x: number; y: number }>;
   startBounds: Rect;
   snapTargets: Rect[];
+  /** 多选里点中的单个成员；原地松手时收窄成单选。 */
+  clickOnlyId?: string;
   altClone?: boolean;
   cloned?: boolean;
 }
@@ -1901,7 +1919,7 @@ export function CanvasView() {
         return;
       }
       const hit = hitTest(current.doc, statePage, world.x, world.y);
-      if (hit) editor.select(hit.id, e.shiftKey || e.ctrlKey || e.metaKey);
+      if (hit) selectPick(current.doc, statePage, world.x, world.y, hit, e.shiftKey || e.ctrlKey || e.metaKey || current.clickAdditive);
       else editor.clearSelection();
       return;
     }
@@ -1939,17 +1957,17 @@ export function CanvasView() {
       }
 
       const hit = hitTest(current.doc, statePage, world.x, world.y);
-      // Shift / Ctrl / Cmd 都把命中对象追加进选区；已选中的再点一次则移出。
-      const additivePick = e.shiftKey || e.ctrlKey || e.metaKey;
+      // Shift / Ctrl / Cmd 或连选模式都把命中对象追加进选区；已选中的再点一次则移出。
+      const additivePick = e.shiftKey || e.ctrlKey || e.metaKey || current.clickAdditive;
       if (hit && additivePick) {
-        editor.select(hit.id, true);
+        selectPick(current.doc, statePage, world.x, world.y, hit, true);
         return;
       }
 
       if (hit && (hit.type === 'frame' || hit.type === 'group' || hit.type === 'boolean' || hit.type === 'section')) {
         // 容器空白处按下：先按框选待定，拖动才框，原地松手才选容器本身。
-        // 带 Shift / Ctrl / Cmd 时原地松手把容器追加进已有选区，而不是清空重选。
-        const containerAdditive = e.shiftKey || e.ctrlKey || e.metaKey;
+        // 带 Shift / Ctrl / Cmd 或连选模式时原地松手把容器追加进已有选区，而不是清空重选。
+        const containerAdditive = e.shiftKey || e.ctrlKey || e.metaKey || current.clickAdditive;
         setHoverGuideIndex(null);
         marqueeRef.current = {
           pointerId: e.pointerId,
@@ -1984,9 +2002,11 @@ export function CanvasView() {
             pointerId: e.pointerId,
             ids,
             startWorld: world,
+            startScreen: { x: p.x, y: p.y },
             origins,
             startBounds: bounds,
             snapTargets: collectSnapTargets(current.doc, statePage, ids),
+            clickOnlyId: current.selectedIds.length > 1 && current.selectedIds.includes(hit.id) ? hit.id : undefined,
             altClone: e.altKey,
             cloned: false,
           };
@@ -2639,9 +2659,14 @@ export function CanvasView() {
         scale: pan.scale,
       });
     }
-    if (moveRef.current?.pointerId === e.pointerId) {
+    const moving = moveRef.current;
+    if (moving?.pointerId === e.pointerId) {
+      const up = contentPoint(e);
+      const movedPx = Math.hypot(up.x - moving.startScreen.x, up.y - moving.startScreen.y);
       moveRef.current = null;
       editor.endTransaction();
+      // 多选时点中其中一个成员且没有拖动：松手收窄成只选它，和 Figma 一致。
+      if (!moving.cloned && moving.clickOnlyId && movedPx < 4) editor.select(moving.clickOnlyId);
     }
     if (scaleRef.current?.pointerId === e.pointerId) {
       const drag = scaleRef.current;
@@ -3709,8 +3734,10 @@ export function CanvasView() {
                 : selectedType === 'text'
                   ? '双击文本编辑内容 · 滚轮缩放'
                   : selectionCount > 1
-                    ? `${selectionCount} 个图层 · 拖动一起移动`
-                    : '空白拖动框选 · Shift 追加 · 空格平移'}
+                    ? `${selectionCount} 个图层 · ${s.clickAdditive ? '连选中' : '拖动一起移动'}`
+                    : s.clickAdditive
+                      ? '连选开启 · 逐个单击图层累加 · M 关闭'
+                      : '空白拖动框选 · Shift 追加 · M 连选 · 空格平移'}
       </div>
     </div>
   );

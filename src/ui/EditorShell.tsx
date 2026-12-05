@@ -168,16 +168,20 @@ export function EditorShell() {
   useEffect(() => {
     if (!projectId) return;
     const timer = window.setTimeout(() => {
-      saveProjectUi(projectId, { pageId: s.pageId, viewports: s.viewports });
+      saveProjectUi(projectId, { pageId: s.pageId, viewports: s.viewports, clickAdditive: s.clickAdditive });
     }, 120);
     return () => window.clearTimeout(timer);
-  }, [projectId, s.pageId, s.viewports]);
+  }, [projectId, s.pageId, s.viewports, s.clickAdditive]);
 
   useEffect(() => {
     const flush = () => {
       const current = getState();
       if (current.projectId) {
-        saveProjectUi(current.projectId, { pageId: current.pageId, viewports: current.viewports });
+        saveProjectUi(current.projectId, {
+          pageId: current.pageId,
+          viewports: current.viewports,
+          clickAdditive: current.clickAdditive,
+        });
       }
     };
     window.addEventListener('beforeunload', flush);
@@ -353,7 +357,8 @@ export function EditorShell() {
         return;
       }
 
-      if (key === 'v') editor.setTool('move');
+      if (key === 'm') editor.toggleClickAdditive();
+      else if (key === 'v') editor.setTool('move');
       else if (key === 'f') editor.setTool('frame');
       else if (key === 's') editor.setTool('section');
       else if (key === 'r') editor.setTool('rect');

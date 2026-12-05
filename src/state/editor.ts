@@ -112,6 +112,8 @@ interface EditorState {
   guidesLocked: boolean;
   /** Figma 式像素网格；高倍缩放时叠加在画布上，仅辅助对齐。 */
   pixelGrid: boolean;
+  /** 连选模式：不按修饰键逐个单击图层也累加选区。 */
+  clickAdditive: boolean;
   needsFit: boolean;
   past: HistoryEntry[];
   future: HistoryEntry[];
@@ -184,6 +186,7 @@ function freshState(): EditorState {
     guidesVisible: true,
     guidesLocked: false,
     pixelGrid: false,
+    clickAdditive: false,
     needsFit: true,
     past: [],
     future: [],
@@ -903,6 +906,15 @@ export const editor = {
     set((s) => ({ ...s, pixelGrid: !s.pixelGrid }));
   },
 
+  /** 连选模式：开启后普通单击也累加，关闭恢复 Figma 的单选/Shift 增选。 */
+  toggleClickAdditive() {
+    set((s) => ({ ...s, clickAdditive: !s.clickAdditive }));
+  },
+
+  setClickAdditive(open: boolean) {
+    set((s) => (s.clickAdditive === open ? s : { ...s, clickAdditive: open }));
+  },
+
   /** Figma Shift+A：给所选容器开启自动布局；多选时先编组再开启。 */
   addAutoLayoutSelected() {
     if (state.selectedIds.length === 0) return;
@@ -982,6 +994,7 @@ export const editor = {
         projectId,
         saveState: 'saved',
         cropId: null,
+        clickAdditive: ui?.clickAdditive === true,
         needsFit: !savedViewports[savedPage],
         viewports: savedViewports,
         past: [],

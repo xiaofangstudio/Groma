@@ -119,6 +119,7 @@ const LayerNode = memo(function LayerNode({
   selectedIds,
   dimmed,
   expanded,
+  clickAdditive,
   onToggle,
   onMenu,
 }: {
@@ -128,6 +129,7 @@ const LayerNode = memo(function LayerNode({
   selectedIds: Set<string>;
   dimmed: boolean;
   expanded: Set<string>;
+  clickAdditive: boolean;
   onToggle: (id: string) => void;
   onMenu: (e: ReactMouseEvent<HTMLDivElement>, node: SceneNode) => void;
 }) {
@@ -143,7 +145,7 @@ const LayerNode = memo(function LayerNode({
         data-node-id={node.id}
         draggable={!node.locked}
         style={{ paddingLeft: 6 + depth * 14 }}
-        onClick={(e) => editor.select(node.id, e.shiftKey || e.ctrlKey || e.metaKey)}
+        onClick={(e) => editor.select(node.id, e.shiftKey || e.ctrlKey || e.metaKey || clickAdditive)}
         onContextMenu={(e) => onMenu(e, node)}
         role="button"
         tabIndex={0}
@@ -209,6 +211,7 @@ const LayerNode = memo(function LayerNode({
           selectedIds={selectedIds}
           dimmed={dim}
           expanded={expanded}
+          clickAdditive={clickAdditive}
           onToggle={onToggle}
           onMenu={onMenu}
         />
@@ -1207,6 +1210,7 @@ export function LeftPanel() {
             selectedIds={selectedIds}
             dimmed={false}
             expanded={expanded}
+            clickAdditive={s.clickAdditive}
             onToggle={toggleLayer}
             onMenu={openLayerMenu}
           />

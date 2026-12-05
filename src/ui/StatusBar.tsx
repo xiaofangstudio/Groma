@@ -1,7 +1,7 @@
 import { editor, useEditor } from '../state/editor';
 import { useCursor } from '../state/cursor';
 import { countArtboards } from '../core/doc';
-import { IconEye, IconEyeOff, IconGridLayout, IconLock, IconTrash, IconUnlock } from './icons';
+import { IconCursor, IconEye, IconEyeOff, IconGridLayout, IconLock, IconTrash, IconUnlock } from './icons';
 
 export function StatusBar() {
   const s = useEditor();
@@ -47,6 +47,17 @@ export function StatusBar() {
       </div>
 
       <div className="status-right">
+        <button
+          type="button"
+          className={`status-pixel-btn${s.clickAdditive ? ' is-on' : ''}`}
+          title={s.clickAdditive ? '关闭连选：恢复单击替换选区' : '开启连选：逐个单击图层累加选区（M）'}
+          aria-label={s.clickAdditive ? '关闭连选模式' : '开启连选模式'}
+          aria-pressed={s.clickAdditive}
+          onClick={() => editor.toggleClickAdditive()}
+        >
+          <IconCursor size={12} />
+          <span>连选</span>
+        </button>
         <button
           type="button"
           className={`status-pixel-btn${s.pixelGrid ? ' is-on' : ''}`}

@@ -3,6 +3,8 @@ import type { Viewport } from '../core/viewport';
 export interface ProjectUiState {
   pageId?: string;
   viewports?: Record<string, Viewport>;
+  /** 连选模式；按工程记忆。 */
+  clickAdditive?: boolean;
 }
 
 const PREFIX = 'groma:project-ui:v1:';
@@ -41,6 +43,7 @@ export function loadProjectUi(projectId: string): ProjectUiState | undefined {
     return {
       pageId: typeof parsed.pageId === 'string' ? parsed.pageId : undefined,
       viewports,
+      ...(parsed.clickAdditive === true ? { clickAdditive: true } : {}),
     };
   } catch {
     return undefined;
@@ -53,7 +56,7 @@ export function saveProjectUi(projectId: string, ui: ProjectUiState): void {
   try {
     store.setItem(
       PREFIX + projectId,
-      JSON.stringify({ pageId: ui.pageId, viewports: ui.viewports ?? {} }),
+      JSON.stringify({ pageId: ui.pageId, viewports: ui.viewports ?? {}, clickAdditive: ui.clickAdditive === true }),
     );
   } catch {
     // 本地 UI 记忆不是设计内容，写入失败不应影响编辑与保存。
