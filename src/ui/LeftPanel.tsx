@@ -172,7 +172,21 @@ const LayerNode = memo(function LayerNode({
         </button>
         <NodeIcon node={node} />
         <LayerName node={node} />
-        {node.annotation && <span className="layer-annotation-dot" title="有本地标注" />}
+        {node.annotation && (
+          <button
+            type="button"
+            className="layer-annotation-dot"
+            title="编辑本地标注"
+            aria-label={`${node.name} 有本地标注`}
+            onClick={(e) => {
+              e.stopPropagation();
+              editor.select(node.id);
+              window.setTimeout(() => {
+                document.querySelector<HTMLTextAreaElement>('textarea.annotation-field')?.focus();
+              }, 60);
+            }}
+          />
+        )}
         {node.isVariantSet && <span className="mask-chip">变体集</span>}
         {node.variantSetId && <span className="mask-chip">变体</span>}
         {node.isComponent && !node.variantSetId && <span className="mask-chip">组件</span>}
