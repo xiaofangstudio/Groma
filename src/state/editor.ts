@@ -3906,6 +3906,26 @@ export const editor = {
     return changed;
   },
 
+  setAnnotation(id: string, annotation: string): boolean {
+    let changed = false;
+    set((s) => {
+      const node = s.doc.nodes[id];
+      if (!node || node.locked) return s;
+      const next = annotation.trim().slice(0, 2000);
+      if ((node.annotation ?? '') === next) return s;
+      const result = applyCommand(s.doc, { type: 'patch', id, patch: { annotation: next || undefined } });
+      if (!result.after) return s;
+      changed = true;
+      return {
+        ...s,
+        doc: result.doc,
+        past: [...s.past, { kind: 'patch', id, before: node, after: result.after } as HistoryEntry].slice(-200),
+        future: [],
+      };
+    });
+    return changed;
+  },
+
   alignSelection(mode: AlignMode) {
     set((s) => {
       const top = topLevelSelection(s.doc, s.selectedIds);

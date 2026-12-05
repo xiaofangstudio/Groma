@@ -434,6 +434,8 @@ export interface SceneNode {
   id: string;
   type: NodeType;
   name: string;
+  /** 本地标注：只给设计/开发看，不进画布导出与演示。 */
+  annotation?: string;
   parentId: string | null;
   children: string[];
   x: number;

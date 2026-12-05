@@ -664,6 +664,13 @@ function drawSection(
     ctx.textBaseline = 'alphabetic';
     ctx.textAlign = 'left';
     ctx.fillText(node.name, x, y - 7);
+    if (node.annotation) {
+      const nameWidth = ctx.measureText(node.name).width;
+      ctx.fillStyle = '#0F766E';
+      ctx.beginPath();
+      ctx.arc(x + nameWidth + 12, y - 11, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   if (depth < (opts.maxDepth ?? Infinity)) {

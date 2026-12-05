@@ -327,6 +327,9 @@ function validateNode(node: SceneNode, key: string, assets: Record<string, Image
   if (node.id !== key) issues.push(`节点 ${key} 的 id 与键名不一致`);
   if (!NODE_TYPE_SET.has(node.type)) issues.push(`节点 ${key} 的类型 ${String(node.type)} 不受支持`);
   if (typeof node.name !== 'string') issues.push(`节点 ${key} 缺少合法名称`);
+  if (node.annotation !== undefined && (typeof node.annotation !== 'string' || node.annotation.length > 2000)) {
+    issues.push(`节点 ${key} 的标注必须是 2000 字符以内的字符串`);
+  }
   if (node.parentId !== null && typeof node.parentId !== 'string') {
     issues.push(`节点 ${key} 的 parentId 必须是字符串或 null`);
   }

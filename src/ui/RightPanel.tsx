@@ -2812,6 +2812,31 @@ function PrototypeSection({ node }: { node: SceneNode }) {
   );
 }
 
+function AnnotationSection({ node }: { node: SceneNode }) {
+  const [draft, setDraft] = useState(node.annotation ?? '');
+  useEffect(() => {
+    setDraft(node.annotation ?? '');
+  }, [node.id, node.annotation]);
+  return (
+    <section className="ins-section">
+      <div className="ins-title-row">
+        <h3 className="ins-title">标注</h3>
+        <span className="style-count">{node.annotation ? `${node.annotation.length} 字` : '可选'}</span>
+      </div>
+      <textarea
+        className="annotation-field"
+        value={draft}
+        maxLength={2000}
+        placeholder="写给设计/开发的备注：交互、状态、数据来源…"
+        disabled={node.locked}
+        onChange={(event) => setDraft(event.currentTarget.value)}
+        onBlur={() => editor.setAnnotation(node.id, draft)}
+      />
+      <p className="ins-note">本地标注只保存在工程里，不进画布导出、图片导出与演示。</p>
+    </section>
+  );
+}
+
 function VariablesSection({ node }: { node: SceneNode }) {
   const s = useEditor();
   const collections = variableCollections(s.doc);
@@ -3482,6 +3507,7 @@ function FrameInspector({ node }: { node: SceneNode }) {
 
       <EffectsEditor node={node} />
       <VariablesSection node={node} />
+      <AnnotationSection node={node} />
       <StylesSection node={node} />
       <CssSection node={node} />
       <ConstraintsSection node={node} />
@@ -3518,6 +3544,7 @@ function SliceInspector({ node }: { node: SceneNode }) {
         <p className="ins-note">选中切片后点顶部“导出”，只输出这个矩形里的画面。画布上的虚线只是编辑标记，不会进入导出文件。</p>
       </section>
       <VariablesSection node={node} />
+      <AnnotationSection node={node} />
       <StylesSection node={node} />
       <CssSection node={node} />
       <ConstraintsSection node={node} />
@@ -4317,6 +4344,7 @@ function ShapeInspector({ node }: { node: SceneNode }) {
       )}
 
       <VariablesSection node={node} />
+      <AnnotationSection node={node} />
       <StylesSection node={node} />
       <CssSection node={node} />
       <ConstraintsSection node={node} />
@@ -4457,6 +4485,7 @@ function ImageInspector({ node }: { node: SceneNode }) {
 
       <EffectsEditor node={node} />
       <VariablesSection node={node} />
+      <AnnotationSection node={node} />
       <StylesSection node={node} />
       <CssSection node={node} />
       <ConstraintsSection node={node} />
@@ -4807,6 +4836,7 @@ function GroupInspector({ node }: { node: SceneNode }) {
         </button>
       </section>
       <VariablesSection node={node} />
+      <AnnotationSection node={node} />
       <StylesSection node={node} />
       <CssSection node={node} />
       <ConstraintsSection node={node} />

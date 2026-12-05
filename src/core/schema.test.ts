@@ -18,6 +18,22 @@ describe('场景校验', () => {
     expect(result.ok).toBe(true);
   });
 
+  it('接受合法标注并拒绝超长/非字符串标注', () => {
+    const doc = brokenDoc();
+    const root = doc.nodes[doc.pages[0].rootId];
+    const node = doc.nodes[root.children[0]];
+    node.annotation = '按钮 hover 时切到深色，数据来自 /api/theme';
+    expect(validateDoc(doc).ok).toBe(true);
+
+    const tooLong = structuredClone(doc);
+    tooLong.nodes[root.children[0]].annotation = 'x'.repeat(2001);
+    expect(firstError(tooLong)).toContain('标注');
+
+    const wrong = structuredClone(doc);
+    wrong.nodes[root.children[0]].annotation = 42 as unknown as string;
+    expect(firstError(wrong)).toContain('标注');
+  });
+
   it('接受合法自动布局并拒绝非法方向与负间距', () => {
     const doc = brokenDoc();
     const root = doc.nodes[doc.pages[0].rootId];
