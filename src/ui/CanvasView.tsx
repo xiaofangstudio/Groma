@@ -2220,6 +2220,15 @@ export function CanvasView() {
     } else if (e.currentTarget.style.cursor.includes('resize')) {
       e.currentTarget.style.cursor = '';
     }
+    if (current.tool === 'move' && !arcRef.current && current.selectedIds.length === 1) {
+      const p = contentPoint(e);
+      const world = screenToWorld(current.viewport, p.x, p.y);
+      if (arcHandleAt(current.doc, current.selectedIds[0], world.x, world.y, current.viewport.scale)) {
+        e.currentTarget.style.cursor = 'grab';
+      } else if (e.currentTarget.style.cursor === 'grab') {
+        e.currentTarget.style.cursor = '';
+      }
+    }
     const arcDrag = arcRef.current;
     if (arcDrag && arcDrag.pointerId === e.pointerId) {
       const p = contentPoint(e);
