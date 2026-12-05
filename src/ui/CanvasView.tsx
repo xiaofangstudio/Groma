@@ -397,6 +397,8 @@ export function CanvasView() {
   const guideRef = useRef<GuideDrag | null>(null);
   const hoverGuideRef = useRef<number | null>(null);
   const spaceRef = useRef(false);
+  /** 绘制时 Shift 的实时状态；键盘松开也要立刻刷新预览，不能等下一次 pointermove。 */
+  const drawShiftRef = useRef(false);
   const dprRef = useRef(1);
   const lastStatsRef = useRef<DrawStats | null>(null);
   const panCacheRef = useRef<{ canvas: HTMLCanvasElement; pageBg: string } | null>(null);
@@ -802,6 +804,29 @@ export function CanvasView() {
     };
   }, [contextMenu]);
 
+  // 绘制中单独按/松 Shift 也要立刻改预览；否则松手时提交的是另一套尺寸。
+  useEffect(() => {
+    const syncShift = (e: KeyboardEvent) => {
+      if (e.key !== 'Shift') return;
+      drawShiftRef.current = e.shiftKey;
+      const draft = drawRef.current;
+      if (draft) paintDrawPreview(draft, e.shiftKey);
+    };
+    const onBlur = () => {
+      drawShiftRef.current = false;
+      const draft = drawRef.current;
+      if (draft) paintDrawPreview(draft, false);
+    };
+    window.addEventListener('keydown', syncShift, true);
+    window.addEventListener('keyup', syncShift, true);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', syncShift, true);
+      window.removeEventListener('keyup', syncShift, true);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, []);
+
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || viewSize.w === 0 || viewSize.h === 0) return;
@@ -1179,6 +1204,29 @@ export function CanvasView() {
     if (len2 <= 0.0001) return drag.factor;
     const raw = (dx * drag.dir.x + dy * drag.dir.y) / len2;
     return Math.min(100, Math.max(0.01, raw));
+  }
+
+  /** 用当前指针位置和给定 Shift 状态重画绘制预览；松开 Shift 不必再移动鼠标。 */
+  function paintDrawPreview(draft: DrawDrag, shiftKey: boolean) {
+    const viewport = getState().viewport;
+    if (draft.tool === 'line' || draft.tool === 'arrow') {
+      const end = snapLinePoint(draft.startWorld, draft.currentWorld, shiftKey);
+      setLinePreview({
+        x1: draft.startWorld.x * viewport.scale + viewport.x,
+        y1: draft.startWorld.y * viewport.scale + viewport.y,
+        x2: end.x * viewport.scale + viewport.x,
+        y2: end.y * viewport.scale + viewport.y,
+      });
+      return;
+    }
+    const rect = drawRectOf(draft, shiftKey);
+    setPreview({
+      x: rect.x * viewport.scale + viewport.x,
+      y: rect.y * viewport.scale + viewport.y,
+      w: rect.w * viewport.scale,
+      h: rect.h * viewport.scale,
+      tool: draft.tool,
+    });
   }
 
   /** 旋转命中区：选中框四角外侧的一圈（Figma 同款，不画多余手柄）。 */
@@ -2058,6 +2106,7 @@ export function CanvasView() {
             ? root
             : deepestFrame(current.doc, statePage, world.x, world.y) ?? root;
       const parentAbs = parent.type === 'page' ? { x: 0, y: 0 } : absolutePosition(current.doc, parent.id);
+      drawShiftRef.current = e.shiftKey;
       drawRef.current = {
         pointerId: e.pointerId,
         tool: current.tool,
@@ -2539,24 +2588,8 @@ export function CanvasView() {
     const draft = drawRef.current;
     if (draft && draft.pointerId === e.pointerId) {
       draft.currentWorld = world;
-      if (draft.tool === 'line' || draft.tool === 'arrow') {
-        const end = snapLinePoint(draft.startWorld, world, e.shiftKey);
-        setLinePreview({
-          x1: draft.startWorld.x * current.viewport.scale + current.viewport.x,
-          y1: draft.startWorld.y * current.viewport.scale + current.viewport.y,
-          x2: end.x * current.viewport.scale + current.viewport.x,
-          y2: end.y * current.viewport.scale + current.viewport.y,
-        });
-        return;
-      }
-      const rect = drawRectOf(draft, e.shiftKey);
-      setPreview({
-        x: rect.x * current.viewport.scale + current.viewport.x,
-        y: rect.y * current.viewport.scale + current.viewport.y,
-        w: rect.w * current.viewport.scale,
-        h: rect.h * current.viewport.scale,
-        tool: draft.tool,
-      });
+      drawShiftRef.current = e.shiftKey;
+      paintDrawPreview(draft, e.shiftKey);
     }
   }
 
@@ -2716,7 +2749,9 @@ export function CanvasView() {
 
     const draft = drawRef.current;
     if (draft && draft.pointerId === e.pointerId) {
-      const cw = snapLinePoint(draft.startWorld, draft.currentWorld, e.shiftKey);
+      // 以预览最后一次看到的 Shift 状态提交，保证松手后的尺寸和拖拽框一致。
+      const shiftKey = e.shiftKey || drawShiftRef.current;
+      const cw = snapLinePoint(draft.startWorld, draft.currentWorld, shiftKey);
       if (draft.tool === 'line') {
         const line = lineGeometry(draft.startWorld, cw);
         editor.addNode({
@@ -2747,7 +2782,7 @@ export function CanvasView() {
         });
       } else if (draft.tool === 'polygon' || draft.tool === 'star') {
         const kind = draft.tool;
-        const box = drawRectOf(draft, e.shiftKey);
+        const box = drawRectOf(draft, shiftKey);
         let sx = box.x;
         let sy = box.y;
         let w = box.w;
@@ -2776,7 +2811,7 @@ export function CanvasView() {
           strokes: [],
         });
       } else {
-        const box = drawRectOf(draft, e.shiftKey);
+        const box = drawRectOf(draft, shiftKey);
         let sx = box.x;
         let sy = box.y;
         let w = box.w;
@@ -2799,6 +2834,7 @@ export function CanvasView() {
         });
       }
       drawRef.current = null;
+      drawShiftRef.current = false;
       setPreview(null);
       setLinePreview(null);
       editor.setTool('move');
