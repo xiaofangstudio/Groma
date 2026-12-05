@@ -29,6 +29,7 @@ interface Props {
   onRemoveRecent: (id: string) => Promise<void>;
   onRestoreRecent: (id: string) => Promise<void>;
   onRevealProject: (id: string) => Promise<void>;
+  onDuplicateProject: (id: string) => Promise<void>;
   projects: ProjectEntry[];
   loading: boolean;
   error: string | null;
@@ -116,6 +117,7 @@ export function Welcome({
   onRemoveRecent,
   onRestoreRecent,
   onRevealProject,
+  onDuplicateProject,
   projects,
   loading,
   error,
@@ -653,7 +655,7 @@ export function Welcome({
           aria-label={menu.project ? '最近工程右键菜单' : '欢迎页右键菜单'}
           style={{
             left: Math.max(8, Math.min(menu.x, window.innerWidth - 244)),
-            top: Math.max(8, Math.min(menu.y, window.innerHeight - (menu.project ? 202 : 196))),
+            top: Math.max(8, Math.min(menu.y, window.innerHeight - (menu.project ? 242 : 196))),
           }}
           onContextMenu={(e) => {
             e.preventDefault();
@@ -673,6 +675,19 @@ export function Welcome({
                 }}
               >
                 <span>打开工程</span><kbd>Enter</kbd>
+              </button>
+              <button
+                type="button"
+                className="canvas-context-item"
+                onClick={() => {
+                  const project = menu.project!;
+                  setMenu(null);
+                  void onDuplicateProject(project.id).catch((err) => {
+                    setActionError(`创建副本失败：${err instanceof Error ? err.message : String(err)}`);
+                  });
+                }}
+              >
+                <span>创建副本</span>
               </button>
               <button
                 type="button"

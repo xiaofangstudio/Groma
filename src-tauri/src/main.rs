@@ -169,8 +169,22 @@ fn sanitize_name(name: &str) -> String {
     }
 }
 
-fn write_atomic(path: &Path, contents: &str) -> Result<(), String> {
-    let tmp = path.with_extension("json.tmp");
+fn copy_dir_all(src: &Path, dst: &Path) -> Result<(), String> {
+    fs::create_dir_all(dst).map_err(|e| format!("创建副本目录失败：{e}"))?;
+    for entry in fs::read_dir(src).map_err(|e| format!("读取源工程失败：{e}"))? {
+        let entry = entry.map_err(|e| format!("读取源工程条目失败：{e}"))?;
+        let from = entry.path();
+        let to = dst.join(entry.file_name());
+        if from.is_dir() {
+            copy_dir_all(&from, &to)?;
+        } else {
+            fs::copy(&from, &to).map_err(|e| format!("复制 {} 失败：{e}", from.display()))?;
+        }
+    }
+    Ok(())
+}
+
+fn write_atomic(path: &Path, contents: &str) -> Result<(), String> {    let tmp = path.with_extension("json.tmp");
     fs::write(&tmp, contents).map_err(|e| format!("写入临时文件失败：{e}"))?;
     if path.exists() {
         fs::remove_file(path).map_err(|e| format!("替换旧文件失败：{e}"))?;
@@ -266,6 +280,51 @@ fn groma_create_project(name: String) -> Result<String, String> {
     let meta_json = serde_json::to_string_pretty(&meta).map_err(|e| e.to_string())?;
     write_atomic(&dir.join("project.json"), &meta_json)?;
     Ok(id)
+}
+
+#[tauri::command]
+fn groma_duplicate_project(id: String) -> Result<String, String> {
+    let root = projects_root()?;
+    let source = project_dir(&id)?;
+    if !source.is_dir() {
+        return Err("工程不存在".to_string());
+    }
+    let meta_text = fs::read_to_string(source.join("project.json"))
+        .map_err(|e| format!("读取工程元数据失败：{e}"))?;
+    let meta: ProjectMeta =
+        serde_json::from_str(&meta_text).map_err(|e| format!("工程元数据损坏：{e}"))?;
+    let base_name = sanitize_name(&format!("{} 副本", meta.name));
+    let mut new_id = base_name.clone();
+    let mut n = 2;
+    while root.join(format!("{new_id}.groma")).exists() {
+        new_id = format!("{base_name}-{n}");
+        n += 1;
+    }
+    let destination = root.join(format!("{new_id}.groma"));
+    copy_dir_all(&source, &destination)?;
+    let now = now_ms();
+    let copied = ProjectMeta {
+        format: "groma".to_string(),
+        format_version: meta.format_version,
+        name: base_name,
+        created_at: now,
+        updated_at: now,
+    };
+    let copied_json = serde_json::to_string_pretty(&copied).map_err(|e| e.to_string())?;
+    write_atomic(&destination.join("project.json"), &copied_json)?;
+    // 场景标题也跟着副本名走，打开副本时顶栏不会还显示原工程名。
+    let scene_path = destination.join("scene.json");
+    if let Ok(scene_text) = fs::read_to_string(&scene_path) {
+        if let Ok(mut scene) = serde_json::from_str::<serde_json::Value>(&scene_text) {
+            if let Some(object) = scene.as_object_mut() {
+                object.insert("name".to_string(), serde_json::Value::String(copied.name.clone()));
+                if let Ok(scene_json) = serde_json::to_string(&scene) {
+                    write_atomic(&scene_path, &scene_json)?;
+                }
+            }
+        }
+    }
+    Ok(new_id)
 }
 
 #[tauri::command]
@@ -1136,6 +1195,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             launch_mode,
             groma_create_project,
+            groma_duplicate_project,
             groma_save_project,
             groma_load_project,
             groma_list_projects,

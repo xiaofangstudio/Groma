@@ -6,6 +6,7 @@ import { EditorShell } from './ui/EditorShell';
 import { editor } from './state/editor';
 import {
   createProject,
+  duplicateProject,
   hideRecentProject,
   isDesktop,
   listProjects,
@@ -200,6 +201,15 @@ export default function App() {
     }
   }, []);
 
+  const onDuplicateProject = useCallback(
+    async (id: string) => {
+      const copyId = await duplicateProject(id);
+      await onOpen(copyId);
+      void refreshProjects();
+    },
+    [onOpen, refreshProjects],
+  );
+
   useEffect(() => {
     let alive = true;
     const started = Date.now();
@@ -249,6 +259,7 @@ export default function App() {
         onRemoveRecent={onRemoveRecent}
         onRestoreRecent={onRestoreRecent}
         onRevealProject={revealProject}
+        onDuplicateProject={onDuplicateProject}
         projects={projects}
         loading={loading}
         error={error}

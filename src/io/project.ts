@@ -153,6 +153,11 @@ export async function renameProject(id: string, name: string): Promise<void> {
   await invoke('groma_rename_project', { id, name });
 }
 
+export async function duplicateProject(id: string): Promise<string> {
+  if (!isDesktop()) throw new Error('当前不在桌面端，无法创建副本');
+  return invoke<string>('groma_duplicate_project', { id });
+}
+
 export async function listSnapshots(id: string): Promise<SnapshotEntry[]> {
   if (!isDesktop()) return [];
   return invoke<SnapshotEntry[]>('groma_list_snapshots', { id });
