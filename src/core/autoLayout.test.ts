@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createDoc } from './doc';
 import { applyCommand } from './commands';
-import { defaultAutoLayout, isAutoLayoutChild, reflowPageFrom } from './autoLayout';
+import { childHitIndices, childStackIndices, defaultAutoLayout, isAutoLayoutChild, reflowPageFrom } from './autoLayout';
 import type { GromaDoc, SceneNode } from './types';
 
 function frameOf(doc: GromaDoc): SceneNode {
@@ -44,6 +44,18 @@ function docWithFrame(): GromaDoc {
 }
 
 describe('自动布局', () => {
+  it('画布堆叠：first 时第一个子层最后绘制并最先命中', () => {
+    const doc = docWithFrame();
+    box(doc, 'a', 100, 40);
+    box(doc, 'b', 60, 80);
+    const frame = frameOf(doc);
+    expect(childStackIndices(frame)).toEqual([0, 1]);
+    expect(childHitIndices(frame)).toEqual([1, 0]);
+    frame.layout = { ...defaultAutoLayout(), stackOrder: 'first' };
+    expect(childStackIndices(frame)).toEqual([1, 0]);
+    expect(childHitIndices(frame)).toEqual([0, 1]);
+  });
+
   it('横向：内边距、间距与居中交叉轴', () => {
     const doc = docWithFrame();
     box(doc, 'a', 100, 40);

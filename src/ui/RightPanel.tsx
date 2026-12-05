@@ -28,7 +28,7 @@ import {
 } from '../core/paint';
 import { isPatternPaint, PATTERN_KINDS, toPatternPaint } from '../core/pattern';
 import { dashForKind, dashKind, formatDash, parseDashInput, type DashKind } from '../core/stroke';
-import { strokeSidesOf } from '../core/strokeSides';
+import { strokeSideWidth, strokeSideWidthsOf, strokeSidesOf, STROKE_SIDES } from '../core/strokeSides';
 import { countSharedPenVertices } from '../core/pen';
 import { maskEligibility, maskTypeOf } from '../core/mask';
 import { cropPercent, imageCropOf, isFullImageCrop } from '../core/image';
@@ -2175,6 +2175,16 @@ function AutoLayoutSection({ node }: { node: SceneNode }) {
               <span>换行</span>
             </label>
           </div>
+          <SelectField
+            label="堆叠"
+            value={layout.stackOrder ?? 'last'}
+            disabled={disabled}
+            options={[
+              { value: 'last', label: '最后在上' },
+              { value: 'first', label: '最先在上' },
+            ]}
+            onChange={(value) => update({ stackOrder: value as 'last' | 'first' })}
+          />
           <div className="auto-layout-limit-head">尺寸约束 <span>0 = 不限制</span></div>
           <div className="field-grid auto-layout-numbers">
             <NumField label="最小宽" value={layout.minWidth ?? 0} min={0} max={100000} disabled={disabled} onCommit={(n) => update({ minWidth: n > 0 ? n : undefined })} />
@@ -2287,7 +2297,20 @@ function LayoutGridSection({ node }: { node: SceneNode }) {
   );
 }
 
-const TRIGGER_LABEL: Record<'click' | 'hover' | 'press', string> = { click: '点击', hover: '悬停', press: '按下' };
+const TRIGGER_LABEL: Record<NonNullable<SceneNode['prototype']>['trigger'] & string, string> = {
+  click: '点击',
+  hover: '悬停',
+  press: '按下',
+  'mouse-enter': '鼠标进入',
+  'mouse-leave': '鼠标离开',
+  'mouse-down': '鼠标按下',
+  'mouse-up': '鼠标松开',
+  'after-delay': '延迟之后',
+  'drag-left': '向左拖拽',
+  'drag-right': '向右拖拽',
+  'drag-up': '向上拖拽',
+  'drag-down': '向下拖拽',
+};
 const TRANSITION_LABEL: Record<'instant' | 'dissolve' | 'slide' | 'smart', string> = {
   instant: '瞬时',
   dissolve: '溶解',
@@ -2486,8 +2509,17 @@ function PrototypeSection({ node }: { node: SceneNode }) {
                 { value: 'click', label: '点击' },
                 { value: 'hover', label: '悬停' },
                 { value: 'press', label: '按下' },
+                { value: 'mouse-enter', label: '鼠标进入' },
+                { value: 'mouse-leave', label: '鼠标离开' },
+                { value: 'mouse-down', label: '鼠标按下' },
+                { value: 'mouse-up', label: '鼠标松开' },
+                { value: 'after-delay', label: '延迟之后' },
+                { value: 'drag-left', label: '向左拖拽' },
+                { value: 'drag-right', label: '向右拖拽' },
+                { value: 'drag-up', label: '向上拖拽' },
+                { value: 'drag-down', label: '向下拖拽' },
               ]}
-              onChange={(value) => editor.setPrototypeOption(node.id, { trigger: value as 'click' | 'hover' | 'press' })}
+              onChange={(value) => editor.setPrototypeOption(node.id, { trigger: value as NonNullable<SceneNode['prototype']>['trigger'] })}
             />
             {node.prototype?.action !== 'change-variant' ? (
               <SelectField
@@ -2504,6 +2536,16 @@ function PrototypeSection({ node }: { node: SceneNode }) {
               />
             ) : null}
           </div>
+          {node.prototype?.trigger === 'after-delay' ? (
+            <NumField
+              label="延迟"
+              value={node.prototype.delayMs ?? 1000}
+              min={0}
+              max={60000}
+              disabled={node.locked}
+              onCommit={(value) => editor.setPrototypeOption(node.id, { delayMs: value })}
+            />
+          ) : null}
           {node.prototype?.action !== 'change-variant' && node.prototype?.transition === 'slide' ? (
             <SelectField
               label="方向"
@@ -3333,6 +3375,9 @@ function ShapeInspector({ node }: { node: SceneNode }) {
   const s = useEditor();
   const penSelection = usePenAnchorSelection();
   const stroke = node.strokes?.[0];
+  const [sideWidthsOpen, setSideWidthsOpen] = useState(false);
+  const sideWidthsCustom = Boolean(stroke?.sideWidths);
+  const showSideWidths = sideWidthsOpen || sideWidthsCustom;
   const isText = node.type === 'text';
   const isRect = node.type === 'rect';
   const isPen = node.type === 'path' && ((node.pathContours?.length ?? 0) > 0 || (node.pathAnchors?.length ?? 0) > 0);
@@ -3357,6 +3402,11 @@ function ShapeInspector({ node }: { node: SceneNode }) {
   const patchStroke = (patch: Partial<NonNullable<SceneNode['strokes']>[number]>) => {
     if (!stroke) return;
     editor.applyPatch(node.id, { strokes: [{ ...stroke, ...patch }] });
+  };
+
+  const patchSideWidth = (side: 'top' | 'right' | 'bottom' | 'left', value: number) => {
+    if (!stroke) return;
+    patchStroke({ sideWidths: { ...strokeSideWidthsOf(stroke), [side]: value } });
   };
 
   return (
@@ -3901,6 +3951,7 @@ function ShapeInspector({ node }: { node: SceneNode }) {
               </div>
             </div>
             {(node.type === 'rect' || node.type === 'frame' || node.type === 'image') && (
+              <>
               <div className="stroke-sides">
                 <span className="stroke-sides-label">边</span>
                 {(['top', 'right', 'bottom', 'left'] as const).map((side) => {
@@ -3921,6 +3972,41 @@ function ShapeInspector({ node }: { node: SceneNode }) {
                   );
                 })}
               </div>
+              <div className="stroke-side-width-head">
+                <button
+                  className="link-btn"
+                  type="button"
+                  disabled={node.locked}
+                  title={showSideWidths ? '四边共用统一线宽' : '分别设置上/右/下/左线宽'}
+                  onClick={() => {
+                    if (showSideWidths) {
+                      patchStroke({ sideWidths: undefined });
+                      setSideWidthsOpen(false);
+                    } else {
+                      patchStroke({ sideWidths: strokeSideWidthsOf(stroke) });
+                      setSideWidthsOpen(true);
+                    }
+                  }}
+                >
+                  {showSideWidths ? '统一宽度' : '逐边宽度'}
+                </button>
+              </div>
+              {showSideWidths && (
+                <div className="field-grid stroke-side-widths">
+                  {STROKE_SIDES.map((side) => (
+                    <NumField
+                      key={side}
+                      label={side === 'top' ? '上宽' : side === 'right' ? '右宽' : side === 'bottom' ? '下宽' : '左宽'}
+                      value={strokeSideWidth(stroke, side)}
+                      min={0}
+                      max={1000}
+                      disabled={node.locked}
+                      onCommit={(value) => patchSideWidth(side, value)}
+                    />
+                  ))}
+                </div>
+              )}
+              </>
             )}
             <button
               className="wide-action stroke-remove"

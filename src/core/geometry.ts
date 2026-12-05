@@ -1,3 +1,4 @@
+import { childHitIndices } from './autoLayout';
 import type { GromaDoc, Page, Rect, SceneNode } from './types';
 import { maskIndexForParent, pointInMask } from './mask';
 
@@ -111,7 +112,7 @@ function walkHit(
   const mask = maskIndex >= 0 ? doc.nodes[node.children[maskIndex]] : undefined;
   const outsideMask = mask ? !pointInMask(doc, mask, hx, hy) : false;
   if (node.type === 'group') {
-    for (let i = node.children.length - 1; i >= 0; i -= 1) {
+    for (const i of childHitIndices(node)) {
       if (i === maskIndex) continue;
       if (mask && i > maskIndex && outsideMask) continue;
       const child = doc.nodes[node.children[i]];
@@ -132,7 +133,7 @@ function walkHit(
     return null;
   }
 
-  for (let i = node.children.length - 1; i >= 0; i -= 1) {
+  for (const i of childHitIndices(node)) {
     if (i === maskIndex) continue;
     if (mask && i > maskIndex && outsideMask) continue;
     const child = doc.nodes[node.children[i]];

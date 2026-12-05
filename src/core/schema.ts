@@ -97,6 +97,11 @@ function validateStroke(value: unknown): boolean {
     if (!isRecord(sides)) return false;
     if (!['top', 'right', 'bottom', 'left'].every((side) => typeof sides[side] === 'boolean')) return false;
   }
+  if (value.sideWidths !== undefined) {
+    const widths = value.sideWidths;
+    if (!isRecord(widths)) return false;
+    if (!['top', 'right', 'bottom', 'left'].every((side) => isFiniteNumber(widths[side]) && Number(widths[side]) >= 0 && Number(widths[side]) <= 100000)) return false;
+  }
   return true;
 }
 
@@ -236,6 +241,7 @@ function validateAutoLayout(value: unknown): boolean {  if (!isRecord(value)) re
   }
   if (value.hugWidth !== undefined && typeof value.hugWidth !== 'boolean') return false;
   if (value.hugHeight !== undefined && typeof value.hugHeight !== 'boolean') return false;
+  if (value.stackOrder !== undefined && !['last', 'first'].includes(String(value.stackOrder))) return false;
   for (const field of ['minWidth', 'minHeight', 'maxWidth', 'maxHeight'] as const) {
     const limit = value[field];
     if (limit !== undefined && (!isFiniteNumber(limit) || limit < 0 || limit > 100000)) return false;
@@ -635,8 +641,11 @@ function validateNode(node: SceneNode, key: string, assets: Record<string, Image
       if (node.prototype.action !== undefined && !PROTOTYPE_ACTIONS.has(String(node.prototype.action))) {
         issues.push(`节点 ${key} 的原型动作只支持 ${[...PROTOTYPE_ACTIONS].join('/')}`);
       }
-      if (node.prototype.trigger !== undefined && !['click', 'hover', 'press'].includes(String(node.prototype.trigger))) {
-        issues.push(`节点 ${key} 的原型触发只支持 click/hover/press`);
+      if (node.prototype.trigger !== undefined && !['click', 'hover', 'press', 'mouse-enter', 'mouse-leave', 'mouse-down', 'mouse-up', 'after-delay', 'drag-left', 'drag-right', 'drag-up', 'drag-down'].includes(String(node.prototype.trigger))) {
+        issues.push(`节点 ${key} 的原型触发非法`);
+      }
+      if (node.prototype.delayMs !== undefined && (!isFiniteNumber(node.prototype.delayMs) || node.prototype.delayMs < 0 || node.prototype.delayMs > 60000)) {
+        issues.push(`节点 ${key} 的原型延迟必须是 0–60000 毫秒`);
       }
       if (
         node.prototype.transition !== undefined &&

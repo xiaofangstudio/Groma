@@ -108,6 +108,7 @@ export function PrototypePlayer() {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const scrollMemory = useRef(new Map<string, { x: number; y: number }>());
   const pendingScroll = useRef<{ x: number; y: number } | null>(null);
+  const dragStart = useRef(new Map<string, { x: number; y: number }>());
 
   // 演示视图的可见选项，逐项对应 Figma 演示视图与内联预览。
   const [scaleMode, setScaleMode] = useState<PresentationScaleMode>(() =>
@@ -332,6 +333,18 @@ export function PrototypePlayer() {
     jumpTo(link.targetId, link);
   };
 
+  // After delay 是“进入画板/热点出现后等 N 毫秒”，卸载或切屏时清掉计时器。
+  useEffect(() => {
+    if (!frame) return;
+    const timers: number[] = [];
+    for (const { node } of hotspots) {
+      const link = node.prototype;
+      if (link?.trigger !== 'after-delay') continue;
+      timers.push(window.setTimeout(() => runAction(link, node), Math.max(0, link.delayMs ?? 1000)));
+    }
+    return () => timers.forEach((timer) => window.clearTimeout(timer));
+  }, [frame?.id, hotspots]);
+
   const step = (direction: -1 | 1) => {
     if (!frame) return;
     if (direction < 0) {
@@ -498,10 +511,29 @@ export function PrototypePlayer() {
           if (trigger === 'click') fire();
         }}
         onPointerEnter={() => {
-          if (trigger === 'hover') fire();
+          if (trigger === 'hover' || trigger === 'mouse-enter') fire();
         }}
-        onPointerDown={() => {
-          if (trigger === 'press') fire();
+        onPointerLeave={() => {
+          if (trigger === 'mouse-leave') fire();
+        }}
+        onPointerDown={(event) => {
+          if (trigger === 'press' || trigger === 'mouse-down') fire();
+          if (trigger.startsWith('drag-')) {
+            dragStart.current.set(node.id, { x: event.clientX, y: event.clientY });
+          }
+        }}
+        onPointerUp={(event) => {
+          if (trigger === 'mouse-up') fire();
+          if (!trigger.startsWith('drag-')) return;
+          const start = dragStart.current.get(node.id);
+          dragStart.current.delete(node.id);
+          if (!start) return;
+          const dx = event.clientX - start.x;
+          const dy = event.clientY - start.y;
+          if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
+          const direction =
+            Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up';
+          if (trigger === `drag-${direction}`) fire();
         }}
         style={style}
       />

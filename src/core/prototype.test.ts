@@ -165,11 +165,20 @@ describe('原型一期', () => {
     doc.nodes.button.prototype = { targetId: 'frame-b', trigger: 'hover' as 'click' };
     expect(validateDoc(doc).ok).toBe(true);
 
+    doc.nodes.button.prototype = { targetId: 'frame-b', trigger: 'after-delay', delayMs: 800 };
+    expect(validateDoc(doc).ok).toBe(true);
+
+    doc.nodes.button.prototype = { targetId: 'frame-b', trigger: 'drag-left' };
+    expect(validateDoc(doc).ok).toBe(true);
+
+    doc.nodes.button.prototype = { targetId: 'frame-b', trigger: 'after-delay', delayMs: -1 };
+    expect(validateDoc(doc).ok).toBe(false);
+
     doc.nodes.button.prototype = { targetId: 'frame-b', trigger: 'drag' as 'click' };
     const result2 = validateDoc(doc);
     expect(result2.ok).toBe(false);
     if (result2.ok) throw new Error('expected invalid trigger');
-    expect(result2.errors.join(' ')).toContain('click/hover/press');
+    expect(result2.errors.join(' ')).toContain('原型触发');
   });
 
   it('滚动外沿取所有可见子层的最右/最下，不把画板自身算成负数', () => {

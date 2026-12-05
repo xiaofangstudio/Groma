@@ -3553,6 +3553,16 @@ body.is-scrubbing-number {
   color: var(--ink-body);
 }
 
+.stroke-side-width-head {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 4px;
+}
+
+.stroke-side-widths {
+  margin-top: 4px;
+}
+
 .ins-row {
   display: flex;
   align-items: center;

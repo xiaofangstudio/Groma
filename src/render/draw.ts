@@ -15,8 +15,9 @@ import { minimapFit, minimapViewportRect, visibleWorldRect, type MinimapFit } fr
 import type { Viewport } from '../core/viewport';
 import { getAssetImage, requestImageAsset } from '../io/images';
 import { hasCornerRadii, scaledCornerRadii, cornerPathData, cornerSmoothingOf, type CornerRadii } from '../core/corners';
+import { childStackIndices } from '../core/autoLayout';
 import { alignedEllipseBox, alignedStrokeBox } from '../core/strokeGeometry';
-import { canHaveStrokeSides, isPartialStroke, strokeSideInset, strokeSidesOf, strokeSideSegments } from '../core/strokeSides';
+import { canHaveStrokeSides, isPartialStroke, STROKE_SIDES, strokeSideInset, strokeSidesOf, strokeSideSegments, strokeSideWidth } from '../core/strokeSides';
 import { layoutText, listPrefix, renderLines, textFontSize, textMeasure, verticalTrimInset } from '../core/textLayout';
 
 export const RULER = 20;
@@ -468,7 +469,7 @@ function strokeRoundedBox(
   ctx.setLineDash([]);
 }
 
-/** 单边描边：矩形类节点只画勾选的边；四边全开时仍走整圈快路径。 */
+/** 单边描边：矩形类节点只画勾选的边，每边可用独立线宽；四边全开且线宽一致时走整圈快路径。 */
 function strokeSidedBox(
   ctx: CanvasRenderingContext2D,
   node: SceneNode,
@@ -481,14 +482,20 @@ function strokeSidedBox(
   const stroke = node.strokes?.[0];
   if (!canHaveStrokeSides(node.type) || !isPartialStroke(stroke) || !stroke) return false;
   if (!applyScaledStroke(ctx, node, scale)) return true;
-  const inset = strokeSideInset(stroke) * scale;
-  const segments = strokeSideSegments(x, y, w, h, strokeSidesOf(stroke), inset);
-  ctx.beginPath();
-  for (const [x1, y1, x2, y2] of segments) {
-    ctx.moveTo(x1, y1);
-    ctx.lineTo(x2, y2);
+  const sides = strokeSidesOf(stroke);
+  for (const side of STROKE_SIDES) {
+    if (!sides[side]) continue;
+    const width = strokeSideWidth(stroke, side);
+    if (width <= 0) continue;
+    ctx.lineWidth = width * scale;
+    const inset = strokeSideInset(stroke, width) * scale;
+    ctx.beginPath();
+    for (const [x1, y1, x2, y2] of strokeSideSegments(x, y, w, h, { ...ALL_SIDE_OFF, [side]: true }, inset)) {
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+    }
+    ctx.stroke();
   }
-  ctx.stroke();
   ctx.setLineDash([]);
   return true;
 }
@@ -1339,7 +1346,15 @@ function drawChildren(
 ) {
   if (depth >= (opts.maxDepth ?? Infinity)) return;
   const maskIndex = maskIndexForParent(doc, node);
-  const edge = maskIndex >= 0 ? maskIndex : node.children.length;
+  if (maskIndex < 0) {
+    for (const index of childStackIndices(node)) {
+      const child = doc.nodes[node.children[index]];
+      if (!child || child.isMask) continue;
+      drawNode(ctx, doc, child, ox, oy, v, opts, bounds, depth);
+    }
+    return;
+  }
+  const edge = maskIndex;
   for (let index = 0; index < edge; index += 1) {
     const child = doc.nodes[node.children[index]];
     if (!child || child.isMask) continue;
@@ -1652,6 +1667,7 @@ function canvasBlend(mode: SceneNode['blendMode']): GlobalCompositeOperation | n
 }
 
 const OUTLINE_COLOR = 'rgba(58, 53, 43, 0.55)';
+const ALL_SIDE_OFF: { top: boolean; right: boolean; bottom: boolean; left: boolean } = { top: false, right: false, bottom: false, left: false };
 
 /**
  * 轮廓视图：不铺任何填充、图片与效果，只描 1px 边。

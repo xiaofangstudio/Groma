@@ -9,9 +9,10 @@ import { imageCropOf, isFullImageCrop } from '../core/image';
 import { imageFillBox } from '../core/imageFill';
 import { activeEffects, effectSpread } from '../core/effects';
 import { getAssetDataUrl } from '../io/images';
+import { childStackIndices } from '../core/autoLayout';
 import { cornerPathData, cornerRadiiOf, cornerSmoothingOf, smoothedCornerPathData, type CornerRadii } from '../core/corners';
 import { alignedEllipseBox, alignedStrokeBox, strokeAlignOf } from '../core/strokeGeometry';
-import { canHaveStrokeSides, isPartialStroke, strokeSideInset, strokeSidesOf, strokeSideSegments } from '../core/strokeSides';
+import { canHaveStrokeSides, isPartialStroke, STROKE_SIDES, strokeSideInset, strokeSidesOf, strokeSideSegments, strokeSideWidth } from '../core/strokeSides';
 import { layoutText, renderLines, textFontSize, textMeasure, verticalTrimInset } from '../core/textLayout';
 
 export interface SvgExport {
@@ -174,14 +175,24 @@ function hasAlignedStroke(node: SceneNode): boolean {
   return Boolean(stroke && stroke.width > 0 && stroke.opacity > 0 && strokeAlignOf(stroke) !== 'center');
 }
 
-/** 单边描边：按边输出 line，和整圈描边共用颜色/线宽/虚线/端点。 */
+/** 单边描边：按边输出 line，和整圈描边共用颜色/虚线/端点，每边可单独覆盖线宽。 */
 function partialStrokeMarkup(node: SceneNode, x: number, y: number, w: number, h: number): string {
   const stroke = node.strokes?.[0];
   if (!canHaveStrokeSides(node.type) || !isPartialStroke(stroke) || !stroke) return '';
-  const inset = strokeSideInset(stroke);
-  return strokeSideSegments(x, y, w, h, strokeSidesOf(stroke), inset)
-    .map(([x1, y1, x2, y2]) => `<line x1="${n(x1)}" y1="${n(y1)}" x2="${n(x2)}" y2="${n(y2)}"${strokeAttrs(node)} />`)
-    .join('');
+  const sides = strokeSidesOf(stroke);
+  const baseAttrs = strokeAttrs(node);
+  const lines: string[] = [];
+  for (const side of STROKE_SIDES) {
+    if (!sides[side]) continue;
+    const width = strokeSideWidth(stroke, side);
+    if (width <= 0) continue;
+    const inset = strokeSideInset(stroke, width);
+    const attrs = baseAttrs.replace(/stroke-width="[^"]*"/, `stroke-width="${n(width)}"`);
+    for (const [x1, y1, x2, y2] of strokeSideSegments(x, y, w, h, { top: false, right: false, bottom: false, left: false, [side]: true }, inset)) {
+      lines.push(`<line x1="${n(x1)}" y1="${n(y1)}" x2="${n(x2)}" y2="${n(y2)}"${attrs} />`);
+    }
+  }
+  return lines.join('');
 }
 
 function hasPartialStrokeSides(node: SceneNode): boolean {
@@ -286,15 +297,23 @@ function emitChildren(
   hideChrome: boolean,
 ): string {
   const maskIndex = maskIndexForParent(doc, node);
+  if (maskIndex < 0) {
+    return childStackIndices(node)
+      .map((index) => {
+        const child = doc.nodes[node.children[index]];
+        return child && !child.isMask ? emitNode(doc, child, originX, originY, clipIndex, defs, hideChrome) : '';
+      })
+      .filter(Boolean)
+      .join('\n');
+  }
   const below = node.children
-    .slice(0, maskIndex >= 0 ? maskIndex : node.children.length)
+    .slice(0, maskIndex)
     .filter((id) => !doc.nodes[id]?.isMask)
     .map((id) => {
       const child = doc.nodes[id];
       return child ? emitNode(doc, child, originX, originY, clipIndex, defs, hideChrome) : '';
     })
     .join('\n');
-  if (maskIndex < 0) return below;
   const mask = doc.nodes[node.children[maskIndex]];
   if (!mask) return below;
   const above = node.children

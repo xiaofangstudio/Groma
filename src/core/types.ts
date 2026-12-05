@@ -92,6 +92,16 @@ export interface Stroke {
   align?: StrokeAlign;
   /** 矩形/画板/图片的按边描边；缺省四边全开。 */
   sides?: StrokeSides;
+  /** 逐边线宽；缺省每边用 width，0 表示该边不画。 */
+  sideWidths?: StrokeSideWidths;
+}
+
+/** 逐边描边线宽，顺序与 StrokeSides 一致。 */
+export interface StrokeSideWidths {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
 }
 
 /** 逐边描边开关：只对矩形类节点生效，椭圆/矢量仍走整圈。 */
@@ -224,6 +234,8 @@ export interface AutoLayout {
   /** 自动布局尺寸上限，对应 Figma 的 Max width / Max height。 */
   maxWidth?: number;
   maxHeight?: number;
+  /** 画布堆叠顺序：first = 第一个子层压在最上面（只改绘制顺序，不改图层顺序）。 */
+  stackOrder?: 'last' | 'first';
 }
 
 export type ComponentPropertyType = 'boolean' | 'text' | 'swap' | 'numeric';
@@ -308,8 +320,10 @@ export interface PrototypeLink {
   targetId: string;
   /** 动作；缺省导航到目标画板。 */
   action?: PrototypeAction;
-  /** 触发方式；缺省点击。 */
-  trigger?: 'click' | 'hover' | 'press';
+  /** 触发方式；缺省点击。after-delay 用 delayMs，mouse-* 对应指针事件。 */
+  trigger?: 'click' | 'hover' | 'press' | 'mouse-enter' | 'mouse-leave' | 'mouse-down' | 'mouse-up' | 'after-delay' | 'drag-left' | 'drag-right' | 'drag-up' | 'drag-down';
+  /** after-delay 的等待毫秒数；缺省 1000。 */
+  delayMs?: number;
   /** 转场；缺省瞬时。 */
   transition?: 'instant' | 'dissolve' | 'slide' | 'smart';
   /** 转场时长，毫秒。 */

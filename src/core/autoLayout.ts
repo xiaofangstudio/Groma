@@ -6,6 +6,18 @@ export function supportsAutoLayout(node: SceneNode | undefined): boolean {
   return Boolean(node && AUTO_LAYOUT_TYPES.has(node.type));
 }
 
+/** 画布绘制/命中顺序；stackOrder=first 时第一个子层压在最上面，图层树顺序不变。 */
+export function childStackIndices(node: SceneNode): number[] {
+  const indices = node.children.map((_, index) => index);
+  return node.layout?.stackOrder === 'first' ? indices.reverse() : indices;
+}
+
+/** 命中顺序与画布堆叠一致：默认最后子层最先命中，first 时第一个子层最先命中。 */
+export function childHitIndices(node: SceneNode): number[] {
+  const indices = node.children.map((_, index) => index);
+  return node.layout?.stackOrder === 'first' ? indices : indices.reverse();
+}
+
 export function defaultAutoLayout(): AutoLayout {
   return {
     mode: 'horizontal',
