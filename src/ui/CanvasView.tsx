@@ -851,6 +851,7 @@ export function CanvasView() {
         interactive: interacting,
         cropPreviewId: s.cropId,
         selection: false,
+        outline: s.outlineMode,
         overviewBudget: idle ? 24 : undefined,
         overviewDeadlineMs: idle ? 26 : undefined,
         idleOverview: idle,
@@ -882,7 +883,7 @@ export function CanvasView() {
       const win = window as Window & { cancelIdleCallback?: (handle: number) => void };
       if (warmIdle && win.cancelIdleCallback) win.cancelIdleCallback(warmIdle);
     };
-  }, [doc, page, viewport, viewSize.w, viewSize.h, interacting, assetTick, s.cropId]);
+  }, [doc, page, viewport, viewSize.w, viewSize.h, interacting, assetTick, s.cropId, s.outlineMode]);
 
   useEffect(() => {
     const canvas = selectionCanvasRef.current;

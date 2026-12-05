@@ -9,8 +9,9 @@ import { imageCropOf, isFullImageCrop } from '../core/image';
 import { imageFillBox } from '../core/imageFill';
 import { activeEffects, effectSpread } from '../core/effects';
 import { getAssetDataUrl } from '../io/images';
-import { cornerPathData, cornerRadiiOf, type CornerRadii } from '../core/corners';
+import { cornerPathData, cornerRadiiOf, cornerSmoothingOf, smoothedCornerPathData, type CornerRadii } from '../core/corners';
 import { alignedEllipseBox, alignedStrokeBox, strokeAlignOf } from '../core/strokeGeometry';
+import { canHaveStrokeSides, isPartialStroke, strokeSideInset, strokeSidesOf, strokeSideSegments } from '../core/strokeSides';
 import { layoutText, renderLines, textFontSize, textMeasure, verticalTrimInset } from '../core/textLayout';
 
 export interface SvgExport {
@@ -139,13 +140,18 @@ function rectAttrs(x: number, y: number, w: number, h: number, radius: number): 
 /** 四角一致时保留 rect 快路径；四角不同则输出 path，PNG/SVG 与画布同形。 */
 function rectMarkup(node: SceneNode, x: number, y: number, w: number, h: number, attrs = ''): string {
   const radii = cornerRadiiOf(node);
+  const smoothing = cornerSmoothingOf(node);
+  if (smoothing > 0 && radii.some((radius) => radius > 0)) {
+    return `<path d="${smoothedCornerPathData(x, y, w, h, radii, smoothing, n)}"${attrs ? ` ${attrs}` : ''} />`;
+  }
   const uniform = radii.every((radius) => Math.abs(radius - radii[0]) < 1e-6);
   if (uniform) return `<rect ${rectAttrs(x, y, w, h, radii[0])}${attrs ? ` ${attrs}` : ''} />`;
   return `<path d="${cornerPathData(x, y, w, h, radii, n)}"${attrs ? ` ${attrs}` : ''} />`;
 }
 
-function radiiMarkup(x: number, y: number, w: number, h: number, radii: CornerRadii, attrs: string): string {
-  return `<path d="${cornerPathData(x, y, w, h, radii, n)}"${attrs ? ` ${attrs}` : ''} />`;
+function radiiMarkup(x: number, y: number, w: number, h: number, radii: CornerRadii, attrs: string, smoothing = 0): string {
+  const d = smoothing > 0 ? smoothedCornerPathData(x, y, w, h, radii, smoothing, n) : cornerPathData(x, y, w, h, radii, n);
+  return `<path d="${d}"${attrs ? ` ${attrs}` : ''} />`;
 }
 
 /** 非居中描边单独输出一层；SVG 没有 stroke-align，按整体轮廓内缩/外扩。 */
@@ -153,7 +159,7 @@ function alignedRectStroke(node: SceneNode, x: number, y: number, w: number, h: 
   const stroke = node.strokes?.[0];
   if (!stroke || stroke.width <= 0 || stroke.opacity <= 0 || strokeAlignOf(stroke) === 'center') return '';
   const box = alignedStrokeBox(node, x, y, w, h, 1, stroke);
-  return radiiMarkup(box.x, box.y, box.w, box.h, box.radii, `fill="none"${strokeAttrs(node)}`);
+  return radiiMarkup(box.x, box.y, box.w, box.h, box.radii, `fill="none"${strokeAttrs(node)}`, cornerSmoothingOf(node));
 }
 
 function alignedEllipseStroke(node: SceneNode, x: number, y: number, w: number, h: number): string {
@@ -166,6 +172,20 @@ function alignedEllipseStroke(node: SceneNode, x: number, y: number, w: number, 
 function hasAlignedStroke(node: SceneNode): boolean {
   const stroke = node.strokes?.[0];
   return Boolean(stroke && stroke.width > 0 && stroke.opacity > 0 && strokeAlignOf(stroke) !== 'center');
+}
+
+/** 单边描边：按边输出 line，和整圈描边共用颜色/线宽/虚线/端点。 */
+function partialStrokeMarkup(node: SceneNode, x: number, y: number, w: number, h: number): string {
+  const stroke = node.strokes?.[0];
+  if (!canHaveStrokeSides(node.type) || !isPartialStroke(stroke) || !stroke) return '';
+  const inset = strokeSideInset(stroke);
+  return strokeSideSegments(x, y, w, h, strokeSidesOf(stroke), inset)
+    .map(([x1, y1, x2, y2]) => `<line x1="${n(x1)}" y1="${n(y1)}" x2="${n(x2)}" y2="${n(y2)}"${strokeAttrs(node)} />`)
+    .join('');
+}
+
+function hasPartialStrokeSides(node: SceneNode): boolean {
+  return canHaveStrokeSides(node.type) && isPartialStroke(node.strokes?.[0]);
 }
 
 /** 在给定局部框内输出图片填充；clipBody 与 boxW/boxH 使用同一坐标系。 */
@@ -334,18 +354,21 @@ function emitNode(
   const opacity = node.opacity < 1 ? ` opacity="${n(node.opacity)}"` : '';
   const body = (() => {
     if (node.type === 'rect') {
+      const partial = hasPartialStrokeSides(node);
       if (node.imageFill) {
         const body = imageFillMarkup(doc, node, defs, r.w, r.h, rectMarkup(node, 0, 0, r.w, r.h));
         if (body) {
-          const stroke = hasAlignedStroke(node)
-            ? alignedRectStroke(node, 0, 0, r.w, r.h)
-            : rectMarkup(node, 0, 0, r.w, r.h, `fill="none"${strokeAttrs(node)}`);
+          const stroke = partial
+            ? partialStrokeMarkup(node, 0, 0, r.w, r.h)
+            : hasAlignedStroke(node)
+              ? alignedRectStroke(node, 0, 0, r.w, r.h)
+              : rectMarkup(node, 0, 0, r.w, r.h, `fill="none"${strokeAttrs(node)}`);
           return `<g transform="translate(${n(x)} ${n(y)})">${body}${stroke}</g>`;
         }
       }
       return (
-        paintStack(node, defs, (attrs) => rectMarkup(node, x, y, r.w, r.h, attrs), !hasAlignedStroke(node)) +
-        alignedRectStroke(node, x, y, r.w, r.h)
+        paintStack(node, defs, (attrs) => rectMarkup(node, x, y, r.w, r.h, attrs), !hasAlignedStroke(node) && !partial) +
+        (partial ? partialStrokeMarkup(node, x, y, r.w, r.h) : alignedRectStroke(node, x, y, r.w, r.h))
       );
     }
     if (node.type === 'ellipse') {
@@ -534,9 +557,11 @@ function emitNode(
       const frameFills = fill
         ? paintStack(node, defs, (attrs) => rectMarkup(node, x, y, r.w, r.h, attrs), false)
         : '';
-      const frameStroke = hasAlignedStroke(node)
-        ? alignedRectStroke(node, x, y, r.w, r.h)
-        : rectMarkup(node, x, y, r.w, r.h, `fill="none"${strokeAttrs(node)}`);
+      const frameStroke = hasPartialStrokeSides(node)
+        ? partialStrokeMarkup(node, x, y, r.w, r.h)
+        : hasAlignedStroke(node)
+          ? alignedRectStroke(node, x, y, r.w, r.h)
+          : rectMarkup(node, x, y, r.w, r.h, `fill="none"${strokeAttrs(node)}`);
       const frameBorder = !hideChrome
         ? rectMarkup(node, x, y, r.w, r.h, 'fill="none" stroke="#221C00" stroke-opacity="0.12"')
         : '';

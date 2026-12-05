@@ -28,6 +28,7 @@ import {
 } from '../core/paint';
 import { isPatternPaint, PATTERN_KINDS, toPatternPaint } from '../core/pattern';
 import { dashForKind, dashKind, formatDash, parseDashInput, type DashKind } from '../core/stroke';
+import { strokeSidesOf } from '../core/strokeSides';
 import { countSharedPenVertices } from '../core/pen';
 import { maskEligibility, maskTypeOf } from '../core/mask';
 import { cropPercent, imageCropOf, isFullImageCrop } from '../core/image';
@@ -1421,6 +1422,16 @@ function CornerRadiusEditor({ node, radius = true, title }: { node: SceneNode; r
             max={100000}
             disabled={node.locked}
             onCommit={(value) => editor.applyPatch(node.id, { cornerRadius: value, cornerRadii: undefined })}
+          />
+        )}
+        {radius && (node.type === 'rect' || node.type === 'frame') && (
+          <NumField
+            label="平滑"
+            value={Math.round(node.cornerSmoothing ?? 0)}
+            min={0}
+            max={100}
+            disabled={node.locked}
+            onCommit={(value) => editor.applyPatch(node.id, { cornerSmoothing: value })}
           />
         )}
         <NumField
@@ -3889,6 +3900,28 @@ function ShapeInspector({ node }: { node: SceneNode }) {
                 />
               </div>
             </div>
+            {(node.type === 'rect' || node.type === 'frame' || node.type === 'image') && (
+              <div className="stroke-sides">
+                <span className="stroke-sides-label">边</span>
+                {(['top', 'right', 'bottom', 'left'] as const).map((side) => {
+                  const sides = strokeSidesOf(stroke);
+                  const label = side === 'top' ? '上' : side === 'right' ? '右' : side === 'bottom' ? '下' : '左';
+                  return (
+                    <button
+                      key={side}
+                      type="button"
+                      className={`stroke-side${sides[side] ? ' is-on' : ''}`}
+                      disabled={node.locked}
+                      title={`${sides[side] ? '关闭' : '开启'}${label}边描边`}
+                      aria-pressed={sides[side]}
+                      onClick={() => patchStroke({ sides: { ...sides, [side]: !sides[side] } })}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             <button
               className="wide-action stroke-remove"
               disabled={node.locked}

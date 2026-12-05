@@ -68,6 +68,17 @@ export function StatusBar() {
           <IconGridLayout size={12} />
           <span>像素</span>
         </button>
+        <button
+          type="button"
+          className={`status-pixel-btn${s.outlineMode ? ' is-on' : ''}`}
+          title={s.outlineMode ? '关闭轮廓视图（Ctrl+Shift+\\）' : '轮廓视图：只显示轮廓，不铺填充与效果（Ctrl+Shift+\\）'}
+          aria-label={s.outlineMode ? '关闭轮廓视图' : '开启轮廓视图'}
+          aria-pressed={s.outlineMode}
+          onClick={() => editor.toggleOutlineMode()}
+        >
+          <IconEye size={12} />
+          <span>轮廓</span>
+        </button>
         {guideCount > 0 ? (
           <span className="status-guides">
             <span className="status-guide-count">{guideCount} 条参考线</span>

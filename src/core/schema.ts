@@ -92,6 +92,11 @@ function validateStroke(value: unknown): boolean {
   if (value.cap !== undefined && !['butt', 'round', 'square'].includes(String(value.cap))) return false;
   if (value.join !== undefined && !['miter', 'round', 'bevel'].includes(String(value.join))) return false;
   if (value.align !== undefined && !['inside', 'center', 'outside'].includes(String(value.align))) return false;
+  if (value.sides !== undefined) {
+    const sides = value.sides;
+    if (!isRecord(sides)) return false;
+    if (!['top', 'right', 'bottom', 'left'].every((side) => typeof sides[side] === 'boolean')) return false;
+  }
   return true;
 }
 
@@ -360,6 +365,9 @@ function validateNode(node: SceneNode, key: string, assets: Record<string, Image
     ) {
       issues.push(`节点 ${key} 的 cornerRadii 必须是四个 0–100000 的有限数字（左上/右上/右下/左下）`);
     }
+  }
+  if (node.cornerSmoothing !== undefined && (!isFiniteNumber(node.cornerSmoothing) || node.cornerSmoothing < 0 || node.cornerSmoothing > 100)) {
+    issues.push(`节点 ${key} 的 cornerSmoothing 必须是 0–100 的有限数字`);
   }
   if (!Array.isArray(node.fills) || !node.fills.every(validatePaint)) {
     issues.push(`节点 ${key} 的 fills 必须是合法的填充数组`);

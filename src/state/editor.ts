@@ -112,6 +112,8 @@ interface EditorState {
   guidesLocked: boolean;
   /** Figma 式像素网格；高倍缩放时叠加在画布上，仅辅助对齐。 */
   pixelGrid: boolean;
+  /** 轮廓视图：只画 1px 轮廓，不铺填充/图片/效果（Ctrl+Shift+\）。 */
+  outlineMode: boolean;
   /** 连选模式：不按修饰键逐个单击图层也累加选区。 */
   clickAdditive: boolean;
   needsFit: boolean;
@@ -186,6 +188,7 @@ function freshState(): EditorState {
     guidesVisible: true,
     guidesLocked: false,
     pixelGrid: false,
+    outlineMode: false,
     clickAdditive: false,
     needsFit: true,
     past: [],
@@ -904,6 +907,15 @@ export const editor = {
   /** 视图菜单/状态栏切换像素网格。 */
   togglePixelGrid() {
     set((s) => ({ ...s, pixelGrid: !s.pixelGrid }));
+  },
+
+  /** 轮廓视图只影响画布显示，不进历史、不影响任何导出。 */
+  toggleOutlineMode() {
+    set((s) => ({ ...s, outlineMode: !s.outlineMode }));
+  },
+
+  setOutlineMode(open: boolean) {
+    set((s) => (s.outlineMode === open ? s : { ...s, outlineMode: open }));
   },
 
   /** 连选模式：开启后普通单击也累加，关闭恢复 Figma 的单选/Shift 增选。 */

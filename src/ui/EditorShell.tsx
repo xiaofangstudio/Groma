@@ -231,7 +231,10 @@ export function EditorShell() {
       }
 
       if (mod) {
-        if (e.shiftKey && key === 'r') {
+        if (e.shiftKey && e.code === 'Backslash') {
+          e.preventDefault();
+          editor.toggleOutlineMode();
+        } else if (e.shiftKey && key === 'r') {
           e.preventDefault();
           editor.pasteToReplace();
         } else if (e.shiftKey && e.code === 'BracketRight') {

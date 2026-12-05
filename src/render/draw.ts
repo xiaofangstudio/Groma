@@ -14,8 +14,9 @@ import { applyMaskMorphology } from './alphaMorphology';
 import { minimapFit, minimapViewportRect, visibleWorldRect, type MinimapFit } from './minimap';
 import type { Viewport } from '../core/viewport';
 import { getAssetImage, requestImageAsset } from '../io/images';
-import { hasCornerRadii, scaledCornerRadii, cornerPathData, type CornerRadii } from '../core/corners';
+import { hasCornerRadii, scaledCornerRadii, cornerPathData, cornerSmoothingOf, type CornerRadii } from '../core/corners';
 import { alignedEllipseBox, alignedStrokeBox } from '../core/strokeGeometry';
+import { canHaveStrokeSides, isPartialStroke, strokeSideInset, strokeSidesOf, strokeSideSegments } from '../core/strokeSides';
 import { layoutText, listPrefix, renderLines, textFontSize, textMeasure, verticalTrimInset } from '../core/textLayout';
 
 export const RULER = 20;
@@ -72,6 +73,8 @@ export interface DrawOptions {
   minPixelSize?: number;
   /** 场景层不画选中框；CanvasView 用独立覆盖层只重绘选中框。 */
   selection?: boolean;
+  /** 轮廓视图：只画 1px 轮廓，不铺填充/图片/效果，只看结构与边界。 */
+  outline?: boolean;
 }
 
 export interface DrawStats {
@@ -111,6 +114,8 @@ interface InternalDrawOptions {
   suppressFrameShadow?: boolean;
   /** 原型滚动时把 Fixed/Sticky 层从底图里拿掉，改由播放器单独贴回。 */
   hiddenIds?: ReadonlySet<string>;
+  /** 只画轮廓的查看模式；导出始终走完整渲染。 */
+  outline?: boolean;
 }
 
 function newStats(): DrawStats {
@@ -287,7 +292,44 @@ function nodeRoundRect(
   h: number,
   scale: number,
 ) {
-  roundRectRadii(ctx, x, y, w, h, scaledCornerRadii(node, scale, w, h));
+  const radii = scaledCornerRadii(node, scale, w, h);
+  const smoothing = cornerSmoothingOf(node);
+  if (smoothing <= 0) {
+    roundRectRadii(ctx, x, y, w, h, radii);
+    return;
+  }
+  smoothedRoundRectPath(ctx, x, y, w, h, radii, smoothing);
+}
+
+/** 平滑圆角：直边切线不变，控制柄向角点收，形成超椭圆式外鼓。 */
+function smoothedRoundRectPath(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  radii: CornerRadii,
+  smoothing: number,
+) {
+  const max = Math.max(0, Math.min(w, h) / 2);
+  const [tl, tr, br, bl] = radii.map((radius) => Math.min(Math.max(0, radius), max));
+  const s = Math.max(0, Math.min(100, smoothing)) / 100;
+  const k = (radius: number) => radius * (0.5522847498 + 0.3477152502 * s);
+  ctx.beginPath();
+  ctx.moveTo(x + tl, y);
+  ctx.lineTo(x + w - tr, y);
+  if (tr > 0) ctx.bezierCurveTo(x + w - tr + k(tr), y, x + w, y + tr - k(tr), x + w, y + tr);
+  else ctx.lineTo(x + w, y + tr);
+  ctx.lineTo(x + w, y + h - br);
+  if (br > 0) ctx.bezierCurveTo(x + w, y + h - br + k(br), x + w - br + k(br), y + h, x + w - br, y + h);
+  else ctx.lineTo(x + w - br, y + h);
+  ctx.lineTo(x + bl, y + h);
+  if (bl > 0) ctx.bezierCurveTo(x + bl - k(bl), y + h, x, y + h - bl + k(bl), x, y + h - bl);
+  else ctx.lineTo(x, y + h - bl);
+  ctx.lineTo(x, y + tl);
+  if (tl > 0) ctx.bezierCurveTo(x, y + tl - k(tl), x + tl - k(tl), y, x + tl, y);
+  else ctx.lineTo(x + tl, y);
+  ctx.closePath();
 }
 
 function pageRootOf(doc: GromaDoc, nodeId: string): SceneNode | null {
@@ -424,6 +466,31 @@ function strokeRoundedBox(
   roundRectRadii(ctx, box.x, box.y, box.w, box.h, box.radii);
   ctx.stroke();
   ctx.setLineDash([]);
+}
+
+/** 单边描边：矩形类节点只画勾选的边；四边全开时仍走整圈快路径。 */
+function strokeSidedBox(
+  ctx: CanvasRenderingContext2D,
+  node: SceneNode,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  scale: number,
+): boolean {
+  const stroke = node.strokes?.[0];
+  if (!canHaveStrokeSides(node.type) || !isPartialStroke(stroke) || !stroke) return false;
+  if (!applyScaledStroke(ctx, node, scale)) return true;
+  const inset = strokeSideInset(stroke) * scale;
+  const segments = strokeSideSegments(x, y, w, h, strokeSidesOf(stroke), inset);
+  ctx.beginPath();
+  for (const [x1, y1, x2, y2] of segments) {
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+  }
+  ctx.stroke();
+  ctx.setLineDash([]);
+  return true;
 }
 
 function strokeEllipse(
@@ -666,7 +733,7 @@ function drawFrame(
   ctx.shadowOffsetY = 0;
 
   if (node.strokes?.length) {
-    strokeRoundedBox(ctx, node, x, y, w, h, v.scale);
+    if (!strokeSidedBox(ctx, node, x, y, w, h, v.scale)) strokeRoundedBox(ctx, node, x, y, w, h, v.scale);
   }
 
   ctx.strokeStyle = artboard ? 'rgba(34, 28, 0, 0.12)' : 'rgba(34, 28, 0, 0.18)';
@@ -866,7 +933,7 @@ function drawShape(
     ctx.restore();
   } else if (node.type === 'rect') {
     ctx.save();
-    strokeRoundedBox(ctx, node, x, y, w, h, v.scale);
+    if (!strokeSidedBox(ctx, node, x, y, w, h, v.scale)) strokeRoundedBox(ctx, node, x, y, w, h, v.scale);
     ctx.restore();
   }
   ctx.restore();
@@ -1018,7 +1085,7 @@ function drawImageNode(
     ctx.save();
     ctx.globalAlpha = node.opacity;
     applyNodeRotation(ctx, node, x, y, w, h);
-    strokeRoundedBox(ctx, node, x, y, w, h, v.scale);
+    if (!strokeSidedBox(ctx, node, x, y, w, h, v.scale)) strokeRoundedBox(ctx, node, x, y, w, h, v.scale);
     ctx.restore();
   }
 }
@@ -1584,6 +1651,108 @@ function canvasBlend(mode: SceneNode['blendMode']): GlobalCompositeOperation | n
   return mode as GlobalCompositeOperation;
 }
 
+const OUTLINE_COLOR = 'rgba(58, 53, 43, 0.55)';
+
+/**
+ * 轮廓视图：不铺任何填充、图片与效果，只描 1px 边。
+ * 画板/区块仍裁剪子层，文字与图片用外框表示，矢量直接描真实路径。
+ */
+function drawOutlineNode(
+  ctx: CanvasRenderingContext2D,
+  doc: GromaDoc,
+  node: SceneNode,
+  ox: number,
+  oy: number,
+  v: Viewport,
+  opts: InternalDrawOptions,
+  bounds: WorldBounds | null | undefined,
+  depth: number,
+) {
+  if (!node.visible || opts.hiddenIds?.has(node.id)) return;
+  if (node.type !== 'page' && node.type !== 'group' && !intersects(ox + node.x, oy + node.y, node.w, node.h, bounds)) return;
+  const x = (ox + node.x) * v.scale + v.x;
+  const y = (oy + node.y) * v.scale + v.y;
+  const w = node.w * v.scale;
+  const h = node.h * v.scale;
+
+  if (node.type === 'page' || node.type === 'group') {
+    drawChildren(ctx, doc, node, ox + node.x, oy + node.y, v, opts, bounds, depth + 1);
+    return;
+  }
+  if (node.type === 'slice') return;
+  if (w <= 0 || h <= 0) return;
+
+  ctx.save();
+  ctx.strokeStyle = OUTLINE_COLOR;
+  ctx.lineWidth = 1;
+  ctx.setLineDash([]);
+  ctx.lineJoin = 'miter';
+
+  if (node.type === 'frame' || node.type === 'section') {
+    if (node.type === 'frame') {
+      nodeRoundRect(ctx, node, x, y, w, h, v.scale);
+      ctx.stroke();
+      ctx.beginPath();
+      nodeRoundRect(ctx, node, x, y, w, h, v.scale);
+      ctx.clip();
+    } else {
+      ctx.strokeRect(x, y, w, h);
+    }
+    drawChildren(ctx, doc, node, ox + node.x, oy + node.y, v, opts, bounds, depth + 1);
+    ctx.restore();
+    return;
+  }
+
+  if (node.type === 'text') {
+    ctx.strokeRect(x, y, w, h);
+    const lineHeight = Math.max(8, (node.lineHeight || (node.fontSize ?? 14) * 1.4) * v.scale);
+    ctx.beginPath();
+    for (let baseline = y + lineHeight; baseline < y + h; baseline += lineHeight) {
+      ctx.moveTo(x, baseline);
+      ctx.lineTo(x + w, baseline);
+    }
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+
+  if (node.type === 'path' || node.type === 'boolean') {
+    const sourceW = Math.max(0.01, node.pathW ?? node.w);
+    const sourceH = Math.max(0.01, node.pathH ?? node.h);
+    const sx = (node.w / sourceW) * v.scale;
+    const sy = (node.h / sourceH) * v.scale;
+    const pivot = rotationPivot(node);
+    ctx.translate(x + w * pivot.x, y + h * pivot.y);
+    if (node.rotation) ctx.rotate((node.rotation * Math.PI) / 180);
+    ctx.scale(sx, sy);
+    ctx.translate(-pivot.x * sourceW, -pivot.y * sourceH);
+    ctx.lineWidth = 1 / Math.max(0.0001, sx);
+    const contours = node.pathContours?.length ? nodePathContours(node) : [];
+    if (contours.length > 0) {
+      const data = contours.map((contour) => penPathData(contour.anchors, contour.closed)).filter(Boolean).join(' ');
+      if (data) ctx.stroke(new Path2D(data));
+    } else if (node.pathData) {
+      ctx.stroke(new Path2D(node.pathData));
+    }
+    ctx.restore();
+    return;
+  }
+
+  const pivot = rotationPivot(node);
+  ctx.translate(x + w * pivot.x, y + h * pivot.y);
+  if (node.rotation) ctx.rotate((node.rotation * Math.PI) / 180);
+  ctx.translate(-w * pivot.x, -h * pivot.y);
+  if (node.type === 'ellipse') {
+    ctx.beginPath();
+    ctx.ellipse(w / 2, h / 2, Math.max(0.5, w / 2), Math.max(0.5, h / 2), 0, 0, Math.PI * 2);
+    ctx.stroke();
+  } else {
+    roundRectRadii(ctx, 0, 0, w, h, scaledCornerRadii(node, v.scale, w, h));
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function drawNode(
   ctx: CanvasRenderingContext2D,
   doc: GromaDoc,
@@ -1605,6 +1774,11 @@ function drawNode(
   }
   if (node.type !== 'page' && node.type !== 'group' && !intersects(ox + node.x, oy + node.y, node.w, node.h, bounds)) {
     opts.stats.nodesCulled += 1;
+    return;
+  }
+  if (opts.outline) {
+    opts.stats.nodesDrawn += 1;
+    drawOutlineNode(ctx, doc, node, ox, oy, v, opts, bounds, depth);
     return;
   }
   const min = opts.minPixelSize;
@@ -2086,6 +2260,7 @@ export function drawEditor(
     minPixelSize: options?.minPixelSize ?? (overviewLod ? OVERVIEW_LOD_MIN_PIXEL : 0),
     overviewBuild: overviewChrome ? { remaining: budgetCount } : undefined,
     frameBitmap: overviewChrome,
+    outline: options?.outline === true,
   };
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.fillStyle = page.background;

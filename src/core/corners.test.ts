@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cornerPathData, cornerRadiiOf, scaledCornerRadii } from './corners';
+import { cornerPathData, cornerRadiiOf, cornerSmoothingOf, scaledCornerRadii, smoothedCornerPathData } from './corners';
 
 describe('四角独立圆角', () => {
   it('缺省回退到统一圆角，四角顺序固定', () => {
@@ -19,5 +19,18 @@ describe('四角独立圆角', () => {
     expect(cornerPathData(0, 0, 100, 100, [0, 0, 0, 0])).toBe(
       'M 0 0 L 100 0 L 100 0 L 100 100 L 100 100 L 0 100 L 0 100 L 0 0 L 0 0 Z',
     );
+  });
+
+  it('平滑圆角用三次贝塞尔，越大控制柄越靠角点', () => {
+    expect(cornerSmoothingOf({ cornerSmoothing: 160 })).toBe(100);
+    expect(cornerSmoothingOf({})).toBe(0);
+    const sharp = smoothedCornerPathData(0, 0, 100, 100, [20, 20, 20, 20], 0);
+    const smooth = smoothedCornerPathData(0, 0, 100, 100, [20, 20, 20, 20], 100);
+    expect(sharp).toContain('C');
+    expect(sharp).not.toContain('A');
+    expect(smooth).toContain('C');
+    // 0% 时右上控制柄 = 80 + 0.5523×20 = 91.046；100% 时 = 80 + 0.9×20 = 98
+    expect(sharp).toContain('C 91.046 0 100 8.954 100 20');
+    expect(smooth).toContain('C 98 0 100 2 100 20');
   });
 });

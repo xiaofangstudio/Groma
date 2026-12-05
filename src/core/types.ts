@@ -90,6 +90,16 @@ export interface Stroke {
   join: StrokeJoin;
   /** 描边相对轮廓的位置；缺省居中，旧工程保持原样。 */
   align?: StrokeAlign;
+  /** 矩形/画板/图片的按边描边；缺省四边全开。 */
+  sides?: StrokeSides;
+}
+
+/** 逐边描边开关：只对矩形类节点生效，椭圆/矢量仍走整圈。 */
+export interface StrokeSides {
+  top: boolean;
+  right: boolean;
+  bottom: boolean;
+  left: boolean;
 }
 
 export type LayoutGridType = 'columns' | 'rows' | 'grid';
@@ -485,6 +495,8 @@ export interface SceneNode {
   cornerRadius: number;
   /** 四角独立圆角，顺序左上/右上/右下/左下；缺省时所有角使用 cornerRadius。 */
   cornerRadii?: CornerRadii;
+  /** 圆角平滑 0–100：0 为标准圆弧，越高越接近超椭圆/方圆形。 */
+  cornerSmoothing?: number;
   /** 矢量路径：节点局部坐标，左上角为 0,0；pathW / pathH 记录导入时的原始尺寸。 */
   pathData?: string;
   pathW?: number;

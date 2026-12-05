@@ -31,6 +31,57 @@ export function scaledCornerRadii(node: RadiusSource, scale: number, w: number, 
   return cornerRadiiOf(node).map((radius) => Math.min(radius * factor, cap)) as CornerRadii;
 }
 
+/** 圆角平滑：0–100，0 为圆弧；数值越高控制柄越靠角点，外形越接近超椭圆。 */
+export function cornerSmoothingOf(node: { cornerSmoothing?: number }): number {
+  const value = Number(node.cornerSmoothing ?? 0);
+  if (!Number.isFinite(value)) return 0;
+  return Math.max(0, Math.min(100, value));
+}
+
+/**
+ * 平滑圆角矩形：每个角用三段控制柄的三次贝塞尔收口，两端切线仍沿直边，
+ * 所以轮廓在切点处 G1 连续。smoothing=0 时等价于 0.5523 的圆弧近似。
+ */
+export function smoothedCornerPathData(
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  radii: CornerRadii,
+  smoothing: number,
+  format: (value: number) => string = (value) => String(Number(value.toFixed(3))),
+): string {
+  const max = Math.max(0, Math.min(w, h) / 2);
+  const [tl, tr, br, bl] = radii.map((radius) => Math.min(Math.max(0, radius), max));
+  const s = Math.max(0, Math.min(100, smoothing)) / 100;
+  const k = (radius: number) => radius * (0.5522847498 + 0.3477152502 * s);
+  const f = format;
+  const corner = (
+    toX: number,
+    toY: number,
+    c1x: number,
+    c1y: number,
+    c2x: number,
+    c2y: number,
+    radius: number,
+  ) =>
+    radius > 0
+      ? `C ${f(c1x)} ${f(c1y)} ${f(c2x)} ${f(c2y)} ${f(toX)} ${f(toY)}`
+      : `L ${f(toX)} ${f(toY)}`;
+  return [
+    `M ${f(x + tl)} ${f(y)}`,
+    `L ${f(x + w - tr)} ${f(y)}`,
+    corner(x + w, y + tr, x + w - tr + k(tr), y, x + w, y + tr - k(tr), tr),
+    `L ${f(x + w)} ${f(y + h - br)}`,
+    corner(x + w - br, y + h, x + w, y + h - br + k(br), x + w - br + k(br), y + h, br),
+    `L ${f(x + bl)} ${f(y + h)}`,
+    corner(x, y + h - bl, x + bl - k(bl), y + h, x, y + h - bl + k(bl), bl),
+    `L ${f(x)} ${f(y + tl)}`,
+    corner(x + tl, y, x, y + tl - k(tl), x + tl - k(tl), y, tl),
+    'Z',
+  ].join(' ');
+}
+
 /** 给 SVG 用的圆角矩形路径；四角相同时调用方仍可走原生 rect 快路径。 */
 export function cornerPathData(
   x: number,

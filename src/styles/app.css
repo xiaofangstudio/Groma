@@ -3521,6 +3521,38 @@ body.is-scrubbing-number {
   margin-top: 8px;
 }
 
+.stroke-sides {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.stroke-sides-label {
+  width: 28px;
+  flex: 0 0 28px;
+  font-size: var(--fs-11);
+  color: var(--ink-muted);
+}
+
+.stroke-side {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: var(--fs-11);
+  cursor: pointer;
+}
+
+.stroke-side.is-on {
+  border-color: var(--brand, #f2b705);
+  background: color-mix(in srgb, var(--brand, #f2b705) 16%, transparent);
+  color: var(--ink-body);
+}
+
 .ins-row {
   display: flex;
   align-items: center;
