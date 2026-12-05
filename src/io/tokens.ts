@@ -1,4 +1,4 @@
-import type { GromaDoc, Paint, Style } from '../core/types';
+import type { GromaDoc, Paint, Style, VariableCollection } from '../core/types';
 import { patternCssBackground } from '../core/pattern';
 import { effectSpread } from '../core/effects';
 
@@ -85,19 +85,73 @@ export function styleTokens(doc: GromaDoc): StyleToken[] {
   }));
 }
 
+export interface VariableToken {
+  id: string;
+  name: string;
+  collection: string;
+  mode: string;
+  type: string;
+  variable: string;
+  value: string;
+}
+
+function variableTokenValue(collection: VariableCollection, variableId: string, modeId: string, doc: GromaDoc): string {
+  const variable = collection.variables[variableId];
+  if (!variable) return '';
+  if (variable.alias) {
+    const target = Object.values(doc.variables ?? {}).find((item) => item.variables[variable.alias as string]);
+    if (target) return `var(--groma-var-${slug(target.name)}-${slug(target.variables[variable.alias].name)})`;
+  }
+  const value = variable.values[modeId];
+  if (typeof value === 'boolean') return value ? 'true' : 'false';
+  if (typeof value === 'string' && variable.type === 'string') return JSON.stringify(value);
+  return String(value ?? '');
+}
+
+/** 变量令牌按集合当前 Mode 导出；别名变量输出指向目标变量的 var()。 */
+export function variableTokens(doc: GromaDoc): VariableToken[] {
+  const result: VariableToken[] = [];
+  for (const collection of Object.values(doc.variables ?? {})) {
+    const modeId = doc.variableModes?.[collection.id] ?? collection.defaultModeId;
+    const mode = collection.modes.find((item) => item.id === modeId) ?? collection.modes[0];
+    for (const variable of Object.values(collection.variables)) {
+      result.push({
+        id: variable.id,
+        name: variable.name,
+        collection: collection.name,
+        mode: mode?.name ?? '默认',
+        type: variable.type,
+        variable: `--groma-var-${slug(collection.name)}-${slug(variable.name)}`,
+        value: variableTokenValue(collection, variable.id, mode?.id ?? '', doc),
+      });
+    }
+  }
+  return result;
+}
+
 export function styleTokensCss(doc: GromaDoc): string {
   const tokens = styleTokens(doc);
-  if (tokens.length === 0) return '/* Groma: 当前文档还没有命名样式 */\n:root {\n}\n';
+  const variables = variableTokens(doc);
   const lines = tokens.map((token) => `  /* ${token.kind} · ${token.name} */\n  ${token.variable}: ${token.value};`);
-  return `/* Groma 设计令牌 · 由命名样式生成 */\n:root {\n${lines.join('\n')}\n}\n`;
+  const variableLines = variables.map(
+    (token) => `  /* ${token.collection} · ${token.name}（${token.type} / ${token.mode}） */\n  ${token.variable}: ${token.value};`,
+  );
+  if (tokens.length === 0 && variables.length === 0) {
+    return '/* Groma: 当前文档还没有命名样式或变量 */\n:root {\n}\n';
+  }
+  const sections: string[] = [];
+  if (lines.length) sections.push(lines.join('\n'));
+  if (variableLines.length) sections.push(variableLines.join('\n'));
+  return `/* Groma 设计令牌 · 由命名样式与变量生成 */\n:root {\n${sections.join('\n\n')}\n}\n`;
 }
 
 export function styleTokensJson(doc: GromaDoc): string {
   return `${JSON.stringify(
     {
       generator: 'Groma',
-      version: 1,
+      version: 2,
       tokens: styleTokens(doc).map(({ id, name, kind, variable, value }) => ({ id, name, kind, variable, value })),
+      variables: variableTokens(doc),
     },
     null,
     2,

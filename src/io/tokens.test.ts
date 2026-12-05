@@ -48,4 +48,40 @@ describe('设计令牌导出', () => {
     expect(parsed.tokens[0].variable).toBe('--groma-text-1-标题');
     expect(parsed.tokens[0].value).toBe('700 32px/1.2 Segoe UI, sans-serif');
   });
+
+  it('变量按当前 Mode 导出为 CSS/JSON 令牌', () => {
+    const doc = createDoc('变量令牌', 400, 300);
+    doc.variables = {
+      theme: {
+        id: 'theme',
+        name: '主题',
+        modes: [{ id: 'light', name: '浅色' }, { id: 'dark', name: '深色' }],
+        defaultModeId: 'light',
+        variables: {
+          'color-primary': {
+            id: 'color-primary',
+            name: '主色',
+            type: 'color',
+            collectionId: 'theme',
+            values: { light: '#2563EB', dark: '#F2B705' },
+          },
+          'radius-card': {
+            id: 'radius-card',
+            name: '卡片圆角',
+            type: 'number',
+            collectionId: 'theme',
+            values: { light: 8, dark: 18 },
+          },
+        },
+      },
+    };
+    doc.variableModes = { theme: 'dark' };
+    const css = styleTokensCss(doc);
+    expect(css).toContain('--groma-var-主题-主色: #F2B705;');
+    expect(css).toContain('--groma-var-主题-卡片圆角: 18;');
+    const parsed = JSON.parse(styleTokensJson(doc)) as { variables: Array<{ variable: string; value: string; mode: string }> };
+    expect(parsed.variables).toHaveLength(2);
+    expect(parsed.variables[0].mode).toBe('深色');
+    expect(parsed.variables[0].variable).toBe('--groma-var-主题-主色');
+  });
 });
