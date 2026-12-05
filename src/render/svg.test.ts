@@ -27,6 +27,18 @@ function rectNode(id: string, parentId: string): SceneNode {
 }
 
 describe('SVG 导出', () => {
+  it('椭圆弧导出为 path，完整椭圆仍导出 ellipse', () => {
+    const doc = createDoc('SVG 弧', 400, 300);
+    const page = doc.pages[0];
+    const frameId = doc.nodes[page.rootId].children[0];
+    const arc = { ...rectNode('arc-a', frameId), type: 'ellipse' as const, w: 100, h: 100, arcStart: 30, arcSweep: 240, arcRatio: 0.4 };
+    doc.nodes['arc-a'] = arc;
+    doc.nodes[frameId].children = ['arc-a'];
+    const result = renderFrameSvg(doc, frameId, false, 1);
+    expect(result?.svg).toContain('<path d="M');
+    expect(result?.svg).not.toContain('<ellipse cx="70" cy="80"');
+  });
+
   it('按目标画板归零坐标并输出形状和尺寸', () => {
     const doc = createDoc('SVG 测试', 400, 300);
     const page = doc.pages[0];

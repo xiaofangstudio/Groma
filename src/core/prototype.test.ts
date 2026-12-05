@@ -171,6 +171,12 @@ describe('原型一期', () => {
     doc.nodes.button.prototype = { targetId: 'frame-b', trigger: 'drag-left' };
     expect(validateDoc(doc).ok).toBe(true);
 
+    doc.nodes.button.prototype = { targetId: 'frame-b', action: 'scroll-to' };
+    expect(validateDoc(doc).ok).toBe(true);
+
+    doc.nodes.button.prototype = { targetId: 'frame-b', trigger: 'key', keyName: 'Space' };
+    expect(validateDoc(doc).ok).toBe(true);
+
     doc.nodes.button.prototype = { targetId: 'frame-b', trigger: 'after-delay', delayMs: -1 };
     expect(validateDoc(doc).ok).toBe(false);
 

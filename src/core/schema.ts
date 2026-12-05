@@ -142,7 +142,7 @@ function validateEffect(value: unknown): boolean {
 }
 
 const STYLE_KINDS = new Set<StyleKind>(['fill', 'stroke', 'effect', 'text']);
-const PROTOTYPE_ACTIONS = new Set(['navigate', 'back', 'open-overlay', 'swap-overlay', 'close-overlay', 'change-variant']);
+const PROTOTYPE_ACTIONS = new Set(['navigate', 'back', 'open-overlay', 'swap-overlay', 'close-overlay', 'change-variant', 'scroll-to']);
 const OVERLAY_POSITIONS = new Set(['top-left', 'top-center', 'top-right', 'center', 'bottom-left', 'bottom-center', 'bottom-right', 'manual']);
 
 function validateTextStyle(value: unknown): boolean {
@@ -374,6 +374,15 @@ function validateNode(node: SceneNode, key: string, assets: Record<string, Image
   }
   if (node.cornerSmoothing !== undefined && (!isFiniteNumber(node.cornerSmoothing) || node.cornerSmoothing < 0 || node.cornerSmoothing > 100)) {
     issues.push(`节点 ${key} 的 cornerSmoothing 必须是 0–100 的有限数字`);
+  }
+  if (node.arcStart !== undefined && (!isFiniteNumber(node.arcStart) || node.arcStart < -360 || node.arcStart > 360)) {
+    issues.push(`节点 ${key} 的 arcStart 必须是 -360–360 的有限数字`);
+  }
+  if (node.arcSweep !== undefined && (!isFiniteNumber(node.arcSweep) || node.arcSweep < 0 || node.arcSweep > 360)) {
+    issues.push(`节点 ${key} 的 arcSweep 必须是 0–360 的有限数字`);
+  }
+  if (node.arcRatio !== undefined && (!isFiniteNumber(node.arcRatio) || node.arcRatio < 0 || node.arcRatio > 1)) {
+    issues.push(`节点 ${key} 的 arcRatio 必须是 0–1 的有限数字`);
   }
   if (!Array.isArray(node.fills) || !node.fills.every(validatePaint)) {
     issues.push(`节点 ${key} 的 fills 必须是合法的填充数组`);
@@ -641,8 +650,11 @@ function validateNode(node: SceneNode, key: string, assets: Record<string, Image
       if (node.prototype.action !== undefined && !PROTOTYPE_ACTIONS.has(String(node.prototype.action))) {
         issues.push(`节点 ${key} 的原型动作只支持 ${[...PROTOTYPE_ACTIONS].join('/')}`);
       }
-      if (node.prototype.trigger !== undefined && !['click', 'hover', 'press', 'mouse-enter', 'mouse-leave', 'mouse-down', 'mouse-up', 'after-delay', 'drag-left', 'drag-right', 'drag-up', 'drag-down'].includes(String(node.prototype.trigger))) {
+      if (node.prototype.trigger !== undefined && !['click', 'hover', 'press', 'mouse-enter', 'mouse-leave', 'mouse-down', 'mouse-up', 'after-delay', 'drag-left', 'drag-right', 'drag-up', 'drag-down', 'key'].includes(String(node.prototype.trigger))) {
         issues.push(`节点 ${key} 的原型触发非法`);
+      }
+      if (node.prototype.keyName !== undefined && (typeof node.prototype.keyName !== 'string' || node.prototype.keyName.length > 20)) {
+        issues.push(`节点 ${key} 的原型按键必须是 20 字符以内的字符串`);
       }
       if (node.prototype.delayMs !== undefined && (!isFiniteNumber(node.prototype.delayMs) || node.prototype.delayMs < 0 || node.prototype.delayMs > 60000)) {
         issues.push(`节点 ${key} 的原型延迟必须是 0–60000 毫秒`);

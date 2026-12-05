@@ -330,6 +330,21 @@ export function PrototypePlayer() {
       if (previous) jumpTo(previous);
       return;
     }
+    if (action === 'scroll-to') {
+      const stage = scrollRef.current;
+      const targetNode = doc.nodes[link.targetId];
+      if (!stage || !targetNode || !frame || frame.type !== 'frame') return;
+      const targetRect = absoluteRect(doc, targetNode.id);
+      const frameRect = absoluteRect(doc, frame.id);
+      const scale = stage.clientWidth / Math.max(1, extent.w);
+      const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      stage.scrollTo({
+        left: Math.max(0, (targetRect.x - frameRect.x) * scale),
+        top: Math.max(0, (targetRect.y - frameRect.y) * scale),
+        behavior: reduce ? 'auto' : 'smooth',
+      });
+      return;
+    }
     jumpTo(link.targetId, link);
   };
 
@@ -343,6 +358,25 @@ export function PrototypePlayer() {
       timers.push(window.setTimeout(() => runAction(link, node), Math.max(0, link.delayMs ?? 1000)));
     }
     return () => timers.forEach((timer) => window.clearTimeout(timer));
+  }, [frame?.id, hotspots]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!frame) return;
+      const pressed = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+      for (const { node } of hotspots) {
+        const link = node.prototype;
+        if (link?.trigger !== 'key') continue;
+        const raw = (link.keyName || 'Space').trim();
+        const wanted = raw === '空格' || raw.toLowerCase() === 'space' ? ' ' : raw.length === 1 ? raw.toLowerCase() : raw;
+        if (pressed !== wanted) continue;
+        event.preventDefault();
+        runAction(link, node);
+        break;
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
   }, [frame?.id, hotspots]);
 
   const step = (direction: -1 | 1) => {
@@ -475,7 +509,7 @@ export function PrototypePlayer() {
   const renderHotspot = (node: SceneNode, targetId: string, keyPrefix: string, style: CSSProperties) => {
     const target = doc.nodes[targetId];
     const action = node.prototype?.action ?? 'navigate';
-    const ok = action === 'change-variant' ? Boolean(target?.variantSetId) : Boolean(target?.type === 'frame');
+    const ok = action === 'change-variant' ? Boolean(target?.variantSetId) : action === 'scroll-to' ? Boolean(target) : Boolean(target?.type === 'frame');
     const link = node.prototype;
     const trigger = link?.trigger ?? 'click';
     const fire = () => {
@@ -494,7 +528,9 @@ export function PrototypePlayer() {
               ? '返回'
               : link?.action === 'change-variant'
                 ? '切换到'
-                : '跳转到';
+                : link?.action === 'scroll-to'
+                  ? '滚动到'
+                  : '跳转到';
     const label =
       ok || link?.action === 'close-overlay' || link?.action === 'back'
         ? `${verb} ${target?.name ?? ''}`.trim()

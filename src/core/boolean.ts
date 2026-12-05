@@ -2,6 +2,7 @@ import polygonClipping, { type MultiPolygon, type Polygon, type Ring } from 'pol
 import { absolutePosition, rotationPivot } from './geometry';
 import { penContoursGeometry, pathContoursToWorld, type PenAnchor } from './pen';
 import type { GromaDoc, Paint, PathContour, SceneNode, Stroke, StrokeJoin } from './types';
+import { ellipseArcOf } from './ellipseArc';
 
 export type BooleanOp = 'union' | 'subtract' | 'intersect' | 'exclude';
 export type VectorAction = BooleanOp | 'divide' | 'flatten' | 'outline';
@@ -122,6 +123,31 @@ function ellipseRing(node: SceneNode, origin: { x: number; y: number }): Ring {
   return ring;
 }
 
+function ellipseArcRings(node: SceneNode, origin: { x: number; y: number }): Ring[] {
+  const arc = ellipseArcOf(node);
+  if (arc.sweep >= 360 && arc.ratio <= 0) return [ellipseRing(node, origin)];
+  const rx = Math.max(0.01, node.w / 2);
+  const ry = Math.max(0.01, node.h / 2);
+  const cx = origin.x + rx;
+  const cy = origin.y + ry;
+  const steps = Math.max(8, Math.ceil(arc.sweep / 2));
+  const outer: Ring = [];
+  for (let index = 0; index <= steps; index += 1) {
+    const angle = ((arc.start + (arc.sweep * index) / steps) * Math.PI) / 180;
+    outer.push([cx + Math.cos(angle) * rx, cy + Math.sin(angle) * ry]);
+  }
+  if (arc.ratio <= 0) {
+    outer.push([cx, cy]);
+    return [outer];
+  }
+  const inner: Ring = [];
+  for (let index = steps; index >= 0; index -= 1) {
+    const angle = ((arc.start + (arc.sweep * index) / steps) * Math.PI) / 180;
+    inner.push([cx + Math.cos(angle) * rx * arc.ratio, cy + Math.sin(angle) * ry * arc.ratio]);
+  }
+  return [outer, inner];
+}
+
 function parametricRing(node: SceneNode, origin: { x: number; y: number }): Ring {
   const w = Math.max(0.01, node.w);
   const h = Math.max(0.01, node.h);
@@ -179,7 +205,7 @@ function rawWorldRings(
 ): Ring[] {
   const origin = absolutePosition(doc, node.id);
   if (node.type === 'rect') return [rectRing(node, origin, options?.ignoreCornerRadius)];
-  if (node.type === 'ellipse') return [ellipseRing(node, origin)];
+  if (node.type === 'ellipse') return ellipseArcRings(node, origin);
   if (node.type === 'boolean') {
     return pathContoursToWorld(node, origin)
       .filter((contour) => contour.closed && contour.anchors.length >= 3)

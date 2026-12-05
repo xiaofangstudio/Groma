@@ -19,6 +19,7 @@ import { childStackIndices } from '../core/autoLayout';
 import { alignedEllipseBox, alignedStrokeBox } from '../core/strokeGeometry';
 import { canHaveStrokeSides, isPartialStroke, STROKE_SIDES, strokeSideInset, strokeSidesOf, strokeSideSegments, strokeSideWidth } from '../core/strokeSides';
 import { layoutText, listPrefix, renderLines, textFontSize, textMeasure, verticalTrimInset } from '../core/textLayout';
+import { ellipseArcOf, traceEllipseArc } from '../core/ellipseArc';
 
 export const RULER = 20;
 
@@ -513,7 +514,7 @@ function strokeEllipse(
   if (!stroke) return;
   const box = alignedEllipseBox(w, h, scale, stroke);
   ctx.beginPath();
-  ctx.ellipse(x + w / 2, y + h / 2, Math.max(0.5, box.w / 2), Math.max(0.5, box.h / 2), 0, 0, Math.PI * 2);
+  traceEllipseArc(ctx, x + w / 2, y + h / 2, box.w / 2, box.h / 2, ellipseArcOf(node));
   ctx.stroke();
   ctx.setLineDash([]);
 }
@@ -543,7 +544,7 @@ function drawShapeImageFill(
   ctx.globalAlpha *= fill.opacity;
   if (node.type === 'ellipse') {
     ctx.beginPath();
-    ctx.ellipse(x + w / 2, y + h / 2, Math.max(w / 2, 0.5), Math.max(h / 2, 0.5), 0, 0, Math.PI * 2);
+    traceEllipseArc(ctx, x + w / 2, y + h / 2, w / 2, h / 2, ellipseArcOf(node));
   } else {
     roundRectRadii(ctx, x, y, w, h, scaledCornerRadii(node, v.scale, w, h));
   }
@@ -831,7 +832,7 @@ function drawShape(
     if (!drawShapeImageFill(ctx, doc, node, x, y, w, h, v)) {
       paintFillStack(ctx, node, () => {
         ctx.beginPath();
-        ctx.ellipse(x + w / 2, y + h / 2, Math.max(w / 2, 0.5), Math.max(h / 2, 0.5), 0, 0, Math.PI * 2);
+        traceEllipseArc(ctx, x + w / 2, y + h / 2, w / 2, h / 2, ellipseArcOf(node));
         ctx.fill();
       }, { x, y, scale: v.scale });
     }
@@ -1435,7 +1436,7 @@ function drawBackgroundBlur(
   ctx.save();
   if (node.type === 'ellipse') {
     ctx.beginPath();
-    ctx.ellipse(x + w / 2, y + h / 2, Math.max(0.5, w / 2), Math.max(0.5, h / 2), 0, 0, Math.PI * 2);
+    traceEllipseArc(ctx, x + w / 2, y + h / 2, w / 2, h / 2, ellipseArcOf(node));
   } else {
     nodeRoundRect(ctx, node, x, y, w, h, scale);
   }
@@ -1760,7 +1761,7 @@ function drawOutlineNode(
   ctx.translate(-w * pivot.x, -h * pivot.y);
   if (node.type === 'ellipse') {
     ctx.beginPath();
-    ctx.ellipse(w / 2, h / 2, Math.max(0.5, w / 2), Math.max(0.5, h / 2), 0, 0, Math.PI * 2);
+    traceEllipseArc(ctx, w / 2, h / 2, w / 2, h / 2, ellipseArcOf(node));
     ctx.stroke();
   } else {
     roundRectRadii(ctx, 0, 0, w, h, scaledCornerRadii(node, v.scale, w, h));

@@ -35,7 +35,7 @@ import { cropPercent, imageCropOf, isFullImageCrop } from '../core/image';
 import { usePenAnchorSelection } from '../state/pen-selection';
 import { absolutePosition, absoluteRect, selectionBounds, topLevelSelection } from '../core/geometry';
 import { countArtboards } from '../core/doc';
-import { framesInPage } from '../core/prototype';
+import { framesInPage, nearestFrame } from '../core/prototype';
 import { libraryComponents, variantFacets, variantLabel, variantMatchesFacet, variantOptions, variantPropertyNames, variantSetOf } from '../core/variants';
 import { componentSourceState, componentTransferIssues, type ComponentSourceState } from '../core/library';
 import { ancestorInstance, instancePath, overrideLabels } from '../core/instance';
@@ -2310,6 +2310,7 @@ const TRIGGER_LABEL: Record<NonNullable<SceneNode['prototype']>['trigger'] & str
   'drag-right': '向右拖拽',
   'drag-up': '向上拖拽',
   'drag-down': '向下拖拽',
+  key: '按键',
 };
 const TRANSITION_LABEL: Record<'instant' | 'dissolve' | 'slide' | 'smart', string> = {
   instant: '瞬时',
@@ -2325,6 +2326,19 @@ function PrototypeSection({ node }: { node: SceneNode }) {
     (frame) => frame.id !== node.id && !frame.isVariantSet && !frame.variantSetId,
   );
   const linked = node.prototype?.targetId ?? '';
+  const scrollFrame = nearestFrame(s.doc, node.id);
+  const scrollTargets = useMemo(() => {
+    if (!scrollFrame) return [] as { id: string; name: string; depth: number }[];
+    const list: { id: string; name: string; depth: number }[] = [];
+    const walk = (id: string, depth: number) => {
+      const child = s.doc.nodes[id];
+      if (!child || !child.visible) return;
+      list.push({ id: child.id, name: child.name, depth });
+      for (const grandchild of child.children) walk(grandchild, depth + 1);
+    };
+    for (const childId of scrollFrame.children) walk(childId, 0);
+    return list;
+  }, [s.doc, scrollFrame?.id]);
   const missing = Boolean(linked && !s.doc.nodes[linked]);
   const parent = node.parentId ? s.doc.nodes[node.parentId] : undefined;
   const scrollingParent =
@@ -2450,7 +2464,7 @@ function PrototypeSection({ node }: { node: SceneNode }) {
         value={node.prototype?.action ?? 'navigate'}
         disabled={node.locked}
         options={prototypeActionLabels.map(({ value, label }) => ({ value, label }))}
-        onChange={(value) => editor.setPrototypeAction(node.id, value as 'navigate' | 'back' | 'open-overlay' | 'swap-overlay' | 'close-overlay' | 'change-variant')}
+        onChange={(value) => editor.setPrototypeAction(node.id, value as 'navigate' | 'back' | 'open-overlay' | 'swap-overlay' | 'close-overlay' | 'change-variant' | 'scroll-to')}
       />
       {node.prototype?.action === 'change-variant' ? (
         <p className="ins-note">
@@ -2463,7 +2477,7 @@ function PrototypeSection({ node }: { node: SceneNode }) {
         <p className="ins-note">这个动作不需要目标画板；从浮层里的按钮触发“关闭浮层”，或回到上一屏。</p>
       ) : null}
       <label className="proto-target-row">
-        <span className="field-label">{node.prototype?.action === 'change-variant' ? '目标变体' : '点击跳转'}</span>
+        <span className="field-label">{node.prototype?.action === 'change-variant' ? '目标变体' : node.prototype?.action === 'scroll-to' ? '滚动到' : '点击跳转'}</span>
         {node.prototype?.action === 'change-variant' ? (
           <select
             className="proto-select"
@@ -2477,6 +2491,23 @@ function PrototypeSection({ node }: { node: SceneNode }) {
             {variantTargets.map((variant) => (
               <option key={variant.id} value={variant.id}>
                 {variant.name}
+              </option>
+            ))}
+          </select>
+        ) : node.prototype?.action === 'scroll-to' ? (
+          <select
+            className="proto-select"
+            value={linked}
+            disabled={node.locked || scrollTargets.length === 0}
+            aria-label="滚动目标"
+            onChange={(event) => editor.setPrototypeTarget(node.id, event.currentTarget.value)}
+          >
+            <option value="">{scrollTargets.length === 0 ? '画板内没有可滚动到的图层' : '无'}</option>
+            {missing && <option value={linked}>目标已失效</option>}
+            {scrollTargets.map((item) => (
+              <option key={item.id} value={item.id}>
+                {'　'.repeat(item.depth)}
+                {item.name}
               </option>
             ))}
           </select>
@@ -2518,6 +2549,7 @@ function PrototypeSection({ node }: { node: SceneNode }) {
                 { value: 'drag-right', label: '向右拖拽' },
                 { value: 'drag-up', label: '向上拖拽' },
                 { value: 'drag-down', label: '向下拖拽' },
+                { value: 'key', label: '按键' },
               ]}
               onChange={(value) => editor.setPrototypeOption(node.id, { trigger: value as NonNullable<SceneNode['prototype']>['trigger'] })}
             />
@@ -2545,6 +2577,21 @@ function PrototypeSection({ node }: { node: SceneNode }) {
               disabled={node.locked}
               onCommit={(value) => editor.setPrototypeOption(node.id, { delayMs: value })}
             />
+          ) : null}
+          {node.prototype?.trigger === 'key' ? (
+            <label className="proto-target-row">
+              <span className="field-label">按键</span>
+              <input
+                className="flow-desc-input"
+                defaultValue={node.prototype.keyName ?? 'Space'}
+                placeholder="空格 / Enter / A"
+                disabled={node.locked}
+                onBlur={(event) => editor.setPrototypeOption(node.id, { keyName: event.target.value.trim() || 'Space' })}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') event.currentTarget.blur();
+                }}
+              />
+            </label>
           ) : null}
           {node.prototype?.action !== 'change-variant' && node.prototype?.transition === 'slide' ? (
             <SelectField
@@ -3454,6 +3501,51 @@ function ShapeInspector({ node }: { node: SceneNode }) {
       {(isRect || node.type === 'boolean') && (
         <section className="ins-section corner-radius-section">
           <CornerRadiusEditor node={node} radius={node.type !== 'boolean'} title="圆角与透明度" />
+        </section>
+      )}
+
+      {node.type === 'ellipse' && (
+        <section className="ins-section">
+          <div className="ins-title-row">
+            <h3 className="ins-title">弧</h3>
+            {(node.arcSweep ?? 360) < 360 || (node.arcRatio ?? 0) > 0 ? (
+              <button
+                type="button"
+                className="link-btn"
+                disabled={node.locked}
+                onClick={() => editor.applyPatch(node.id, { arcStart: 0, arcSweep: 360, arcRatio: 0 })}
+              >
+                重置
+              </button>
+            ) : null}
+          </div>
+          <div className="field-grid">
+            <NumField
+              label="起始"
+              value={node.arcStart ?? 0}
+              min={-360}
+              max={360}
+              disabled={node.locked}
+              onCommit={(value) => editor.applyPatch(node.id, { arcStart: value })}
+            />
+            <NumField
+              label="扫过"
+              value={node.arcSweep ?? 360}
+              min={0}
+              max={360}
+              disabled={node.locked}
+              onCommit={(value) => editor.applyPatch(node.id, { arcSweep: value })}
+            />
+            <NumField
+              label="内径%"
+              value={Math.round((node.arcRatio ?? 0) * 100)}
+              min={0}
+              max={99}
+              disabled={node.locked}
+              onCommit={(value) => editor.applyPatch(node.id, { arcRatio: value / 100 })}
+            />
+          </div>
+          <p className="ins-note">起始 0° 在三点钟方向，顺时针为正；扫过 360° 且内径 0 为完整椭圆。</p>
         </section>
       )}
 

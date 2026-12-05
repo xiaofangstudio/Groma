@@ -289,7 +289,7 @@ export type Style =
 
 export type StyleRefs = Partial<Record<StyleKind, string>>;
 
-export type PrototypeAction = 'navigate' | 'back' | 'open-overlay' | 'swap-overlay' | 'close-overlay' | 'change-variant';
+export type PrototypeAction = 'navigate' | 'back' | 'open-overlay' | 'swap-overlay' | 'close-overlay' | 'change-variant' | 'scroll-to';
 
 export type OverlayPosition =
   | 'top-left'
@@ -321,9 +321,11 @@ export interface PrototypeLink {
   /** 动作；缺省导航到目标画板。 */
   action?: PrototypeAction;
   /** 触发方式；缺省点击。after-delay 用 delayMs，mouse-* 对应指针事件。 */
-  trigger?: 'click' | 'hover' | 'press' | 'mouse-enter' | 'mouse-leave' | 'mouse-down' | 'mouse-up' | 'after-delay' | 'drag-left' | 'drag-right' | 'drag-up' | 'drag-down';
+  trigger?: 'click' | 'hover' | 'press' | 'mouse-enter' | 'mouse-leave' | 'mouse-down' | 'mouse-up' | 'after-delay' | 'drag-left' | 'drag-right' | 'drag-up' | 'drag-down' | 'key';
   /** after-delay 的等待毫秒数；缺省 1000。 */
   delayMs?: number;
+  /** key 触发的按键；单个字符、空格或 Enter/ArrowUp 等键名。 */
+  keyName?: string;
   /** 转场；缺省瞬时。 */
   transition?: 'instant' | 'dissolve' | 'slide' | 'smart';
   /** 转场时长，毫秒。 */
@@ -511,6 +513,12 @@ export interface SceneNode {
   cornerRadii?: CornerRadii;
   /** 圆角平滑 0–100：0 为标准圆弧，越高越接近超椭圆/方圆形。 */
   cornerSmoothing?: number;
+  /** 椭圆弧起始角（度），0 在三点钟，顺时针为正。 */
+  arcStart?: number;
+  /** 椭圆弧扫过角（度），0–360；缺省 360。 */
+  arcSweep?: number;
+  /** 椭圆弧内径比例 0–1；>0 为圆环/扇环。 */
+  arcRatio?: number;
   /** 矢量路径：节点局部坐标，左上角为 0,0；pathW / pathH 记录导入时的原始尺寸。 */
   pathData?: string;
   pathW?: number;

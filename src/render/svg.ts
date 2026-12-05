@@ -10,6 +10,7 @@ import { imageFillBox } from '../core/imageFill';
 import { activeEffects, effectSpread } from '../core/effects';
 import { getAssetDataUrl } from '../io/images';
 import { childStackIndices } from '../core/autoLayout';
+import { ellipseArcOf, ellipseArcPath } from '../core/ellipseArc';
 import { cornerPathData, cornerRadiiOf, cornerSmoothingOf, smoothedCornerPathData, type CornerRadii } from '../core/corners';
 import { alignedEllipseBox, alignedStrokeBox, strokeAlignOf } from '../core/strokeGeometry';
 import { canHaveStrokeSides, isPartialStroke, STROKE_SIDES, strokeSideInset, strokeSidesOf, strokeSideSegments, strokeSideWidth } from '../core/strokeSides';
@@ -163,11 +164,18 @@ function alignedRectStroke(node: SceneNode, x: number, y: number, w: number, h: 
   return radiiMarkup(box.x, box.y, box.w, box.h, box.radii, `fill="none"${strokeAttrs(node)}`, cornerSmoothingOf(node));
 }
 
+function ellipseTag(node: SceneNode, cx: number, cy: number, rx: number, ry: number, attrs = ''): string {
+  const arc = ellipseArcOf(node);
+  const path = ellipseArcPath(cx, cy, rx, ry, arc);
+  if (path) return `<path d="${path}" ${attrs} />`;
+  return `<ellipse cx="${n(cx)}" cy="${n(cy)}" rx="${n(rx)}" ry="${n(ry)}" ${attrs} />`;
+}
+
 function alignedEllipseStroke(node: SceneNode, x: number, y: number, w: number, h: number): string {
   const stroke = node.strokes?.[0];
   if (!stroke || stroke.width <= 0 || stroke.opacity <= 0 || strokeAlignOf(stroke) === 'center') return '';
   const box = alignedEllipseBox(w, h, 1, stroke);
-  return `<ellipse cx="${n(x + w / 2)}" cy="${n(y + h / 2)}" rx="${n(box.w / 2)}" ry="${n(box.h / 2)}" fill="none"${strokeAttrs(node)} />`;
+  return ellipseTag(node, x + w / 2, y + h / 2, box.w / 2, box.h / 2, `fill="none"${strokeAttrs(node)}`);
 }
 
 function hasAlignedStroke(node: SceneNode): boolean {
@@ -398,12 +406,12 @@ function emitNode(
           defs,
           r.w,
           r.h,
-          `<ellipse cx="${n(r.w / 2)}" cy="${n(r.h / 2)}" rx="${n(r.w / 2)}" ry="${n(r.h / 2)}" />`,
+          ellipseTag(node, r.w / 2, r.h / 2, r.w / 2, r.h / 2),
         );
         if (body) {
           const stroke = hasAlignedStroke(node)
             ? alignedEllipseStroke(node, 0, 0, r.w, r.h)
-            : `<ellipse cx="${n(r.w / 2)}" cy="${n(r.h / 2)}" rx="${n(r.w / 2)}" ry="${n(r.h / 2)}" fill="none"${strokeAttrs(node)} />`;
+            : ellipseTag(node, r.w / 2, r.h / 2, r.w / 2, r.h / 2, `fill="none"${strokeAttrs(node)}`);
           return `<g transform="translate(${n(x)} ${n(y)})">${body}${stroke}</g>`;
         }
       }
@@ -411,7 +419,7 @@ function emitNode(
         paintStack(
           node,
           defs,
-          (attrs) => `<ellipse cx="${n(x + r.w / 2)}" cy="${n(y + r.h / 2)}" rx="${n(r.w / 2)}" ry="${n(r.h / 2)}" ${attrs} />`,
+          (attrs) => ellipseTag(node, x + r.w / 2, y + r.h / 2, r.w / 2, r.h / 2, attrs),
           !hasAlignedStroke(node),
         ) + alignedEllipseStroke(node, x, y, r.w, r.h)
       );

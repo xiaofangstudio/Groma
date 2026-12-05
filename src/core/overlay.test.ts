@@ -67,7 +67,7 @@ describe('defaultOverlaySettings', () => {
     expect(defaultOverlaySettings()).toEqual({ position: 'center', closeOnClickOutside: true, background: 'dim', backgroundOpacity: 0.4 });
   });
 
-  it('动作菜单六项齐全', () => {
-    expect(prototypeActionLabels.map((item) => item.label)).toEqual(['导航到', '打开浮层', '交换浮层', '关闭浮层', '返回', '切换变体']);
+  it('动作菜单七项齐全', () => {
+    expect(prototypeActionLabels.map((item) => item.label)).toEqual(['导航到', '打开浮层', '交换浮层', '关闭浮层', '滚动到', '返回', '切换变体']);
   });
 });

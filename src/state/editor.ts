@@ -3353,7 +3353,7 @@ export const editor = {
       const node = s.doc.nodes[id];
       const target = targetId ? s.doc.nodes[targetId] : null;
       if (!node || node.locked) return s;
-      if (targetId && (!target || target.type !== 'frame')) return s;
+      if (targetId && (!target || (target.type !== 'frame' && node.prototype?.action !== 'scroll-to'))) return s;
       const previous = node.prototype;
       const patch = {
         prototype: targetId
