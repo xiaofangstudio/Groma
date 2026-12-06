@@ -38,7 +38,10 @@ const doc = {
   name: '间距验收',
   pages: [{ id: 'page-1', name: '页面 1', rootId: 'root', background: '#E9E8E4', guides: [] }],
   nodes,
-  assets: {},
+  assets: {
+    'orphan-a': { id: 'orphan-a', name: '未使用海报.png', mime: 'image/png', file: 'assets/orphan-a.png', w: 640, h: 480, bytes: 2048 },
+    'orphan-b': { id: 'orphan-b', name: '旧版头像.png', mime: 'image/png', file: 'assets/orphan-b.png', w: 128, h: 128, bytes: 512 },
+  },
 };
 await writeFile(join(root, 'scene.json'), JSON.stringify(doc), 'utf8');
 await writeFile(

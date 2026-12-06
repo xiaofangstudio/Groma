@@ -3,6 +3,7 @@ import { editor, useEditor } from '../state/editor';
 import { IconSearch } from './icons';
 import { copySelectionPng, copySelectionSvg } from './copyExport';
 import { copyText } from './clipboard';
+import { orphanAssetIds } from '../core/assets';
 
 interface ActionItem {
   id: string;
@@ -24,6 +25,7 @@ export function QuickActions({ onClose, selectedIds }: { onClose: () => void; se
   const selected = selectedIds.length;
   const selectedText = selectedIds.some((id) => s.doc.nodes[id]?.type === 'text');
   const singleContainer = selected === 1 && (s.doc.nodes[selectedIds[0]]?.children.length ?? 0) > 0;
+  const orphanAssets = useMemo(() => orphanAssetIds(s.doc), [s.doc]);
 
   const actions = useMemo<ActionItem[]>(() => [
     {
@@ -75,6 +77,19 @@ export function QuickActions({ onClose, selectedIds }: { onClose: () => void; se
       label: '显示本页全部图层',
       hint: '把所有隐藏图层恢复显示，整批一条撤销',
       run: () => editor.showAllLayers(),
+    },
+    {
+      id: 'purge-unused-assets',
+      label: orphanAssets.length ? `清理未使用图片资产（${orphanAssets.length}）` : '清理未使用图片资产',
+      hint: '删除没有被图片节点或图片填充引用的 assets，可整步撤销',
+      enabled: orphanAssets.length > 0,
+      disabledReason: '没有未使用的图片资产',
+      run: () => {
+        const count = editor.purgeUnusedAssets();
+        window.dispatchEvent(new CustomEvent('groma:toast', {
+          detail: count > 0 ? `已清理 ${count} 个未使用图片资产` : '没有未使用的图片资产',
+        }));
+      },
     },
     {
       id: 'unlock-all',
@@ -315,7 +330,7 @@ export function QuickActions({ onClose, selectedIds }: { onClose: () => void; se
       disabledReason: '只选中一个图层时可用',
       run: () => { void copySelectionPng(); },
     },
-  ], [selected, singleContainer, s.doc, selectedIds]);
+  ], [selected, singleContainer, s.doc, selectedIds, orphanAssets]);
 
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase();

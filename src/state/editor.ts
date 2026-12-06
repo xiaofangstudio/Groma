@@ -18,6 +18,7 @@ import type { ImportedNode, SvgImport } from '../io/importSvg';
 import { alignDeltas, alignToParentDeltas, distributeDeltas, type AlignMode, type DistributeMode } from '../core/align';
 import { buildLayerNames, matchLayerName } from '../core/rename';
 import { pickStyle, type NodeStyle, type StyleKey } from '../core/style';
+import { orphanAssetIds } from '../core/assets';
 import { absolutePosition, absoluteRect, deepestFrame, selectionBounds, topLevelSelection } from '../core/geometry';
 import { scaleSelectionPatches } from '../core/scale';
 import { shapePath, type ShapeKind } from '../core/shapes';
@@ -894,6 +895,25 @@ export const editor = {
     if (!/^#[0-9a-fA-F]{6}$/.test(color)) return false;
     set((s) => ({ ...s, doc: { ...s.doc, guideColor: color } }));
     return true;
+  },
+
+  purgeUnusedAssets(): number {
+    let removed = 0;
+    set((s) => {
+      const orphans = orphanAssetIds(s.doc);
+      if (orphans.length === 0) return s;
+      const assets = { ...(s.doc.assets ?? {}) };
+      for (const id of orphans) delete assets[id];
+      const after: GromaDoc = { ...s.doc, assets };
+      removed = orphans.length;
+      return {
+        ...s,
+        doc: after,
+        past: [...s.past, { kind: 'doc', beforeDoc: s.doc, afterDoc: after } as HistoryEntry].slice(-200),
+        future: [],
+      };
+    });
+    return removed;
   },
 
   clearGuides(): boolean {
