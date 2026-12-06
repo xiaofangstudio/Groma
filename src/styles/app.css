@@ -1791,6 +1791,11 @@ kbd {
   caret-color: transparent;
 }
 
+.scrub-field.is-mixed .field-input {
+  color: var(--ink-dim);
+  font-style: italic;
+}
+
 body.is-scrubbing-number {
   user-select: none;
   cursor: ew-resize;

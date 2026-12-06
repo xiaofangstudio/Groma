@@ -101,11 +101,12 @@ interface NumFieldProps {
   min?: number;
   max?: number;
   disabled?: boolean;
+  mixed?: boolean;
   onCommit: (n: number) => void;
 }
 
-function NumField({ label, value, min = -1e6, max = 1e6, disabled, onCommit }: NumFieldProps) {
-  const [draft, setDraft] = useState(fmt(value));
+function NumField({ label, value, min = -1e6, max = 1e6, disabled, mixed, onCommit }: NumFieldProps) {
+  const [draft, setDraft] = useState(mixed ? '混合' : fmt(value));
   const [scrubbing, setScrubbing] = useState(false);
   const skip = useRef(false);
   const editing = useRef(false);
@@ -114,28 +115,36 @@ function NumField({ label, value, min = -1e6, max = 1e6, disabled, onCommit }: N
   const drag = useRef<{ startX: number; startValue: number; pointerId: number; started: boolean; ownsScrub: boolean } | null>(null);
 
   useEffect(() => {
-    setDraft(fmt(value));
-  }, [value]);
+    setDraft(mixed ? '混合' : fmt(value));
+  }, [value, mixed]);
 
   function commit(raw: string) {
     if (skip.current) {
       skip.current = false;
-      setDraft(fmt(value));
+      setDraft(mixed ? '混合' : fmt(value));
+      return;
+    }
+    if (!raw.trim() || raw.trim() === '混合') {
+      setDraft(mixed ? '混合' : fmt(value));
+      return;
+    }
+    if (mixed && /[+\-*/^()xX]|mixed/i.test(raw)) {
+      setDraft('混合');
       return;
     }
     const equation = evalEquation(raw, value);
     const n = equation ?? Number(raw.replace(',', '.'));
     if (!Number.isFinite(n)) {
-      setDraft(fmt(value));
+      setDraft(mixed ? '混合' : fmt(value));
       return;
     }
     const clamped = Math.min(max, Math.max(min, n));
     setDraft(fmt(clamped));
-    if (clamped !== value) onCommit(clamped);
+    if (clamped !== value || mixed) onCommit(clamped);
   }
 
   function startScrub(e: ReactPointerEvent<HTMLLabelElement>) {
-    if (disabled || e.button !== 0) return;
+    if (disabled || mixed || e.button !== 0) return;
     drag.current = { startX: e.clientX, startValue: value, pointerId: e.pointerId, started: false, ownsScrub: false };
     e.currentTarget.setPointerCapture(e.pointerId);
   }
@@ -177,8 +186,8 @@ function NumField({ label, value, min = -1e6, max = 1e6, disabled, onCommit }: N
 
   return (
     <label
-      className={`field scrub-field${scrubbing ? ' is-scrubbing' : ''}`}
-      title={disabled ? undefined : '左右拖动调整；↑↓ 微调；Shift ×10，Alt ×0.1；可输算式 +10 / *2 / ^2 / (x/2)+6；右键复制当前值'}
+      className={`field scrub-field${scrubbing ? ' is-scrubbing' : ''}${mixed ? ' is-mixed' : ''}`}
+      title={disabled ? undefined : mixed ? '多个图层值不同；输入数值统一设置' : '左右拖动调整；↑↓ 微调；Shift ×10，Alt ×0.1；可输算式 +10 / *2 / ^2 / (x/2)+6；右键复制当前值'}
       onContextMenu={(e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -201,6 +210,7 @@ function NumField({ label, value, min = -1e6, max = 1e6, disabled, onCommit }: N
         value={draft}
         disabled={disabled}
         spellCheck={false}
+        placeholder={mixed ? '混合' : undefined}
         onChange={(e) => {
           const raw = e.target.value;
           setDraft(raw);
@@ -209,7 +219,7 @@ function NumField({ label, value, min = -1e6, max = 1e6, disabled, onCommit }: N
           if (!raw.trim() || raw === '-' || raw === '.' || raw === '-.') return;
           // 算式（+10 / *2 / (x/2)+6 / Mixed+100）只在失焦或回车时结算，避免边输边把当前值改小。
           if (/[+\-*/^()xX]|mixed/i.test(raw.trim())) return;
-          if (Number.isFinite(n) && n >= min && n <= max && n !== value) onCommit(n);
+          if (Number.isFinite(n) && n >= min && n <= max && (mixed || n !== value)) onCommit(n);
         }}
         onFocus={(e) => {
           if (disabled) return;
@@ -228,12 +238,12 @@ function NumField({ label, value, min = -1e6, max = 1e6, disabled, onCommit }: N
         onKeyDown={(e) => {
           if (e.key === 'Enter') e.currentTarget.blur();
           if (e.key === 'Escape') {
-            if (editing.current) onCommit(focusValue.current);
+            if (editing.current && !mixed) onCommit(focusValue.current);
             skip.current = true;
-            setDraft(fmt(focusValue.current));
+            setDraft(mixed ? '混合' : fmt(focusValue.current));
             e.currentTarget.blur();
           }
-          if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+          if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !mixed) {
             e.preventDefault();
             const step = e.shiftKey ? 10 : e.altKey ? 0.1 : 1;
             const direction = e.key === 'ArrowUp' ? 1 : -1;
@@ -5012,6 +5022,31 @@ function MultiInspector({ ids }: { ids: string[] }) {
           !node.locked,
       );
     });
+  const editable = top
+    .map((id) => s.doc.nodes[id])
+    .filter((node): node is SceneNode => Boolean(node && node.type !== 'page' && !node.locked));
+  const uniqueOf = (pick: (node: SceneNode) => number | undefined, fallback = 0) => {
+    const values = editable.map((node) => Math.round((pick(node) ?? fallback) * 100) / 100);
+    if (values.length === 0) return { value: fallback, mixed: true };
+    return { value: values[0], mixed: values.some((value) => value !== values[0]) };
+  };
+  const widths = uniqueOf((node) => node.w);
+  const heights = uniqueOf((node) => node.h);
+  const rotations = uniqueOf((node) => node.rotation ?? 0);
+  const opacities = uniqueOf((node) => Math.round((node.opacity ?? 1) * 100), 100);
+  const corners = uniqueOf((node) => node.cornerRadius ?? 0);
+  const cornerTargets = editable.filter((node) => ['frame', 'section', 'rect', 'image', 'boolean', 'slice'].includes(node.type));
+  const translate = (axis: 'x' | 'y', value: number) => {
+    if (!bounds) return;
+    const delta = value - bounds[axis];
+    if (Math.abs(delta) < 0.001) return;
+    const count = editor.patchSelection(top, (node) => (axis === 'x' ? { x: node.x + delta } : { y: node.y + delta }));
+    if (count > 0) window.dispatchEvent(new CustomEvent('groma:toast', { detail: `已平移 ${count} 个图层` }));
+  };
+  const applyCommon = (label: string, patch: Parameters<typeof editor.patchSelection>[1], target = top) => {
+    const count = editor.patchSelection(target, patch);
+    if (count > 0) window.dispatchEvent(new CustomEvent('groma:toast', { detail: `已更新 ${count} 个图层的${label}` }));
+  };
 
   return (
     <>
@@ -5041,6 +5076,66 @@ function MultiInspector({ ids }: { ids: string[] }) {
             <b>{bounds ? fmt(bounds.y) : '—'}</b>
           </div>
         </div>
+      </section>
+
+      <section className="ins-section">
+        <h3 className="ins-title">共同属性</h3>
+        <div className="field-grid">
+          <NumField
+            label="X"
+            value={bounds ? Math.round(bounds.x * 100) / 100 : 0}
+            disabled={!bounds || editable.length === 0}
+            onCommit={(value) => translate('x', value)}
+          />
+          <NumField
+            label="Y"
+            value={bounds ? Math.round(bounds.y * 100) / 100 : 0}
+            disabled={!bounds || editable.length === 0}
+            onCommit={(value) => translate('y', value)}
+          />
+          <NumField
+            label="W"
+            value={widths.value}
+            min={1}
+            mixed={widths.mixed}
+            disabled={editable.length === 0}
+            onCommit={(value) => applyCommon('宽度', { w: value })}
+          />
+          <NumField
+            label="H"
+            value={heights.value}
+            min={1}
+            mixed={heights.mixed}
+            disabled={editable.length === 0}
+            onCommit={(value) => applyCommon('高度', { h: value })}
+          />
+          <NumField
+            label="旋转"
+            value={rotations.value}
+            mixed={rotations.mixed}
+            disabled={editable.length === 0}
+            onCommit={(value) => applyCommon('旋转', { rotation: value })}
+          />
+          <NumField
+            label="透明"
+            value={opacities.value}
+            min={0}
+            max={100}
+            mixed={opacities.mixed}
+            disabled={editable.length === 0}
+            onCommit={(value) => applyCommon('透明度', { opacity: value / 100 })}
+          />
+          <NumField
+            label="圆角"
+            value={corners.value}
+            min={0}
+            max={100000}
+            mixed={corners.mixed}
+            disabled={cornerTargets.length === 0}
+            onCommit={(value) => applyCommon('圆角', { cornerRadius: value, cornerRadii: undefined }, cornerTargets.map((node) => node.id))}
+          />
+        </div>
+        <p className="ins-note">X/Y 平移整个选区；W/H、旋转、透明、圆角按每个图层分别写入，整批一步撤销。</p>
       </section>
 
       <SelectionColorsSection ids={ids} />

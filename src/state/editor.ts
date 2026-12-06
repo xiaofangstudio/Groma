@@ -2122,6 +2122,23 @@ export const editor = {
     });
   },
 
+  /** 多选统一改属性：跳过页面/锁定层，整批只占一步撤销；返回实际改到的图层数。 */
+  patchSelection(ids: string[], patch: NodePatch | ((node: SceneNode) => NodePatch | null)) {
+    const targets = ids
+      .map((id) => state.doc.nodes[id])
+      .filter((node): node is SceneNode => Boolean(node && node.type !== 'page' && !node.locked));
+    const patches: Array<{ id: string; patch: NodePatch }> = [];
+    for (const node of targets) {
+      const next = typeof patch === 'function' ? patch(node) : patch;
+      if (next && Object.keys(next).length > 0) patches.push({ id: node.id, patch: next });
+    }
+    if (patches.length === 0) return 0;
+    editor.beginTransaction(patches.map((item) => item.id));
+    editor.updateManySilent(patches);
+    editor.endTransaction();
+    return patches.length;
+  },
+
   endTransaction() {
     const tx = transaction;
     transaction = null;

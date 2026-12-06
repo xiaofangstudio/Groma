@@ -857,6 +857,31 @@ describe('editor 命令与历史', () => {
     expect(getState().doc.nodes[b].x).toBe(200);
   });
 
+  it('多选共同属性整批写入并一步撤销', () => {
+    const frame = getState().doc.nodes[rootId()].children[0];
+    const a = editor.addNode({ type: 'rect', parentId: frame, x: 0, y: 0, w: 40, h: 30 });
+    const b = editor.addNode({ type: 'rect', parentId: frame, x: 80, y: 10, w: 60, h: 50 });
+    const before = getState().past.length;
+
+    expect(editor.patchSelection([a, b], { opacity: 0.4, cornerRadius: 8 })).toBe(2);
+    expect(getState().doc.nodes[a].opacity).toBe(0.4);
+    expect(getState().doc.nodes[b].opacity).toBe(0.4);
+    expect(getState().doc.nodes[a].cornerRadius).toBe(8);
+    expect(getState().doc.nodes[b].cornerRadius).toBe(8);
+    expect(getState().past.length).toBe(before + 1);
+
+    expect(editor.patchSelection([a, b], (node) => ({ x: node.x + 12 }))).toBe(2);
+    expect(getState().doc.nodes[a].x).toBe(12);
+    expect(getState().doc.nodes[b].x).toBe(92);
+
+    editor.undo();
+    expect(getState().doc.nodes[a].x).toBe(0);
+    expect(getState().doc.nodes[b].x).toBe(80);
+    editor.undo();
+    expect(getState().doc.nodes[a].opacity).toBe(1);
+    expect(getState().doc.nodes[a].cornerRadius).toBe(0);
+  });
+
   it('成组、解组可撤销重做并保持坐标', () => {
     const frame = getState().doc.nodes[rootId()].children[0];
     const a = editor.addNode({ type: 'rect', parentId: frame, x: 10, y: 20, w: 40, h: 40 });
