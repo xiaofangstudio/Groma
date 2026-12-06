@@ -99,21 +99,52 @@ interface Props {
   onDone: (title: string, detail: string) => void;
 }
 
+const EXPORT_PREFS_KEY = 'groma.export.prefs.v1';
+
+interface ExportPrefs {
+  format?: ExportFormat;
+  scope?: 'single' | 'page';
+  scale?: number;
+  transparent?: boolean;
+  quality?: number;
+  device?: DeviceFrameId;
+}
+
+function readExportPrefs(): ExportPrefs {
+  try {
+    const raw = localStorage.getItem(EXPORT_PREFS_KEY);
+    if (!raw) return {};
+    const value = JSON.parse(raw) as ExportPrefs;
+    return value && typeof value === 'object' ? value : {};
+  } catch {
+    return {};
+  }
+}
+
 export function ExportDialog({ onClose, onDone }: Props) {
   const s = useEditor();
   const page = s.doc.pages.find((p) => p.id === s.pageId) ?? s.doc.pages[0];
   const frame = useMemo(() => pickTarget(s.doc, page, s.selectedId), [s.doc, page, s.selectedId]);
   const allTargets = useMemo(() => topLevelTargets(s.doc, page), [s.doc, page]);
-  const [format, setFormat] = useState<ExportFormat>('png');
-  const [scope, setScope] = useState<'single' | 'page'>('single');
-  const [scale, setScale] = useState(2);
-  const [transparent, setTransparent] = useState(false);
-  const [quality, setQuality] = useState(82);
+  const prefs = useMemo(readExportPrefs, []);
+  const [format, setFormat] = useState<ExportFormat>(prefs.format ?? 'png');
+  const [scope, setScope] = useState<'single' | 'page'>(prefs.scope ?? 'single');
+  const [scale, setScale] = useState(prefs.scale ?? 2);
+  const [transparent, setTransparent] = useState(prefs.transparent ?? false);
+  const [quality, setQuality] = useState(prefs.quality ?? 82);
   const [zip, setZip] = useState(false);
-  const [device, setDevice] = useState<DeviceFrameId>('none');
+  const [device, setDevice] = useState<DeviceFrameId>(prefs.device ?? 'none');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const running = useRef(false);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(EXPORT_PREFS_KEY, JSON.stringify({ format, scope, scale, transparent, quality, device }));
+    } catch {
+      /* 存不下就按默认值走 */
+    }
+  }, [format, scope, scale, transparent, quality, device]);
 
   useEffect(() => {
     if (format === 'jpg' || format === 'pdf') setTransparent(false);
@@ -267,8 +298,8 @@ export function ExportDialog({ onClose, onDone }: Props) {
       onClose={() => {
         if (!busy) onClose();
       }}
-      defaultSize={{ w: 460, h: 620 }}
-      minSize={{ w: 400, h: 420 }}
+      defaultSize={{ w: 460, h: 700 }}
+      minSize={{ w: 400, h: 660 }}
       cascade={0}
     >
       <div className="modal-card export-card" aria-label="导出画板">
