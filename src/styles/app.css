@@ -1167,6 +1167,38 @@ kbd {
 .layer-status-option.is-blocked { color: #b91c1c; }
 .layer-status-option.is-clear { color: #9ca3af; }
 
+.spacing-hint {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 7;
+}
+.spacing-hint-line {
+  position: absolute;
+  background: #e5484d;
+}
+.spacing-hint-line.is-horizontal {
+  height: 1px;
+}
+.spacing-hint-line.is-vertical {
+  width: 1px;
+}
+.spacing-hint-label {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: #d92d20;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+}
+
 .link-field {
   display: flex;
   align-items: center;

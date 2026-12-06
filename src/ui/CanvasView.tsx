@@ -51,6 +51,7 @@ import { isAutoLayoutChild } from '../core/autoLayout';
 import { linearGradientOffsetAt, linearGradientPoint, moveLinearGradient, setGradientStopOffset, setLinearGradientEndpoint } from '../core/paint';
 import { vectorActionEligibility, type BooleanOp } from '../core/boolean';
 import { copySelectionPng, copySelectionSvg } from './copyExport';
+import { spacingHints, type SpacingHint } from '../core/spacing';
 
 type Handle = 'tl' | 'tr' | 'bl' | 'br' | 't' | 'r' | 'b' | 'l';
 
@@ -498,6 +499,7 @@ export function CanvasView() {
   const wheelRef = useRef<{ x: number; y: number; delta: number; ctrl: boolean } | null>(null);
   const interactingRef = useRef(false);
   const guidesKeyRef = useRef('');
+  const spacingKeyRef = useRef('');
   const [spaceDown, setSpaceDown] = useState(false);
   const [interacting, setInteracting] = useState(false);
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -509,6 +511,7 @@ export function CanvasView() {
   const [, setPenTick] = useState(0);
   const [marquee, setMarquee] = useState<ScreenRect | null>(null);
   const [snapGuides, setSnapGuides] = useState<SnapGuide[]>([]);
+  const [spacingMarks, setSpacingMarks] = useState<SpacingHint[]>([]);
   const [dragSnapHint, setDragSnapHint] = useState(false);
   const [guideDraft, setGuideDraft] = useState<GuideDraft | null>(null);
   const [hoverGuide, setHoverGuide] = useState<number | null>(null);
@@ -655,9 +658,25 @@ export function CanvasView() {
   }
 
   function clearSnapGuides() {
-    if (guidesKeyRef.current === '') return;
-    guidesKeyRef.current = '';
-    setSnapGuides([]);
+    if (guidesKeyRef.current !== '') {
+      guidesKeyRef.current = '';
+      setSnapGuides([]);
+    }
+    clearSpacingMarks();
+  }
+
+  function showSpacingMarks(bounds: Rect, targets: Rect[], maxGap: number) {
+    const next = spacingHints(bounds, targets, maxGap);
+    const key = next.map((mark) => `${mark.side}:${mark.gap}:${mark.x1}/${mark.y1}/${mark.x2}/${mark.y2}`).join('|');
+    if (key === spacingKeyRef.current) return;
+    spacingKeyRef.current = key;
+    setSpacingMarks(next);
+  }
+
+  function clearSpacingMarks() {
+    if (spacingKeyRef.current === '') return;
+    spacingKeyRef.current = '';
+    setSpacingMarks([]);
   }
 
   function pageGuides(current = getState()): Guide[] {
@@ -2623,6 +2642,11 @@ export function CanvasView() {
         else dx = 0;
       }
       showSnapGuides(snap.guides);
+      showSpacingMarks(
+        { ...proposed, x: proposed.x + dx, y: proposed.y + dy },
+        move.snapTargets,
+        180 / current.viewport.scale,
+      );
       const patches: Array<{ id: string; patch: { x: number; y: number } }> = [];
       for (const id of move.ids) {
         const origin = move.origins[id];
@@ -3586,6 +3610,28 @@ export function CanvasView() {
           />
         )),
       )}
+      {spacingMarks.map((mark, index) => {
+        const x1 = RULER + mark.x1 * viewport.scale + viewport.x;
+        const y1 = RULER + mark.y1 * viewport.scale + viewport.y;
+        const x2 = RULER + mark.x2 * viewport.scale + viewport.x;
+        const y2 = RULER + mark.y2 * viewport.scale + viewport.y;
+        const horizontal = Math.abs(x2 - x1) >= Math.abs(y2 - y1);
+        return (
+          <div key={`spacing-${index}`} className="spacing-hint" aria-hidden="true">
+            <div
+              className={`spacing-hint-line${horizontal ? ' is-horizontal' : ' is-vertical'}`}
+              style={
+                horizontal
+                  ? { left: Math.min(x1, x2), top: y1, width: Math.max(1, Math.abs(x2 - x1)) }
+                  : { left: x1, top: Math.min(y1, y2), height: Math.max(1, Math.abs(y2 - y1)) }
+              }
+            />
+            <div className="spacing-hint-label" style={{ left: (x1 + x2) / 2, top: (y1 + y2) / 2 }}>
+              {mark.gap}
+            </div>
+          </div>
+        );
+      })}
       {activeCrop && cropAbs && (() => {
         const left = cropAbs.x * viewport.scale + viewport.x;
         const top = cropAbs.y * viewport.scale + viewport.y;
