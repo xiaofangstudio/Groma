@@ -1,4 +1,4 @@
-import type { GromaDoc, Page, Rect, SceneNode } from '../core/types';
+import type { FrameStatus, GromaDoc, Page, Rect, SceneNode } from '../core/types';
 import { fillStack, isPaintVisible } from '../core/fills';
 import { absoluteRect, rotationPivot, selectionBounds } from '../core/geometry';
 import { nodePathContours, penPathData, roundedBooleanContourPathData, roundedContourPathData } from '../core/pen';
@@ -119,6 +119,17 @@ interface InternalDrawOptions {
   hiddenIds?: ReadonlySet<string>;
   /** 只画轮廓的查看模式；导出始终走完整渲染。 */
   outline?: boolean;
+}
+
+function frameStatusBadge(node: SceneNode): { label: string; color: string; bg: string } | null {
+  if (!node.frameStatus) return null;
+  const badges: Record<FrameStatus, { label: string; color: string; bg: string }> = {
+    ready: { label: '待开发', color: '#4B5563', bg: '#F3F4F6' },
+    progress: { label: '进行中', color: '#B45309', bg: '#FEF3C7' },
+    review: { label: '待评审', color: '#6D28D9', bg: '#EDE9FE' },
+    blocked: { label: '已阻塞', color: '#B91C1C', bg: '#FEE2E2' },
+  };
+  return badges[node.frameStatus] ?? null;
 }
 
 function newStats(): DrawStats {
@@ -779,6 +790,23 @@ function drawFrame(
       ctx.fillText(node.name, x + 13, y - 8);
     } else {
       ctx.fillText(node.name, x, y - 8);
+    }
+    const status = frameStatusBadge(node);
+    if (status) {
+      ctx.save();
+      ctx.font = '600 10px "Segoe UI", "Microsoft YaHei UI", sans-serif';
+      const pillW = ctx.measureText(status.label).width + 14;
+      const pillH = 17;
+      const pillX = x + w - pillW;
+      const pillY = y - pillH - 4;
+      ctx.fillStyle = status.bg;
+      ctx.beginPath();
+      ctx.roundRect(pillX, pillY, pillW, pillH, 5);
+      ctx.fill();
+      ctx.fillStyle = status.color;
+      ctx.textAlign = 'center';
+      ctx.fillText(status.label, pillX + pillW / 2, pillY + pillH - 5);
+      ctx.restore();
     }
   }
 

@@ -3704,6 +3704,28 @@ function FrameInspector({ node }: { node: SceneNode }) {
         </div>
       </section>
 
+      <section className="ins-section">
+        <h3 className="ins-title">交接状态</h3>
+        <SelectField
+          label="画板状态"
+          value={node.frameStatus ?? 'none'}
+          disabled={node.locked}
+          options={[
+            { value: 'none', label: '无' },
+            { value: 'ready', label: '待开发' },
+            { value: 'progress', label: '进行中' },
+            { value: 'review', label: '待评审' },
+            { value: 'blocked', label: '已阻塞' },
+          ]}
+          onChange={(value) =>
+            editor.applyPatch(node.id, {
+              frameStatus: value === 'none' ? undefined : (value as 'ready' | 'progress' | 'review' | 'blocked'),
+            })
+          }
+        />
+        <p className="ins-note">状态徽标只显示在画布右上角，用于交接标记，不会进入导出文件。</p>
+      </section>
+
       <ComponentSection key={node.id} node={node} />
       <PrototypeSection node={node} />
 

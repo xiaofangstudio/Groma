@@ -206,8 +206,10 @@ export interface Constraints {
   vertical: VerticalConstraint;
 }
 
-export type LayoutMode = 'horizontal' | 'vertical' | 'grid';
-export type LayoutAlign = 'start' | 'center' | 'end' | 'stretch';
+/** 画板状态徽标，用于设计交接时标记进度；不影响导出画面。 */
+export type FrameStatus = 'ready' | 'progress' | 'review' | 'blocked';
+
+export type LayoutMode = 'horizontal' | 'vertical' | 'grid';export type LayoutAlign = 'start' | 'center' | 'end' | 'stretch';
 export type LayoutJustify = 'start' | 'center' | 'end' | 'space-between';
 
 /** 容器自动布局：子层按方向、间距、内边距排列；hug 时主轴包住内容。 */
@@ -458,6 +460,8 @@ export interface SceneNode {
   visible: boolean;
   locked: boolean;
   clipContent: boolean;
+  /** 画板状态徽标；缺省不显示。 */
+  frameStatus?: FrameStatus;
   /** 父画板缩放时子图层的跟随规则；缺省为左上固定。 */
   constraints?: Constraints;
   /** 容器自动布局；缺省无，手动坐标生效。 */
