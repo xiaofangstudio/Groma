@@ -11,6 +11,7 @@ import { STYLE_KIND_LABEL, canCreateStyle, styleMatchesNode } from '../core/styl
 import type { StyleKey } from '../core/style';
 import { nodeCss } from '../core/css';
 import { nodeCompose, nodeSwiftUI } from '../core/codegen';
+import { ResponsivePreview } from './ResponsivePreview';
 import { evalEquation } from '../core/numeric';
 import { collectSelectionColors } from '../core/selectionColors';
 import { copyText } from './clipboard';
@@ -2837,6 +2838,32 @@ function PrototypeSection({ node }: { node: SceneNode }) {
   );
 }
 
+function ResponsiveSection({ node }: { node: SceneNode }) {
+  const [open, setOpen] = useState(false);
+  if (node.type !== 'frame' && node.type !== 'section') return null;
+  return (
+    <>
+      <section className="ins-section">
+        <div className="ins-title-row">
+          <h3 className="ins-title">响应式</h3>
+          <button
+            type="button"
+            className="mini-action"
+            title="按 390 / 768 / 1024 宽度重排并预览，不改原画板"
+            onClick={() => setOpen(true)}
+          >
+            预览宽度
+          </button>
+        </div>
+        <p className="ins-note">
+          复制一份文档，把画板宽度改成 390 / 768 / 1024，按子层约束和自动布局重排；原稿不会被修改。
+        </p>
+      </section>
+      {open && <ResponsivePreview frameId={node.id} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
 function AnnotationSection({ node }: { node: SceneNode }) {
   const [draft, setDraft] = useState(node.annotation ?? '');
   const [copied, setCopied] = useState(false);
@@ -3551,6 +3578,7 @@ function FrameInspector({ node }: { node: SceneNode }) {
       <AnnotationSection node={node} />
       <StylesSection node={node} />
       <CssSection node={node} />
+      <ResponsiveSection node={node} />
       <ConstraintsSection node={node} />
 
       <div className="ins-hint">{node.locked ? '画板已锁定，属性编辑已停用' : 'Ctrl+Z 撤销 · Shift+1 适应画板'}</div>
@@ -3588,6 +3616,7 @@ function SliceInspector({ node }: { node: SceneNode }) {
       <AnnotationSection node={node} />
       <StylesSection node={node} />
       <CssSection node={node} />
+      <ResponsiveSection node={node} />
       <ConstraintsSection node={node} />
 
       <div className="ins-hint">{node.locked ? '切片已锁定，属性编辑已停用' : 'K 切片工具 · 选中后从导出弹窗输出'}</div>
@@ -4388,6 +4417,7 @@ function ShapeInspector({ node }: { node: SceneNode }) {
       <AnnotationSection node={node} />
       <StylesSection node={node} />
       <CssSection node={node} />
+      <ResponsiveSection node={node} />
       <ConstraintsSection node={node} />
       <div className="ins-hint">{node.locked ? '节点已锁定，属性编辑已停用' : '拖动移动 · 角点缩放 · Delete 删除'}</div>
     </>
@@ -4529,6 +4559,7 @@ function ImageInspector({ node }: { node: SceneNode }) {
       <AnnotationSection node={node} />
       <StylesSection node={node} />
       <CssSection node={node} />
+      <ResponsiveSection node={node} />
       <ConstraintsSection node={node} />
 
       <div className="ins-hint">
@@ -4880,6 +4911,7 @@ function GroupInspector({ node }: { node: SceneNode }) {
       <AnnotationSection node={node} />
       <StylesSection node={node} />
       <CssSection node={node} />
+      <ResponsiveSection node={node} />
       <ConstraintsSection node={node} />
 
       <div className="ins-hint">{node.locked ? '分组已锁定，属性编辑已停用' : '拖动分组会一起移动子图层'}</div>
