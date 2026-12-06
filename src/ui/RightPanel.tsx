@@ -379,7 +379,21 @@ function ColorField({
   );
 }
 
-function TextField({ value, disabled, onCommit }: { value: string; disabled?: boolean; onCommit: (text: string) => void }) {
+function TextField({
+  value,
+  disabled,
+  onCommit,
+  onLive,
+  onLiveStart,
+  onLiveEnd,
+}: {
+  value: string;
+  disabled?: boolean;
+  onCommit: (text: string) => void;
+  onLive?: (text: string) => void;
+  onLiveStart?: () => void;
+  onLiveEnd?: () => void;
+}) {
   const [draft, setDraft] = useState(value);
   const skip = useRef(false);
   useEffect(() => setDraft(value), [value]);
@@ -392,11 +406,21 @@ function TextField({ value, disabled, onCommit }: { value: string; disabled?: bo
       disabled={disabled}
       spellCheck={false}
       rows={3}
-      onChange={(e) => setDraft(e.target.value)}
+      onFocus={() => onLiveStart?.()}
+      onChange={(e) => {
+        const next = e.target.value;
+        setDraft(next);
+        if (onLive) onLive(next);
+      }}
       onBlur={() => {
         if (skip.current) {
           skip.current = false;
           setDraft(value);
+          onLiveEnd?.();
+          return;
+        }
+        if (onLive) {
+          onLiveEnd?.();
           return;
         }
         if (draft !== value) onCommit(draft);
@@ -404,6 +428,7 @@ function TextField({ value, disabled, onCommit }: { value: string; disabled?: bo
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
           skip.current = true;
+          if (onLive) onLive(value);
           setDraft(value);
           e.currentTarget.blur();
         }
@@ -4089,6 +4114,9 @@ function ShapeInspector({ node }: { node: SceneNode }) {
             value={node.text ?? '文本'}
             disabled={node.locked}
             onCommit={(text) => editor.applyPatch(node.id, { text })}
+            onLiveStart={() => editor.beginTransaction(node.id)}
+            onLive={(text) => editor.updateSilent(node.id, { text })}
+            onLiveEnd={() => editor.endTransaction()}
           />
           <div className="text-fit-row">
             <span>尺寸</span>

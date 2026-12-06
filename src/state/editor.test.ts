@@ -1558,3 +1558,33 @@ describe('本地评论', () => {
     expect(validateDoc(badBody).ok).toBe(false);
   });
 });
+
+describe('文本实时编辑', () => {
+  beforeEach(() => {
+    editor.newDoc('文本编辑工程');
+  });
+
+  it('输入过程中静默更新，失焦后合并为一步撤销', () => {
+    const id = editor.addNode({
+      type: 'text',
+      parentId: rootId(),
+      x: 20,
+      y: 20,
+      w: 220,
+      h: 60,
+      text: '原文',
+    });
+    editor.select(id);
+    const before = getState().past.length;
+    editor.beginTransaction(id);
+    editor.updateSilent(id, { text: '原文改一版' });
+    editor.updateSilent(id, { text: '原文改一版，再加一句更长的内容。' });
+    editor.endTransaction();
+    expect(getState().past.length).toBe(before + 1);
+    expect(getState().doc.nodes[id].text).toBe('原文改一版，再加一句更长的内容。');
+    editor.undo();
+    expect(getState().doc.nodes[id].text).toBe('原文');
+    editor.redo();
+    expect(getState().doc.nodes[id].text).toBe('原文改一版，再加一句更长的内容。');
+  });
+});
