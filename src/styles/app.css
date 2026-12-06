@@ -1137,6 +1137,36 @@ kbd {
   background: #dc2626;
 }
 
+.layer-status-menu {
+  padding: 6px 8px 2px;
+}
+.layer-status-menu-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-top: 4px;
+}
+.layer-status-option {
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--line, #e5e7eb);
+  border-radius: 11px;
+  background: #fff;
+  color: #374151;
+  font-size: 11px;
+  cursor: pointer;
+}
+.layer-status-option.is-on {
+  border-color: currentColor;
+  background: #f3f4f6;
+  font-weight: 600;
+}
+.layer-status-option.is-ready { color: #6b7280; }
+.layer-status-option.is-progress { color: #b45309; }
+.layer-status-option.is-review { color: #6d28d9; }
+.layer-status-option.is-blocked { color: #b91c1c; }
+.layer-status-option.is-clear { color: #9ca3af; }
+
 .link-field {
   display: flex;
   align-items: center;

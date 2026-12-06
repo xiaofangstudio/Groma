@@ -30,26 +30,24 @@ async function main() {
   await send('Runtime.enable');
   await sleep(2600);
 
-  console.log('SELECT_FRAME', await evaluate(`(() => {
+  console.log('OPEN_MENU', await evaluate(`(() => {
     const row = [...document.querySelectorAll('.layer-row')].find((r) => r.textContent.includes('网格行距验收'));
-    row?.click();
-    return Boolean(row);
-  })()`));
-  await sleep(600);
-  const changed = await evaluate(`(() => {
-    const select = document.querySelector('select[aria-label="画板状态"]');
-    if (!select) return false;
-    const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
-    setter.call(select, 'review');
-    select.dispatchEvent(new Event('change', { bubbles: true }));
-    select.closest('.ins-section')?.scrollIntoView({ block: 'center' });
+    if (!row) return false;
+    const box = row.getBoundingClientRect();
+    row.dispatchEvent(new MouseEvent('contextmenu', { clientX: box.left + 80, clientY: box.top + 12, bubbles: true, cancelable: true }));
     return true;
+  })()`));
+  await sleep(500);
+  const changed = await evaluate(`(() => {
+    const item = [...document.querySelectorAll('.layer-status-option')].find((b) => b.textContent.trim() === '已阻塞');
+    item?.click();
+    return Boolean(item);
   })()`);
-  console.log('SET_REVIEW', changed);
+  console.log('SET_BLOCKED', changed);
   await sleep(700);
   const state = await evaluate(`(() => {
     const select = document.querySelector('select[aria-label="画板状态"]');
-    return { value: select?.value, note: select?.closest('.ins-section')?.textContent?.includes('不会进入导出') };
+    return { value: select?.value, dot: Boolean(document.querySelector('.layer-status-dot.is-blocked')) };
   })()`);
   console.log('STATE', JSON.stringify(state));
   await sleep(300);

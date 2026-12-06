@@ -1350,6 +1350,36 @@ export function LeftPanel() {
               />
             </div>
           </div>
+          {s.doc.nodes[layerMenu.nodeId].type === 'frame' && (
+            <div className="layer-status-menu" role="group" aria-label="画板交接状态">
+              <span className="layer-color-menu-label">交接状态</span>
+              <div className="layer-status-menu-options">
+                {(Object.keys(FRAME_STATUS_LABEL) as NonNullable<SceneNode['frameStatus']>[]).map((status) => (
+                  <button
+                    key={status}
+                    type="button"
+                    className={`layer-status-option is-${status}${s.doc.nodes[layerMenu.nodeId].frameStatus === status ? ' is-on' : ''}`}
+                    onClick={() => {
+                      setLayerMenu(null);
+                      editor.applyPatch(layerMenu.nodeId, { frameStatus: status });
+                    }}
+                  >
+                    {FRAME_STATUS_LABEL[status]}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  className="layer-status-option is-clear"
+                  onClick={() => {
+                    setLayerMenu(null);
+                    editor.applyPatch(layerMenu.nodeId, { frameStatus: undefined });
+                  }}
+                >
+                  无
+                </button>
+              </div>
+            </div>
+          )}
           <div className="page-menu-sep" />
           <button role="menuitem" onClick={() => { setLayerMenu(null); editor.selectAllWithSameFill(); }}>
             选择所有相同填充
