@@ -6,6 +6,7 @@ import { booleanRectShape, nodeWorldRings } from '../core/boolean';
 import { maskIndexForParent, maskTypeOf } from '../core/mask';
 import { imageCropOf, imageSourceRect, FULL_IMAGE_CROP } from '../core/image';
 import { imageFillBox } from '../core/imageFill';
+import { adjustedAssetImage } from './imageAdjustRaster';
 import { layoutGridLines, layoutGridRects } from '../core/layoutGrid';
 import { pixelGridRange } from '../core/pixelGrid';
 import { activeEffects, effectSpread, effectsFilter, effectsPadding, shadowColor } from '../core/effects';
@@ -534,11 +535,12 @@ function drawShapeImageFill(
   if (!fill) return false;
   const asset = doc.assets?.[fill.assetId];
   if (!asset) return false;
-  const image = getAssetImage(asset.id);
-  if (!image) {
+  const raw = getAssetImage(asset.id);
+  if (!raw) {
     requestImageAsset(asset);
     return false;
   }
+  const image = adjustedAssetImage(asset.id, raw, node.imageAdjust);
   const box = imageFillBox(asset.w, asset.h, node.w, node.h, fill);
   ctx.save();
   ctx.globalAlpha *= fill.opacity;
@@ -604,11 +606,12 @@ function drawPathImageFill(
   if (!fill) return false;
   const asset = doc.assets?.[fill.assetId];
   if (!asset) return false;
-  const image = getAssetImage(asset.id);
-  if (!image) {
+  const raw = getAssetImage(asset.id);
+  if (!raw) {
     requestImageAsset(asset);
     return false;
   }
+  const image = adjustedAssetImage(asset.id, raw, node.imageAdjust);
   const box = imageFillBox(asset.w, asset.h, sourceW, sourceH, fill);
   ctx.save();
   ctx.globalAlpha *= fill.opacity;
@@ -1049,6 +1052,11 @@ function drawVectorPath(
   ctx.restore();
 }
 
+function rasterSize(src: CanvasImageSource): { w: number; h: number } {
+  const value = src as unknown as { naturalWidth?: number; naturalHeight?: number; width?: number; height?: number };
+  return { w: Number(value.naturalWidth || value.width) || 0, h: Number(value.naturalHeight || value.height) || 0 };
+}
+
 function drawImageNode(
   ctx: CanvasRenderingContext2D,
   doc: GromaDoc,
@@ -1063,7 +1071,8 @@ function drawImageNode(
   const w = node.w * v.scale;
   const h = node.h * v.scale;
   const asset = node.assetId ? doc.assets?.[node.assetId] : undefined;
-  const image = asset ? getAssetImage(asset.id) : null;
+  const raw = asset ? getAssetImage(asset.id) : null;
+  const image = asset && raw ? adjustedAssetImage(asset.id, raw, node.imageAdjust) : null;
 
   ctx.save();
   ctx.globalAlpha = node.opacity;
@@ -1072,9 +1081,10 @@ function drawImageNode(
     nodeRoundRect(ctx, node, x, y, w, h, v.scale);
     ctx.clip();
   }
-  if (image && image.naturalWidth > 0 && image.naturalHeight > 0) {
+  const size = image ? rasterSize(image) : { w: 0, h: 0 };
+  if (image && size.w > 0 && size.h > 0) {
     const crop = cropPreviewId === node.id ? FULL_IMAGE_CROP : imageCropOf(node);
-    const source = imageSourceRect(image.naturalWidth, image.naturalHeight, crop);
+    const source = imageSourceRect(size.w, size.h, crop);
     ctx.drawImage(image, source.x, source.y, source.w, source.h, x, y, w, h);
   } else {
     ctx.fillStyle = '#F1EFE9';
@@ -2598,7 +2608,7 @@ function renderNodeRaster(
   ctx.rect(0, 0, region.w, region.h);
   ctx.clip();
   const exportOpts: InternalDrawOptions = { interactive: false, hideChrome: true, exporting: true, stats: newStats() };
-  drawNode(ctx, doc, node, -region.x, -region.y, { x: 0, y: 0, scale: 1 }, exportOpts);
+  drawNode(ctx, doc, node, -node.x, -node.y, { x: 0, y: 0, scale: 1 }, exportOpts);
   ctx.restore();
   return {
     dataUrl: mime === 'image/jpeg' ? canvas.toDataURL('image/jpeg', quality) : canvas.toDataURL('image/png'),

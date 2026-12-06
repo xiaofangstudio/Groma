@@ -7,6 +7,7 @@ import type { AutoLayout, BlendMode, ComponentProperty, Constraints, Effect, Gro
 import { defaultAutoLayout, supportsAutoLayout } from '../core/autoLayout';
 import { nextLayoutGrid } from '../core/layoutGrid';
 import { defaultOverlaySettings, overlayBackgrounds, overlayDestinationIds, overlayPositions, prototypeActionLabels } from '../core/overlay';
+import { hasImageAdjust, imageAdjustOf, type ImageAdjust, type ImageAdjustKey } from '../core/imageAdjust';
 import { STYLE_KIND_LABEL, canCreateStyle, styleMatchesNode } from '../core/styles';
 import type { StyleKey } from '../core/style';
 import { nodeCss } from '../core/css';
@@ -1196,6 +1197,7 @@ function ImageFillEditor({ node }: { node: SceneNode }) {
       ) : (
         <p className="ins-note">用图片铺满这个形状，可按焦点决定保留区域。</p>
       )}
+      {fill && asset && <ImageAdjustEditor node={node} />}
       {open && (
         <div className="image-fill-picker">
           <div className="image-fill-grid">
@@ -1233,6 +1235,63 @@ function ImageFillEditor({ node }: { node: SceneNode }) {
         </div>
       )}
       {error && <p className="ins-error">{error}</p>}
+    </div>
+  );
+}
+
+const IMAGE_ADJUST_ROWS: { key: ImageAdjustKey; label: string }[] = [
+  { key: 'exposure', label: '曝光' },
+  { key: 'contrast', label: '对比' },
+  { key: 'saturation', label: '饱和' },
+  { key: 'temperature', label: '色温' },
+  { key: 'tint', label: '色调' },
+  { key: 'highlights', label: '高光' },
+  { key: 'shadows', label: '阴影' },
+];
+
+function ImageAdjustEditor({ node }: { node: SceneNode }) {
+  const adjust = imageAdjustOf(node.imageAdjust);
+  const active = hasImageAdjust(adjust);
+  const disabled = node.locked;
+
+  function patch(key: ImageAdjustKey, value: number) {
+    editor.applyPatch(node.id, { imageAdjust: { ...adjust, [key]: Math.max(-100, Math.min(100, value)) } as ImageAdjust });
+  }
+
+  return (
+    <div className="image-adjust">
+      <div className="image-adjust-head">
+        <span>{active ? `已调整 ${IMAGE_ADJUST_ROWS.filter((row) => adjust[row.key] !== 0).length} 项` : '原图'}</span>
+        <button
+          type="button"
+          className="mini-action"
+          disabled={disabled || !active}
+          onClick={() => editor.applyPatch(node.id, { imageAdjust: undefined })}
+        >
+          重置
+        </button>
+      </div>
+      {IMAGE_ADJUST_ROWS.map((row) => (
+        <div className="image-adjust-row" key={row.key}>
+          <span className="image-adjust-label">{row.label}</span>
+          <input
+            type="range"
+            min={-100}
+            max={100}
+            step={1}
+            value={adjust[row.key]}
+            disabled={disabled}
+            aria-label={`图片${row.label}`}
+            onPointerDown={() => editor.beginScrub()}
+            onPointerUp={() => editor.endScrub()}
+            onPointerCancel={() => editor.endScrub()}
+            onChange={(event) => patch(row.key, Number(event.target.value))}
+            onDoubleClick={() => patch(row.key, 0)}
+          />
+          <span className={`image-adjust-value${adjust[row.key] !== 0 ? ' is-set' : ''}`}>{adjust[row.key]}</span>
+        </div>
+      ))}
+      <p className="ins-note">曝光/对比/饱和/色温/色调/高光/阴影；双击滑杆归零，整段拖动只占一步撤销。</p>
     </div>
   );
 }
@@ -4549,6 +4608,13 @@ function ImageInspector({ node }: { node: SceneNode }) {
         {cropping ? <p className="ins-note">画布拖动裁剪框移动，拖四角收放；Esc 退出，操作可撤销。</p> : null}
         {error ? <p className="ins-note">{error}</p> : null}
       </section>
+
+      {asset ? (
+        <section className="ins-section">
+          <h3 className="ins-title">图片调整</h3>
+          <ImageAdjustEditor node={node} />
+        </section>
+      ) : null}
 
       <section className="ins-section">
         <CornerRadiusEditor node={node} title="外观" />

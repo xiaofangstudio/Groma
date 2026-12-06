@@ -2029,6 +2029,60 @@ body.is-scrubbing-number {
   color: var(--ink);
 }
 
+.image-adjust {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+}
+
+.image-adjust-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font-size: var(--fs-11);
+  font-weight: 600;
+  color: var(--ink-body);
+}
+
+.image-adjust-row {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) 32px;
+  align-items: center;
+  gap: 8px;
+  height: 24px;
+}
+
+.image-adjust-label {
+  font-size: var(--fs-11);
+  color: var(--ink-muted);
+}
+
+.image-adjust-row input[type='range'] {
+  width: 100%;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--brand);
+  cursor: pointer;
+}
+
+.image-adjust-row input[type='range']:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.image-adjust-value {
+  text-align: right;
+  font-size: var(--fs-11);
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.image-adjust-value.is-set {
+  color: var(--ink);
+  font-weight: 600;
+}
+
 .mini-action {
   height: 24px;
   padding: 0 8px;

@@ -1,4 +1,5 @@
 import type { GromaDoc, Guide, ImageAsset, NodeType, Page, Paint, SceneNode, Style, StyleKind, Variable, VariableCollection, VariableMode } from './types';
+import { IMAGE_ADJUST_KEYS } from './imageAdjust';
 
 const NODE_TYPES: NodeType[] = ['page', 'frame', 'section', 'rect', 'ellipse', 'text', 'path', 'image', 'group', 'boolean', 'slice'];
 const NODE_TYPE_SET = new Set<string>(NODE_TYPES);
@@ -365,6 +366,14 @@ function validateNode(node: SceneNode, key: string, assets: Record<string, Image
   }
   if (node.blendMode !== undefined && !BLEND_MODES.has(String(node.blendMode))) {
     issues.push(`节点 ${key} 的 blendMode 非法`);
+  }
+  if (node.imageAdjust !== undefined) {
+    const adjust = node.imageAdjust as unknown as Record<string, unknown>;
+    const bad = IMAGE_ADJUST_KEYS.find((field) => {
+      const value = adjust[field];
+      return !isFiniteNumber(value) || value < -100 || value > 100;
+    });
+    if (bad) issues.push(`节点 ${key} 的 imageAdjust.${bad} 必须是 -100–100 的有限数字`);
   }
   if (node.cornerRadii !== undefined) {
     if (

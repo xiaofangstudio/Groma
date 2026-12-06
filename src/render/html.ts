@@ -7,6 +7,7 @@ import { patternCssBackground } from '../core/pattern';
 import { imageCropOf } from '../core/image';
 import { imageFillBox } from '../core/imageFill';
 import { getAssetDataUrl } from '../io/images';
+import { imageAdjustCss } from '../core/imageAdjust';
 import { renderNodeSvg } from './svg';
 import { layoutText, renderLines, textFontSize } from '../core/textLayout';
 import { buildPresentationHtml, type DeviceFrameId } from '../io/deviceFrame';
@@ -64,10 +65,12 @@ function imageFillMarkup(doc: GromaDoc, node: SceneNode, width: number, height: 
   const data = asset ? getAssetDataUrl(fill.assetId) : null;
   if (!asset || !data) return '';
   const box = imageFillBox(asset.w, asset.h, width, height, fill);
+  const adjust = imageAdjustCss(node.imageAdjust);
+  const adjustCss = adjust ? `filter:${adjust};` : '';
   if (fill.mode === 'tile') {
-    return `<div class="groma-img" style="left:0;top:0;width:100%;height:100%;opacity:${num(fill.opacity)};background-image:url('${data}');background-repeat:repeat;background-size:${num(box.w)}px ${num(box.h)}px;background-position:${num(box.x)}px ${num(box.y)}px"></div>`;
+    return `<div class="groma-img" style="left:0;top:0;width:100%;height:100%;opacity:${num(fill.opacity)};${adjustCss}background-image:url('${data}');background-repeat:repeat;background-size:${num(box.w)}px ${num(box.h)}px;background-position:${num(box.x)}px ${num(box.y)}px"></div>`;
   }
-  return `<img class="groma-img" alt="" src="${data}" style="left:${num(box.x)}px;top:${num(box.y)}px;width:${num(box.w)}px;height:${num(box.h)}px;opacity:${num(fill.opacity)}" />`;
+  return `<img class="groma-img" alt="" src="${data}" style="left:${num(box.x)}px;top:${num(box.y)}px;width:${num(box.w)}px;height:${num(box.h)}px;opacity:${num(fill.opacity)};${adjustCss}" />`;
 }
 
 function imageNodeMarkup(doc: GromaDoc, node: SceneNode): string {
@@ -77,7 +80,9 @@ function imageNodeMarkup(doc: GromaDoc, node: SceneNode): string {
   const crop = imageCropOf(node);
   const displayW = node.w / Math.max(0.01, crop.w);
   const displayH = node.h / Math.max(0.01, crop.h);
-  return `<img class="groma-img" alt="" src="${data}" style="left:${num(-crop.x * displayW)}px;top:${num(-crop.y * displayH)}px;width:${num(displayW)}px;height:${num(displayH)}px" />`;
+  const adjust = imageAdjustCss(node.imageAdjust);
+  const adjustCss = adjust ? `filter:${adjust};` : '';
+  return `<img class="groma-img" alt="" src="${data}" style="left:${num(-crop.x * displayW)}px;top:${num(-crop.y * displayH)}px;width:${num(displayW)}px;height:${num(displayH)}px;${adjustCss}" />`;
 }
 
 function effectFilter(node: SceneNode): string {

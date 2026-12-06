@@ -1,4 +1,5 @@
 import type { ImageFill } from './imageFill';
+import type { ImageAdjust } from './imageAdjust';
 import type { CornerRadii } from './corners';
 
 export type NodeType = 'page' | 'frame' | 'section' | 'rect' | 'ellipse' | 'text' | 'path' | 'image' | 'group' | 'boolean' | 'slice';
@@ -553,6 +554,8 @@ export interface SceneNode {
   imageCrop?: ImageCrop;
   /** 形状上的图片填充；存在时优先于 fills 绘制。 */
   imageFill?: ImageFill;
+  /** 图片节点或图片填充的曝光/对比/饱和等调整。 */
+  imageAdjust?: ImageAdjust;
   text?: string;
   /** 固定框 / 适应宽度 / 适应高度；缺省固定。 */
   textAutoResize?: 'fixed' | 'width' | 'height';

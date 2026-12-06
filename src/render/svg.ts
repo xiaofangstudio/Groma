@@ -9,6 +9,7 @@ import { imageCropOf, isFullImageCrop } from '../core/image';
 import { imageFillBox } from '../core/imageFill';
 import { activeEffects, effectSpread } from '../core/effects';
 import { getAssetDataUrl } from '../io/images';
+import { hasImageAdjust, imageAdjustOf, imageAdjustTableValues } from '../core/imageAdjust';
 import { childStackIndices } from '../core/autoLayout';
 import { ellipseArcOf, ellipseArcPath } from '../core/ellipseArc';
 import { cornerPathData, cornerRadiiOf, cornerSmoothingOf, smoothedCornerPathData, type CornerRadii } from '../core/corners';
@@ -207,6 +208,19 @@ function hasPartialStrokeSides(node: SceneNode): boolean {
   return canHaveStrokeSides(node.type) && isPartialStroke(node.strokes?.[0]);
 }
 
+/** 图片调整输出成 SVG filter（逐通道 table + 饱和度矩阵）。 */
+function imageAdjustFilterId(node: SceneNode, defs: Defs): string | null {
+  if (!hasImageAdjust(node.imageAdjust)) return null;
+  const adjust = imageAdjustOf(node.imageAdjust);
+  defs.seq += 1;
+  const id = `groma-image-adjust-${defs.seq}`;
+  const table = (channel: 0 | 1 | 2) => imageAdjustTableValues(adjust, channel);
+  defs.items.push(
+    `<filter id="${id}" color-interpolation-filters="sRGB"><feComponentTransfer><feFuncR type="table" tableValues="${table(0)}" /><feFuncG type="table" tableValues="${table(1)}" /><feFuncB type="table" tableValues="${table(2)}" /></feComponentTransfer><feColorMatrix type="saturate" values="${n(1 + adjust.saturation / 100)}" /></filter>`,
+  );
+  return id;
+}
+
 /** 在给定局部框内输出图片填充；clipBody 与 boxW/boxH 使用同一坐标系。 */
 function imageFillMarkup(
   doc: GromaDoc,
@@ -221,17 +235,19 @@ function imageFillMarkup(
   const dataUrl = asset ? getAssetDataUrl(asset.id) : null;
   if (!fill || !asset || !dataUrl) return null;
   const box = imageFillBox(asset.w, asset.h, boxW, boxH, fill);
+  const adjustId = imageAdjustFilterId(node, defs);
+  const adjustAttr = adjustId ? ` filter="url(#${adjustId})"` : '';
   defs.seq += 1;
   const clipId = `groma-image-fill-${defs.seq}`;
   defs.items.push(`<clipPath id="${clipId}">${clipBody}</clipPath>`);
   if (fill.mode === 'tile') {
     const patternId = `groma-image-tile-${defs.seq}`;
     defs.items.push(
-      `<pattern id="${patternId}" patternUnits="userSpaceOnUse" x="${n(box.x)}" y="${n(box.y)}" width="${n(box.w)}" height="${n(box.h)}"><image x="0" y="0" width="${n(box.w)}" height="${n(box.h)}" href="${esc(dataUrl)}" preserveAspectRatio="none" /></pattern>`,
+      `<pattern id="${patternId}" patternUnits="userSpaceOnUse" x="${n(box.x)}" y="${n(box.y)}" width="${n(box.w)}" height="${n(box.h)}"><image x="0" y="0" width="${n(box.w)}" height="${n(box.h)}" href="${esc(dataUrl)}" preserveAspectRatio="none"${adjustAttr} /></pattern>`,
     );
     return `<g clip-path="url(#${clipId})"><rect x="0" y="0" width="${n(boxW)}" height="${n(boxH)}" fill="url(#${patternId})"${fill.opacity < 1 ? ` opacity="${n(fill.opacity)}"` : ''} /></g>`;
   }
-  return `<g clip-path="url(#${clipId})"><image x="${n(box.x)}" y="${n(box.y)}" width="${n(box.w)}" height="${n(box.h)}" href="${esc(dataUrl)}" preserveAspectRatio="none"${fill.opacity < 1 ? ` opacity="${n(fill.opacity)}"` : ''} /></g>`;
+  return `<g clip-path="url(#${clipId})"><image x="${n(box.x)}" y="${n(box.y)}" width="${n(box.w)}" height="${n(box.h)}" href="${esc(dataUrl)}" preserveAspectRatio="none"${adjustAttr}${fill.opacity < 1 ? ` opacity="${n(fill.opacity)}"` : ''} /></g>`;
 }
 
 function ringsToPath(doc: GromaDoc, mask: SceneNode, originX: number, originY: number): string {
@@ -516,15 +532,17 @@ function emitNode(
       }
       const crop = imageCropOf(node);
       const full = isFullImageCrop(crop);
+      const adjustId = imageAdjustFilterId(node, defs);
+      const adjustAttr = adjustId ? ` filter="url(#${adjustId})"` : '';
       if (!full) {
         defs.seq += 1;
         const clipId = `groma-image-crop-${defs.seq}`;
         defs.items.push(`<clipPath id="${clipId}">${rectMarkup(node, x, y, r.w, r.h)}</clipPath>`);
         const drawW = r.w / crop.w;
         const drawH = r.h / crop.h;
-        return `<g clip-path="url(#${clipId})"${opacity}><image x="${n(x - crop.x * drawW)}" y="${n(y - crop.y * drawH)}" width="${n(drawW)}" height="${n(drawH)}" href="${esc(dataUrl)}" preserveAspectRatio="none" /></g>`;
+        return `<g clip-path="url(#${clipId})"${opacity}><image x="${n(x - crop.x * drawW)}" y="${n(y - crop.y * drawH)}" width="${n(drawW)}" height="${n(drawH)}" href="${esc(dataUrl)}" preserveAspectRatio="none"${adjustAttr} /></g>`;
       }
-      const imageTag = `<image x="${n(x)}" y="${n(y)}" width="${n(r.w)}" height="${n(r.h)}" href="${esc(dataUrl)}" preserveAspectRatio="none"${opacity} />`;
+      const imageTag = `<image x="${n(x)}" y="${n(y)}" width="${n(r.w)}" height="${n(r.h)}" href="${esc(dataUrl)}" preserveAspectRatio="none"${adjustAttr}${opacity} />`;
       if (cornerRadiiOf(node).some((radius) => radius > 0)) {
         defs.seq += 1;
         const clipId = `groma-image-clip-${defs.seq}`;
