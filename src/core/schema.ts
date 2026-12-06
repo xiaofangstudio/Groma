@@ -332,6 +332,9 @@ function validateNode(node: SceneNode, key: string, assets: Record<string, Image
   if (node.annotation !== undefined && (typeof node.annotation !== 'string' || node.annotation.length > 2000)) {
     issues.push(`节点 ${key} 的标注必须是 2000 字符以内的字符串`);
   }
+  if (node.labelColor !== undefined && (typeof node.labelColor !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(node.labelColor))) {
+    issues.push(`节点 ${key} 的 labelColor 必须是 #RRGGBB`);
+  }
   if (node.parentId !== null && typeof node.parentId !== 'string') {
     issues.push(`节点 ${key} 的 parentId 必须是字符串或 null`);
   }

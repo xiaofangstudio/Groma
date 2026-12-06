@@ -502,6 +502,8 @@ export interface SceneNode {
   componentProperties?: ComponentProperty[];
   /** 点击热区：触发后跳到同一文档里的目标画板。 */
   prototype?: PrototypeLink;
+  /** 图层颜色标签，仅用于图层树辨识。 */
+  labelColor?: string;
   /** 顶层画板的流程起点（Figma 的 Flow starting point），可带流程描述。 */
   flowStart?: boolean;
   flowDescription?: string;

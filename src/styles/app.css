@@ -1109,6 +1109,57 @@ kbd {
 }
 
 .layer-page,
+.layer-color-dot {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08);
+}
+
+.layer-color-menu {
+  padding: 6px 8px 8px;
+}
+
+.layer-color-menu-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: var(--fs-11);
+  color: var(--ink-muted);
+}
+
+.layer-color-menu-swatches {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.layer-color-swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--swatch);
+  border: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+.layer-color-swatch.is-on {
+  box-shadow: 0 0 0 2px var(--paper), 0 0 0 3px var(--swatch);
+}
+
+.layer-color-swatch.is-clear {
+  position: relative;
+  background: transparent;
+  border: 1px dashed var(--line);
+}
+
+.layer-color-swatch.is-clear::after {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+}
+
 .layer-row {
   height: 30px;
   content-visibility: auto;

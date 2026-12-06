@@ -170,6 +170,9 @@ const LayerNode = memo(function LayerNode({
         >
           {children.length > 0 && <IconChevronRight size={11} />}
         </button>
+        {node.labelColor && (
+          <span className="layer-color-dot" style={{ background: node.labelColor }} title="图层颜色标签" aria-hidden="true" />
+        )}
         <NodeIcon node={node} />
         <LayerName node={node} />
         {node.annotation && (
@@ -1304,6 +1307,36 @@ export function LeftPanel() {
           <button role="menuitem" onClick={() => { setLayerMenu(null); editor.rotateSelected(90); }}>
             逆时针旋转 90°<span className="page-menu-key">Alt+Shift+R</span>
           </button>
+          <div className="page-menu-sep" />
+          <div className="layer-color-menu" role="group" aria-label="图层颜色标签">
+            <span className="layer-color-menu-label">颜色标签</span>
+            <div className="layer-color-menu-swatches">
+              {['#F24822', '#FF8A00', '#F2B705', '#16A34A', '#2563EB', '#7C3AED', '#6B7280'].map((color) => (
+                <button
+                  key={color}
+                  type="button"
+                  className={`layer-color-swatch${s.doc.nodes[layerMenu.nodeId].labelColor === color ? ' is-on' : ''}`}
+                  style={{ '--swatch': color } as React.CSSProperties}
+                  title={`设为 ${color}`}
+                  aria-label={`图层颜色 ${color}`}
+                  onClick={() => {
+                    setLayerMenu(null);
+                    editor.applyPatch(layerMenu.nodeId, { labelColor: color });
+                  }}
+                />
+              ))}
+              <button
+                type="button"
+                className="layer-color-swatch is-clear"
+                title="清除颜色标签"
+                aria-label="清除颜色标签"
+                onClick={() => {
+                  setLayerMenu(null);
+                  editor.applyPatch(layerMenu.nodeId, { labelColor: undefined });
+                }}
+              />
+            </div>
+          </div>
           <div className="page-menu-sep" />
           <button role="menuitem" onClick={() => { setLayerMenu(null); editor.selectAllWithSameFill(); }}>
             选择所有相同填充
