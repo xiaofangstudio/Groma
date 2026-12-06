@@ -2843,6 +2843,9 @@ function PrototypeSection({ node }: { node: SceneNode }) {
   const selectedProtoMode =
     selectedProtoCollection?.modes.find((mode) => mode.id === node.prototype?.variableModeId) ?? null;
   const selectedVariable = node.prototype?.variableId ? variableById(s.doc, node.prototype.variableId) : null;
+  const conditionVariable = node.prototype?.conditionVariableId
+    ? variableById(s.doc, node.prototype.conditionVariableId)
+    : null;
   const selectedVariableValue = selectedVariable ? variableValue(s.doc, selectedVariable.id) : null;
   const variableValueText =
     node.prototype?.variableValue !== undefined
@@ -3247,6 +3250,97 @@ function PrototypeSection({ node }: { node: SceneNode }) {
             />
             <span>保持滚动位置</span>
           </label>
+          <div className="ins-subtitle">条件</div>
+          <label className="proto-target-row">
+            <span className="field-label">仅当</span>
+            <select
+              className="proto-select"
+              value={node.prototype?.conditionVariableId ?? ''}
+              disabled={node.locked || protoVariables.length === 0}
+              aria-label="原型条件变量"
+              onChange={(event) => {
+                const id = event.currentTarget.value;
+                if (!id) {
+                  editor.setPrototypeOption(node.id, {
+                    conditionVariableId: undefined,
+                    conditionOperator: undefined,
+                    conditionValue: undefined,
+                  });
+                  return;
+                }
+                const current = variableValue(s.doc, id);
+                editor.setPrototypeOption(node.id, {
+                  conditionVariableId: id,
+                  conditionOperator: 'equals',
+                  conditionValue: current ?? '',
+                });
+              }}
+            >
+              <option value="">{protoVariables.length === 0 ? '当前工程还没有变量' : '总是执行'}</option>
+              {protoVariables.map((variable) => (
+                <option key={variable.id} value={variable.id}>
+                  {variable.collectionName} / {variable.name}（{variableTypeLabel(variable.type)}）
+                </option>
+              ))}
+            </select>
+          </label>
+          {node.prototype?.conditionVariableId ? (
+            <>
+              <div className="field-grid">
+                <SelectField
+                  label="判断"
+                  value={node.prototype.conditionOperator ?? 'equals'}
+                  disabled={node.locked}
+                  options={[
+                    { value: 'equals', label: '等于' },
+                    { value: 'not-equals', label: '不等于' },
+                    { value: 'greater', label: '大于' },
+                    { value: 'less', label: '小于' },
+                    { value: 'is-set', label: '已有值' },
+                    { value: 'is-not-set', label: '没有值' },
+                  ]}
+                  onChange={(value) =>
+                    editor.setPrototypeOption(node.id, {
+                      conditionOperator: value as NonNullable<SceneNode['prototype']>['conditionOperator'],
+                    })
+                  }
+                />
+                {conditionVariable?.type === 'boolean' ? (
+                  <SelectField
+                    label="值"
+                    value={String(node.prototype.conditionValue ?? 'true')}
+                    disabled={node.locked || node.prototype.conditionOperator === 'is-set' || node.prototype.conditionOperator === 'is-not-set'}
+                    options={[
+                      { value: 'true', label: 'true' },
+                      { value: 'false', label: 'false' },
+                    ]}
+                    onChange={(value) => editor.setPrototypeOption(node.id, { conditionValue: value === 'true' })}
+                  />
+                ) : node.prototype.conditionOperator !== 'is-set' && node.prototype.conditionOperator !== 'is-not-set' ? (
+                  <LineField
+                    label="值"
+                    value={String(node.prototype.conditionValue ?? '')}
+                    ariaLabel="原型条件值"
+                    placeholder={conditionVariable?.type === 'number' ? '12' : conditionVariable?.type === 'color' ? '#2563EB' : '文本'}
+                    disabled={node.locked}
+                    onCommit={(text) =>
+                      editor.setPrototypeOption(node.id, {
+                        conditionValue:
+                          conditionVariable?.type === 'number' && text.trim() !== '' && Number.isFinite(Number(text))
+                            ? Number(text)
+                            : text,
+                      })
+                    }
+                  />
+                ) : null}
+              </div>
+              <p className="ins-note">
+                演示时先判断「{conditionVariable?.name ?? '变量'}」；不满足就忽略这次 {TRIGGER_LABEL[node.prototype.trigger ?? 'click']}，不弹提示。
+              </p>
+            </>
+          ) : (
+            <p className="ins-note">没有条件时每次触发都执行；选一个变量可做 if 判断。</p>
+          )}
         </>
       ) : null}
       {node.type === 'frame' && overlayDest ? (

@@ -4,6 +4,7 @@ import { absoluteRect } from '../core/geometry';
 import { prototypeHotspots, prototypeScrollExtent, prototypeScrollLayers, smartAnimatePairs, stickyTopInParent } from '../core/prototype';
 import { overlayBackdrop, overlayRect } from '../core/overlay';
 import { applyVariableMode, applyVariableValue } from '../core/variables';
+import { prototypeConditionPasses } from '../core/prototypeCondition';
 import {
   deviceScaleBox,
   findPresentationDevice,
@@ -275,6 +276,7 @@ export function PrototypePlayer() {
 
   /** 按连接上的动作执行：导航 / 打开浮层 / 交换浮层 / 关闭浮层 / 返回 / 切换变体。 */
   const runAction = (link: PrototypeLink, source?: SceneNode) => {
+    if (!prototypeConditionPasses(doc, link)) return;
     const target = doc.nodes[link.targetId];
     const action = link.action ?? 'navigate';
     if (action === 'change-variant') {

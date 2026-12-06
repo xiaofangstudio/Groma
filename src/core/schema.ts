@@ -719,6 +719,23 @@ function validateNode(node: SceneNode, key: string, assets: Record<string, Image
       if (node.prototype.variableModeId !== undefined && typeof node.prototype.variableModeId !== 'string') {
         issues.push(`节点 ${key} 的原型变量 Mode 必须是字符串 id`);
       }
+      if (node.prototype.conditionVariableId !== undefined && typeof node.prototype.conditionVariableId !== 'string') {
+        issues.push(`节点 ${key} 的原型条件变量必须是字符串 id`);
+      }
+      if (
+        node.prototype.conditionOperator !== undefined &&
+        !['equals', 'not-equals', 'greater', 'less', 'is-set', 'is-not-set'].includes(String(node.prototype.conditionOperator))
+      ) {
+        issues.push(`节点 ${key} 的原型条件运算符非法`);
+      }
+      if (
+        node.prototype.conditionValue !== undefined &&
+        typeof node.prototype.conditionValue !== 'string' &&
+        typeof node.prototype.conditionValue !== 'number' &&
+        typeof node.prototype.conditionValue !== 'boolean'
+      ) {
+        issues.push(`节点 ${key} 的原型条件值必须是字符串、数字或布尔`);
+      }
       if (node.prototype.trigger !== undefined && !['click', 'hover', 'press', 'mouse-enter', 'mouse-leave', 'mouse-down', 'mouse-up', 'after-delay', 'page-load', 'drag-left', 'drag-right', 'drag-up', 'drag-down', 'key'].includes(String(node.prototype.trigger))) {
         issues.push(`节点 ${key} 的原型触发非法`);
       }

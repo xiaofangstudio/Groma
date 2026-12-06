@@ -354,6 +354,10 @@ export interface PrototypeLink {
   /** set-variable-mode：要切换的变量集合与 Mode。 */
   variableCollectionId?: string;
   variableModeId?: string;
+  /** 条件动作：只有变量满足条件才执行，空 id 表示总是执行。 */
+  conditionVariableId?: string;
+  conditionOperator?: 'equals' | 'not-equals' | 'greater' | 'less' | 'is-set' | 'is-not-set';
+  conditionValue?: string | number | boolean;
 }
 
 export type VariableType = 'color' | 'number' | 'string' | 'boolean';

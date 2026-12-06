@@ -1,0 +1,121 @@
+import { describe, expect, it } from 'vitest';
+import { createDoc } from './doc';
+import { prototypeConditionPasses } from './prototypeCondition';
+import { applyVariableValue } from './variables';
+import { validateDoc } from './schema';
+import type { GromaDoc } from './types';
+
+function conditionDoc(): GromaDoc {
+  const doc = createDoc('条件', 800, 600);
+  doc.variables = {
+    theme: {
+      id: 'theme',
+      name: '主题',
+      modes: [{ id: 'light', name: 'Light' }],
+      defaultModeId: 'light',
+      variables: {
+        role: {
+          id: 'role',
+          name: '角色',
+          type: 'string',
+          collectionId: 'theme',
+          values: { light: 'guest' },
+        },
+        age: {
+          id: 'age',
+          name: '年龄',
+          type: 'number',
+          collectionId: 'theme',
+          values: { light: 18 },
+        },
+        paid: {
+          id: 'paid',
+          name: '已付款',
+          type: 'boolean',
+          collectionId: 'theme',
+          values: { light: false },
+        },
+        empty: {
+          id: 'empty',
+          name: '空值',
+          type: 'string',
+          collectionId: 'theme',
+          values: { light: '' },
+        },
+      },
+    },
+  };
+  return doc;
+}
+
+describe('原型条件', () => {
+  it('没有条件变量时总是通过', () => {
+    const doc = conditionDoc();
+    expect(prototypeConditionPasses(doc, { targetId: 'a' })).toBe(true);
+  });
+
+  it('字符串等于与不等于', () => {
+    const doc = conditionDoc();
+    expect(prototypeConditionPasses(doc, { targetId: 'a', conditionVariableId: 'role', conditionOperator: 'equals', conditionValue: 'guest' })).toBe(true);
+    expect(prototypeConditionPasses(doc, { targetId: 'a', conditionVariableId: 'role', conditionOperator: 'equals', conditionValue: 'admin' })).toBe(false);
+    expect(prototypeConditionPasses(doc, { targetId: 'a', conditionVariableId: 'role', conditionOperator: 'not-equals', conditionValue: 'admin' })).toBe(true);
+  });
+
+  it('数字比较与布尔值', () => {
+    const doc = conditionDoc();
+    expect(prototypeConditionPasses(doc, { targetId: 'a', conditionVariableId: 'age', conditionOperator: 'greater', conditionValue: 16 })).toBe(true);
+    expect(prototypeConditionPasses(doc, { targetId: 'a', conditionVariableId: 'age', conditionOperator: 'less', conditionValue: 18 })).toBe(false);
+    expect(prototypeConditionPasses(doc, { targetId: 'a', conditionVariableId: 'paid', conditionOperator: 'equals', conditionValue: false })).toBe(true);
+    expect(prototypeConditionPasses(doc, { targetId: 'a', conditionVariableId: 'paid', conditionOperator: 'equals', conditionValue: true })).toBe(false);
+  });
+
+  it('已有值 / 没有值与失效变量', () => {
+    const doc = conditionDoc();
+    expect(prototypeConditionPasses(doc, { targetId: 'a', conditionVariableId: 'role', conditionOperator: 'is-set' })).toBe(true);
+    expect(prototypeConditionPasses(doc, { targetId: 'a', conditionVariableId: 'empty', conditionOperator: 'is-not-set' })).toBe(true);
+    expect(prototypeConditionPasses(doc, { targetId: 'a', conditionVariableId: 'missing', conditionOperator: 'is-set' })).toBe(false);
+  });
+
+  it('设置变量后条件从未通过变为通过', () => {
+    const doc = conditionDoc();
+    const link = { targetId: 'a', conditionVariableId: 'step', conditionOperator: 'greater' as const, conditionValue: 100 };
+    doc.variables = {
+      membership: {
+        id: 'membership',
+        name: '会员',
+        modes: [{ id: 'mode-1', name: '默认' }],
+        defaultModeId: 'mode-1',
+        variables: {
+          step: { id: 'step', name: '成长值', type: 'number', collectionId: 'membership', values: { 'mode-1': 0 } },
+        },
+      },
+    };
+    doc.variableModes = { membership: 'mode-1' };
+    expect(prototypeConditionPasses(doc, link)).toBe(false);
+    const next = applyVariableValue(doc, 'step', 140);
+    expect(next).not.toBeNull();
+    if (!next) throw new Error('expected variable update');
+    expect(prototypeConditionPasses(next, link)).toBe(true);
+  });
+
+  it('schema 接受条件字段并拒绝非法运算符', () => {
+    const doc = conditionDoc();
+    doc.nodes[doc.pages[0].rootId].prototype = {
+      targetId: '',
+      action: 'back',
+      conditionVariableId: 'role',
+      conditionOperator: 'equals',
+      conditionValue: 'guest',
+    };
+    expect(validateDoc(doc).ok).toBe(true);
+    doc.nodes[doc.pages[0].rootId].prototype = {
+      targetId: '',
+      action: 'back',
+      conditionOperator: 'starts-with' as never,
+    };
+    const invalid = validateDoc(doc);
+    expect(invalid.ok).toBe(false);
+    if (invalid.ok) throw new Error('expected invalid condition');
+    expect(invalid.errors.join(' ')).toContain('原型条件运算符非法');
+  });
+});

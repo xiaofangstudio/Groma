@@ -1,3 +1,5 @@
+> P0 补充（2026-12-06 14:04）：补 G03/K07「原型条件动作」。`PrototypeLink` 新增 `conditionVariableId / conditionOperator / conditionValue`，任意原型动作执行前先判断变量：等于 / 不等于 / 大于 / 小于 / 已有值 / 没有值；数字按数值比较，布尔按真值，颜色与文本按字符串比较，空字符串视为「没有值」；变量不存在或取值无效时动作直接不执行，不弹提示。右栏「条件」段可把任意交互从「总是执行」切成「仅当某变量满足条件」，按变量类型给布尔下拉或文本 / 数字 / 色值输入，并可直接清回总是执行。真实 EXE `原型条件验收.groma`：访客首页「打开会员内容」条件为 `成长值 > 100`，演示初始成长值 0，点击后仍停在访客首页（1/2）；点「模拟开通会员 +140」后成长条由透明变满、再点同一按钮进入会员内容（2/2）；条件面板同时读到「会员 / 成长值（数值）」「大于」「100」与拦截说明，截图 `shots/final-proto-condition.png`、`shots/final-proto-condition-runtime.png`。`npx tsc --noEmit` 通过；`npx vitest run --exclude src/bench/foundation.bench.test.ts --maxWorkers=2` **79 文件 / 558 tests 全绿**（prototypeCondition.test 6 例：无/有变量、字符串、数字、布尔、is-set/is-not-set、设置变量后由假变真、schema 非法运算符）。EXE 3,920,384 B（13:54:54）；安装包 1,619,394 B；JS `index-DoRYu8ow.js` 1,046,023 B、CSS `index-Cb8Zp9Qr.css` 156,565 B。边界：只有单条 if 判断，没有 else / elseif、循环、逻辑与或、表达式；条件只包住一次动作，不改变动作本身的参数；变量更新只作用于本次演示，退出即丢弃；条件面板按变量 id 存值，变量被删除后交互会被判为不通过。
+>
 > P0 补充（2026-12-06 13:47）：补 H04/K05「本地 Code Connect」。主组件新增 `codeConnect` 数据：框架（React / Vue / SwiftUI / HTML）、组件名、文件路径、代码模板；模板用 `{{属性名}}` 引用组件属性，实例按当前覆盖值实时填充，子层与嵌套实例从最近主组件继承。右栏新增 Code Connect 段：主组件可连接、编辑、断开、复制；实例与实例子层只读显示当前代码，标注「已按当前实例属性填充」，模板里出现未知占位符会给出警告。schema 只允许主组件保存，组件名 ≤80、路径 ≤300、模板 1–4000 字。真实 EXE `CodeConnect验收.groma`：主组件 PrimaryButton 映射 `src/components/PrimaryButton.tsx`，模板 `<PrimaryButton label="{{标签}}" tone="primary" />`；选中实例时右栏显示 REACT、组件名与代码 `<PrimaryButton label="去支付" tone="primary" />`，点复制后按钮变「已复制」，系统剪贴板读回同一串代码；主组件编辑表单四个字段与「标签」属性胶囊正常，保存后预览回到默认值 `<PrimaryButton label="立即开始" ... />`，截图 `shots/final-code-connect.png`。`npx tsc --noEmit` 通过；`npx vitest run --exclude src/bench/foundation.bench.test.ts --maxWorkers=2` **78 文件 / 552 tests 全绿**（codeConnect.test 4 例：实例填充、子层继承、未知占位符、schema 拒绝）。EXE 3,919,872 B（13:49:20）；安装包 1,619,073 B；JS `index-Dqilr7gS.js` 1,042,392 B、CSS `index-Cb8Zp9Qr.css` 156,565 B。边界：只做本地模板替换，不解析真实源文件、不读 Storybook、不校验代码能否编译；模板替换是纯文本，不做转义或类型检查；文件路径仅展示与复制，不检查文件是否存在；断开映射只删主组件字段，已复制出去的代码不受影响。
 >
 > P0 补充（2026-12-06 13:36）：补 E02/C07「画布内双击文本编辑」。文本工具之外，移动工具双击任意文本节点直接在原位弹出编辑框：编辑框按节点绝对位置、旋转、字号、行高、字距、对齐与填充色还原，原文字在画布层临时隐藏避免重影；输入走 `beginTransaction` + `updateSilent`，自动布局逐帧重排、画板 Hug 实时变化；Esc 还原全文并结束事务，Ctrl+Enter 或失焦提交，整段输入合并成一步撤销。真实 EXE `画布文本编辑验收.groma`：双击 220 宽正文，编辑框中现有全文即全选；一次性换成 86 字新文案，**焦点仍在画布编辑框内**正文 H 从 232.4 实时变为 181.2、画板底边同步上移，右栏 H 同步显示 181.2，选择框与缩放手柄隐藏，截图 `shots/final-inline-text.png`。`npx tsc --noEmit` 通过；`npx vitest run --exclude src/bench/foundation.bench.test.ts --maxWorkers=2` **77 文件 / 548 tests 全绿**。EXE 3,918,336 B（13:35:39）；安装包 1,617,023 B；JS `index-DvSKzj-c.js` 1,035,628 B、CSS `index-CSr3ngfG.css` 154,043 B。边界：编辑框按轴对齐包围盒定位，旋转文本的编辑框会整体旋转但光标命中仍按未旋转框；暂不支持选区内多个文本同时编辑、画布内富文本片段、拼写检查或输入法候选窗跟随；实例内文本仍走既有覆盖链路，未单独做属性面板提示。
@@ -230,7 +232,7 @@
 | --- | --- | --- | --- | --- | --- |
 | G01 | 交互连接 | Trigger + Action + Destination；点击/拖拽/悬停/按键/定时/页面加载 | ◐ 原型一期起支持 click / hover / press / mouse-enter / mouse-leave / mouse-down / mouse-up / after-delay / page-load / drag-left / drag-right / drag-up / drag-down / key 多种触发与目标画板热区；页面加载在进入画板后自动执行一次；未做可视化连线 | 连线 UI | P2 |
 | G02 | Overlay / Swap / Scroll | 浮层、替换、滚动到、返回 | ✅ 导航、返回、打开/交换/关闭浮层、滚动到、切换变体、设置变量、切换变量模式均落地；浮层位置/遮罩/点击外部关闭可用 | 连线可视化 | P2 |
-| G03 | 变量/条件/表达式 | Set variable、if/else、loop | ◐ Set variable 与切换变量模式已落地（只影响本次演示、不改工程）；if/else、loop、表达式未做 | 条件与循环 | P2 |
+| G03 | 变量/条件/表达式 | Set variable、if/else、loop | ◐ Set variable、切换变量模式与单条 if 条件已落地（只影响本次演示、不改工程）；else/elseif、loop、表达式未做 | 条件分支与循环 | P2 |
 | G04 | 转场 | Instant/Dissolve/Move/Slide/Push/Smart Animate、时长/缓动 | ✅ 五类基础转场 + Smart Animate 按图层匹配，方向/时长可调，真实演示通过 | 自定义缓动曲线 | P2 |
 | G05 | 演示 | Present、设备框、多起点、录屏、分享 | ◐ 本地演示一期：顶栏/右栏“演示”入口、画板长边 1600 内栅格化、透明热区、返回栈、Esc；无设备框/录屏/分享 | 设备框与本地 HTML 分享 | P3 |
 
@@ -276,7 +278,7 @@
 | K04 | 本地插件沙箱 | Figma Plugin API | 扩展能力但不依赖社区市场 | ○ | 命令面板 + 独立插件窗口 | P2 |
 | K05 | 代码组件映射 | Figma Code Connect / Storybook | 设计组件直接对应真实代码 | ◐ 2026-12-06 与 H04 同一套本地映射：选中主组件可编辑映射与模板，选中实例或实例子层显示按当前属性填充的代码并复制；模板占位符可点属性胶囊插入 | 真实源文件解析、Storybook 导入 | P2 |
 | K06 | 局域网无账号协作 | tldraw / Penpot 自托管 | 小团队不想上云 | ○ | 顶栏在线状态；不新增协作面板 | 远期 |
-| K07 | 高级原型逻辑 | ProtoPie / Framer | 条件、变量、真实数据 | ○ | Prototype 页签内渐进披露 | P3 |
+| K07 | 高级原型逻辑 | ProtoPie / Framer | 条件、变量、真实数据 | ◐ 已有变量设置 / 切换模式与单条 if 条件，演示内可做阈值门禁；else、循环、表达式与真实数据源未做 | 条件分支、循环与数据源 | P3 |
 | K08 | 矢量动效时间线 | Rive / AE | 图标、加载、交互动效 | ○ | 独立 Motion 模式，不塞 Design 右栏 | P3 |
 | K09 | 3D / 视频 | Spline / AE | 视觉表现强，但不是 UI 主链路 | — 现有产品红线 | 独立产品，不进 Groma | 不排期 |
 | K10 | AI 辅助 | Figma AI / Galileo 等 | 生成/整理/检查 | ? 与工作室红线冲突 | 即使做也只进命令面板侧车 | 待决 |
