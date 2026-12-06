@@ -8,6 +8,7 @@ mkdirSync(`${root}/snapshots`, { recursive: true });
 const scene = JSON.parse(readFileSync('C:/Users/ASUS/Documents/Groma/间距验收.groma/scene.json', 'utf8'));
 scene.name = '内阴影验收';
 scene.nodes['frame-1'].name = '内阴影验收';
+scene.nodes['frame-1'].link = 'https://github.com/xiaofang/groma/issues/42';
 scene.nodes['cell-1'].name = '内阴影方块';
 scene.nodes['cell-1'].cornerRadius = 28;
 scene.nodes['cell-1'].effects = [

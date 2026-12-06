@@ -144,6 +144,12 @@ export async function exportTextFile(
   return invoke<string>('groma_export_file', { id, suggestedName, extension: format, payload });
 }
 
+/** 用系统浏览器打开 http(s)/mailto 链接；桌面端才可用。 */
+export async function openUrl(url: string): Promise<void> {
+  if (!isDesktop()) throw new Error('当前不在桌面端，无法打开链接');
+  await invoke('groma_open_url', { url });
+}
+
 /** 把工程 assets 原图复制到 exports/assets，返回目录与文件数。 */
 export async function exportAssets(id: string): Promise<{ dir: string; count: number }> {
   if (!isDesktop()) throw new Error('当前不在桌面端，无法导出资产');

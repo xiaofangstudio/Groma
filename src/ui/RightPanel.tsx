@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { editor, useEditor } from '../state/editor';
 import { getAssetDataUrl, getImageProjectId, importImageAsset } from '../io/images';
-import { exportTextFile, loadProject } from '../io/project';
+import { exportTextFile, loadProject, openUrl } from '../io/project';
 import { styleTokensCss, styleTokensJson } from '../io/tokens';
 import type { AutoLayout, BlendMode, ComponentProperty, Constraints, Effect, GromaDoc, OverlaySettings, LayoutAlign, LayoutGrid, LayoutJustify, Paint, PaintStop, SceneNode, StrokeAlign, StrokeCap, StrokeJoin, StyleKind } from '../core/types';
 import { defaultAutoLayout, supportsAutoLayout } from '../core/autoLayout';
@@ -595,7 +595,17 @@ function NameField({ node }: { node: SceneNode }) {
   );
 }
 
-function LinkField({ node, disabled }: { node: SceneNode; disabled?: boolean }) {
+function LinkField({
+  node,
+  disabled,
+  label = '链接',
+  placeholder = 'https://example.com',
+}: {
+  node: SceneNode;
+  disabled?: boolean;
+  label?: string;
+  placeholder?: string;
+}) {
   const [draft, setDraft] = useState(node.link ?? '');
   const [invalid, setInvalid] = useState(false);
   const skip = useRef(false);
@@ -630,14 +640,14 @@ function LinkField({ node, disabled }: { node: SceneNode; disabled?: boolean }) 
 
   return (
     <div className={`link-field${invalid ? ' is-invalid' : ''}`}>
-      <span className="link-field-label">链接</span>
+      <span className="link-field-label">{label}</span>
       <input
         className="field-input link-input"
         value={draft}
-        placeholder="https://example.com"
+        placeholder={placeholder}
         spellCheck={false}
         disabled={disabled}
-        aria-label="文本链接"
+        aria-label={label}
         onChange={(e) => {
           setDraft(e.target.value);
           setInvalid(false);
@@ -653,6 +663,23 @@ function LinkField({ node, disabled }: { node: SceneNode; disabled?: boolean }) 
           }
         }}
       />
+      {node.link ? (
+        <button
+          type="button"
+          className="link-clear"
+          title="用系统浏览器打开"
+          disabled={disabled}
+          onClick={() => {
+            openUrl(node.link!).catch((error: unknown) =>
+              window.dispatchEvent(new CustomEvent('groma:toast', {
+                detail: `打开链接失败：${error instanceof Error ? error.message : String(error)}`,
+              })),
+            );
+          }}
+        >
+          打开
+        </button>
+      ) : null}
       {node.link ? (
         <button
           type="button"
@@ -3782,6 +3809,8 @@ function FrameInspector({ node }: { node: SceneNode }) {
           }
         />
         <p className="ins-note">状态徽标只显示在画布右上角，用于交接标记，不会进入导出文件。</p>
+        <LinkField node={node} disabled={node.locked} label="Issue 链接" placeholder="https://github.com/…/issues/1" />
+        <p className="ins-note">Issue 链接只存在工程里，点「打开」用系统浏览器查看。</p>
       </section>
 
       <ComponentSection key={node.id} node={node} />

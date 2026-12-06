@@ -810,6 +810,32 @@ fn groma_export_file(
     Ok(path.to_string_lossy().to_string())
 }
 
+/** 只允许 http(s)/mailto 链接交给系统浏览器，拒绝本地路径与命令行注入。 */
+#[tauri::command]
+fn groma_open_url(url: String) -> Result<(), String> {
+    let trimmed = url.trim();
+    if trimmed.len() > 2048 {
+        return Err("链接过长".to_string());
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    if !(lower.starts_with("https://") || lower.starts_with("http://") || lower.starts_with("mailto:")) {
+        return Err("只支持 http(s):// 或 mailto: 链接".to_string());
+    }
+    if trimmed.chars().any(|c| c.is_control()) {
+        return Err("链接包含非法字符".to_string());
+    }
+    #[cfg(target_os = "windows")]
+    Command::new("rundll32")
+        .args(["url.dll,FileProtocolHandler", trimmed])
+        .spawn()
+        .map_err(|e| format!("打开链接失败：{e}"))?;
+    #[cfg(target_os = "macos")]
+    Command::new("open").arg(trimmed).spawn().map_err(|e| format!("打开链接失败：{e}"))?;
+    #[cfg(all(unix, not(target_os = "macos")))]
+    Command::new("xdg-open").arg(trimmed).spawn().map_err(|e| format!("打开链接失败：{e}"))?;
+    Ok(())
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ExportedAssets {
@@ -1380,6 +1406,7 @@ fn main() {
             groma_write_asset,
             groma_read_asset,
             groma_read_text_file,
+            groma_open_url,
             groma_open_in_app,
             groma_read_handoff_image,
             groma_list_snapshots,
