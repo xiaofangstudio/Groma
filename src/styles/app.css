@@ -830,7 +830,7 @@ kbd {
 
 .component-library-tabs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 4px;
   padding: 7px 8px 0;
 }

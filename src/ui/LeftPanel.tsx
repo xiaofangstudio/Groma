@@ -4,6 +4,8 @@ import { childrenOf, countArtboards } from '../core/doc';
 import { searchPageNodes, type NodeSearchHit } from '../core/search';
 import { libraryComponents } from '../core/variants';
 import { externalComponents, type ExternalComponent } from '../core/library';
+import { externalStyles, type ExternalStyle } from '../core/styleLibrary';
+import { STYLE_KIND_LABEL } from '../core/styles';
 import { listProjects, loadProject } from '../io/project';
 import type { GromaDoc, NodeType, Page, SceneNode } from '../core/types';
 import { PageThumbnail } from './PageThumbnail';import { copySelectionPng, copySelectionSvg } from './copyExport';
@@ -282,12 +284,15 @@ export function LeftPanel() {
   const [searchActive, setSearchActive] = useState(0);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [libraryQuery, setLibraryQuery] = useState('');
-  const [libraryTab, setLibraryTab] = useState<'local' | 'external'>('local');
+  const [libraryTab, setLibraryTab] = useState<'local' | 'external' | 'styles'>('local');
   const [externalItems, setExternalItems] = useState<ExternalComponent[]>([]);
   const [externalStatus, setExternalStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  const [styleItems, setStyleItems] = useState<ExternalStyle[]>([]);
+  const [styleStatus, setStyleStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const [libraryNotice, setLibraryNotice] = useState('');
   const externalDocs = useRef(new Map<string, GromaDoc>());
   const externalCache = useRef(new Map<string, { stamp: number; items: ExternalComponent[] }>());
+  const styleCache = useRef(new Map<string, { stamp: number; items: ExternalStyle[] }>());
   const pageRows = useRef(new Map<string, HTMLDivElement>());
   const pageListRef = useRef<HTMLDivElement>(null);
   const suppressClickRef = useRef<string | null>(null);
@@ -338,6 +343,15 @@ export function LeftPanel() {
     );
   }, [externalItems, libraryQuery]);
   const importableCount = externalItems.filter((item) => item.transferable).length;
+  const styleFiltered = useMemo(() => {
+    const query = libraryQuery.trim().toLowerCase();
+    if (!query) return styleItems;
+    return styleItems.filter((item) =>
+      [item.style.name, item.projectName, STYLE_KIND_LABEL[item.style.kind]].some((value) =>
+        value.toLowerCase().includes(query),
+      ),
+    );
+  }, [styleItems, libraryQuery]);
 
   useEffect(() => {
     if (!libraryOpen || libraryTab !== 'external') return;
@@ -389,6 +403,57 @@ export function LeftPanel() {
     };
   }, [libraryOpen, libraryTab, s.projectId]);
 
+  useEffect(() => {
+    if (!libraryOpen || libraryTab !== 'styles') return;
+    let alive = true;
+    setStyleStatus('loading');
+    setLibraryNotice('');
+    const currentId = s.projectId;
+    listProjects()
+      .then((entries) => {
+        const others = entries
+          .filter((entry) => entry.id !== currentId)
+          .sort((a, b) => b.updatedAt - a.updatedAt)
+          .slice(0, 12);
+        return Promise.allSettled(
+          others.map(async (entry) => {
+            const cached = styleCache.current.get(entry.id);
+            if (cached && cached.stamp === entry.updatedAt) return cached.items;
+            const doc = externalDocs.current.get(entry.id) ?? (await loadProject(entry.id));
+            externalDocs.current.set(entry.id, doc);
+            const items = externalStyles(doc, entry.id, entry.name);
+            styleCache.current.set(entry.id, { stamp: entry.updatedAt, items });
+            return items;
+          }),
+        );
+      })
+      .then((results) => {
+        if (!alive) return;
+        const groups = results.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []));
+        const failed = results.length - groups.length;
+        setStyleItems(
+          groups
+            .flat()
+            .sort(
+              (a, b) =>
+                a.projectName.localeCompare(b.projectName, 'zh-Hans-CN') ||
+                a.style.name.localeCompare(b.style.name, 'zh-Hans-CN'),
+            ),
+        );
+        setStyleStatus('ready');
+        if (failed > 0) setLibraryNotice(`已跳过 ${failed} 个无法读取的工程`);
+      })
+      .catch((err) => {
+        if (!alive) return;
+        setStyleItems([]);
+        setStyleStatus('error');
+        setLibraryNotice(err instanceof Error ? err.message : '读取本机样式失败');
+      });
+    return () => {
+      alive = false;
+    };
+  }, [libraryOpen, libraryTab, s.projectId]);
+
   async function importExternalComponent(item: ExternalComponent) {
     if (!item.transferable) {
       setLibraryNotice(`「${item.name}」含${item.issues.join('、')}，跨工程导入会丢失引用`);
@@ -411,6 +476,15 @@ export function LeftPanel() {
       closeLibrary(false);
     } catch (err) {
       setLibraryNotice(err instanceof Error ? err.message : '导入失败');
+    }
+  }
+
+  function importExternalStyle(item: ExternalStyle) {
+    try {
+      editor.importStyle(item.style);
+      setLibraryNotice(`已导入「${item.style.name}」· ${item.projectName}`);
+    } catch (err) {
+      setLibraryNotice(err instanceof Error ? err.message : '导入样式失败');
     }
   }
 
@@ -887,8 +961,8 @@ export function LeftPanel() {
           <button
             ref={libraryButtonRef}
             className={`icon-btn${libraryOpen ? ' is-active' : ''}`}
-            title="组件库"
-            aria-label="组件库"
+            title="资源库：组件与样式"
+            aria-label="资源库：组件与样式"
             aria-expanded={libraryOpen}
             onClick={() => (libraryOpen ? closeLibrary(true) : openLibrary())}
           >
@@ -916,7 +990,7 @@ export function LeftPanel() {
           ref={libraryPopRef}
           className="page-search component-library"
           role="dialog"
-          aria-label="本地组件库"
+          aria-label="本地资源库"
           onKeyDown={(e) => {
             if (e.key === 'Escape') {
               e.preventDefault();
@@ -949,6 +1023,18 @@ export function LeftPanel() {
             >
               本机库 <em>{externalStatus === 'ready' ? importableCount : ''}</em>
             </button>
+            <button
+              className={`component-library-tab${libraryTab === 'styles' ? ' is-active' : ''}`}
+              role="tab"
+              aria-selected={libraryTab === 'styles'}
+              onClick={() => {
+                setLibraryTab('styles');
+                setLibraryQuery('');
+                setLibraryNotice('');
+              }}
+            >
+              本机样式 <em>{styleStatus === 'ready' ? styleItems.length : ''}</em>
+            </button>
           </div>
           <div className="page-search-head">
             <IconComponent size={13} />
@@ -956,7 +1042,13 @@ export function LeftPanel() {
               ref={libraryInput}
               className="page-search-input"
               value={libraryQuery}
-              placeholder={libraryTab === 'local' ? '搜索组件名或页面' : '搜索工程、组件或页面'}
+              placeholder={
+                libraryTab === 'local'
+                  ? '搜索组件名或页面'
+                  : libraryTab === 'external'
+                    ? '搜索工程、组件或页面'
+                    : '搜索工程、样式或类目'
+              }
               aria-label="搜索组件"
               spellCheck={false}
               onChange={(e) => setLibraryQuery(e.target.value)}
@@ -989,6 +1081,36 @@ export function LeftPanel() {
                       </span>
                     </span>
                     <span className="page-search-page">{item.instanceCount} 实例</span>
+                  </button>
+                ))
+              )
+            ) : libraryTab === 'styles' ? (
+              styleStatus === 'loading' ? (
+                <div className="page-search-hint">正在读取本机样式…</div>
+              ) : styleStatus === 'error' ? (
+                <div className="page-search-hint">{libraryNotice || '读取本机样式失败'}</div>
+              ) : styleFiltered.length === 0 ? (
+                <div className="page-search-hint">
+                  {libraryQuery.trim() ? '没有匹配的样式' : '其他工程里还没有命名样式'}
+                </div>
+              ) : (
+                styleFiltered.map((item) => (
+                  <button
+                    key={`${item.projectId}:${item.style.id}`}
+                    className="page-search-row component-library-row"
+                    role="option"
+                    aria-selected={false}
+                    title={`${item.projectName} / ${STYLE_KIND_LABEL[item.style.kind]} / ${item.style.name}`}
+                    onClick={() => importExternalStyle(item)}
+                  >
+                    <IconComponent size={14} />
+                    <span className="page-search-main">
+                      <span className="page-search-name">{item.style.name}</span>
+                      <span className="page-search-path">
+                        {item.projectName} · {STYLE_KIND_LABEL[item.style.kind]}
+                      </span>
+                    </span>
+                    <span className="component-library-badge is-ready">导入</span>
                   </button>
                 ))
               )
@@ -1034,7 +1156,7 @@ export function LeftPanel() {
             )}
           </div>
           <div className="page-search-foot">
-            {libraryNotice && libraryTab === 'external' ? (
+            {libraryNotice && libraryTab !== 'local' ? (
               <span className="component-library-notice" title={libraryNotice}>
                 {libraryNotice}
               </span>
@@ -1042,7 +1164,9 @@ export function LeftPanel() {
               <span>
                 {libraryTab === 'local'
                   ? `${libraryItems.length} 个主组件 · 本工程`
-                  : `${importableCount} 个可导入 · 最近 12 个工程`}
+                  : libraryTab === 'external'
+                    ? `${importableCount} 个可导入 · 最近 12 个工程`
+                    : `${styleItems.length} 个命名样式 · 最近 12 个工程`}
               </span>
             )}
             <span className="page-search-kbd">

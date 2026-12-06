@@ -1325,6 +1325,22 @@ describe('editor 命令与历史', () => {
     expect(getState().doc.styleOrder).toEqual(ids);
   });
 
+  it('从样式库导入换新 id、同名加副本且可撤销', () => {
+    const frameId = getState().doc.nodes[rootId()].children[0];
+    const nodeId = editor.addNode({ type: 'rect', parentId: frameId, x: 0, y: 0, w: 100, h: 100 });
+    const localId = editor.createStyle('fill', nodeId);
+    const local = getState().doc.styles?.[localId!];
+    expect(local).toBeTruthy();
+    const importedId = editor.importStyle(local!);
+    expect(importedId).not.toBe(localId);
+    const imported = getState().doc.styles?.[importedId];
+    expect(imported?.name).toBe(`${local!.name} 副本`);
+    expect(getState().doc.styleOrder?.at(-1)).toBe(importedId);
+    expect(getState().doc.nodes[nodeId].styleRefs?.fill).toBe(localId);
+    editor.undo();
+    expect(getState().doc.styles?.[importedId]).toBeUndefined();
+  });
+
   it('loadDoc 恢复上次当前页与页级视口，非法页回退第一页', () => {
     editor.setCanvasSize(1000, 800);
     const page1 = getState().pageId;

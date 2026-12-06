@@ -12,6 +12,7 @@ import {
 } from '../core/pages';
 import type { CodeConnect, CommentThread, ComponentNumericField, ComponentProperty, GromaDoc, Guide, ImageAsset, InstanceOverride, LibrarySource, NodeType, OverlaySettings, Paint, PathAnchor, PrototypeLink, Rect, SceneNode, Stroke, Style, StyleKind, VariableType } from '../core/types';
 import { canCreateStyle, orderedStyleIds, styleApplyPatch, styleFromNode, styleName, styleValuesPatch } from '../core/styles';
+import { importedStyleName } from '../core/styleLibrary';
 import { clampScale, fitRect, zoomAt, type Viewport } from '../core/viewport';
 import type { ProjectUiState } from './project-ui';
 import type { ImportedNode, SvgImport } from '../io/importSvg';
@@ -1250,6 +1251,25 @@ export const editor = {
       styles: { ...(state.doc.styles ?? {}), [styleId]: style },
       styleOrder: [...orderedStyleIds(state.doc).filter((id) => id !== styleId), styleId],
       nodes: { ...state.doc.nodes, [node.id]: { ...node, styleRefs: refs } },
+    };
+    set((s) => ({
+      ...s,
+      doc: after,
+      past: [...s.past, { kind: 'doc', beforeDoc: s.doc, afterDoc: after } as HistoryEntry].slice(-200),
+      future: [],
+    }));
+    return styleId;
+  },
+
+  /** 从本机样式库整条导入：换新 id、同名同类型追加「副本」，不自动绑定任何图层。 */
+  importStyle(style: Style): string {
+    styleSeq += 1;
+    const styleId = `style-${Date.now().toString(36)}-${styleSeq}`;
+    const next: Style = { ...style, id: styleId, name: importedStyleName(state.doc, style) };
+    const after: GromaDoc = {
+      ...state.doc,
+      styles: { ...(state.doc.styles ?? {}), [styleId]: next },
+      styleOrder: [...orderedStyleIds(state.doc), styleId],
     };
     set((s) => ({
       ...s,
