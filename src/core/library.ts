@@ -60,8 +60,16 @@ export function externalComponents(doc: GromaDoc, projectId: string, projectName
 
 export type ComponentSourceState = 'same' | 'changed' | 'source-updated' | 'missing' | 'blocked';
 
-/** 只比较会随来源更新的内容：id、父级、库来源和根节点位置都是本地坐标。 */
-function comparableSubtree(doc: GromaDoc, id: string, root: boolean): unknown {
+/**
+ * 只比较会随来源更新的内容：id、父级、库来源和根节点位置都是本地坐标。
+ * 导入时样式会换成本工程 id，比较前按 librarySource.styleMap 还原成来源 id。
+ */
+function comparableSubtree(
+  doc: GromaDoc,
+  id: string,
+  root: boolean,
+  styleBack?: Record<string, string>,
+): unknown {
   const node = doc.nodes[id];
   if (!node) return null;
   const copy: Partial<typeof node> = { ...node };
@@ -71,11 +79,21 @@ function comparableSubtree(doc: GromaDoc, id: string, root: boolean): unknown {
   delete copy.locked;
   delete copy.libraryPublication;
   delete copy.libraryVersions;
+  if (styleBack && copy.styleRefs) {
+    const refs = { ...copy.styleRefs };
+    for (const kind of Object.keys(refs) as Array<keyof typeof refs>) {
+      const current = refs[kind];
+      if (!current) continue;
+      const sourceId = styleBack[current];
+      if (sourceId) refs[kind] = sourceId;
+    }
+    copy.styleRefs = refs;
+  }
   return {
     ...copy,
     x: root ? 0 : node.x,
     y: root ? 0 : node.y,
-    children: node.children.map((childId) => comparableSubtree(doc, childId, false)),
+    children: node.children.map((childId) => comparableSubtree(doc, childId, false, styleBack)),
   };
 }
 
@@ -97,8 +115,17 @@ export function componentSourceState(
   const sourceVersion = sourceRoot.libraryPublication?.version ?? 0;
   const localVersion = target.librarySource.version ?? 0;
   if (sourceVersion > localVersion) return 'source-updated';
-  const a = JSON.stringify(comparableSubtree(doc, targetId, true));
+  const a = JSON.stringify(
+    comparableSubtree(doc, targetId, true, reverseStyleMap(target.librarySource.styleMap)),
+  );
   const b = JSON.stringify(comparableSubtree(sourceDoc, sourceId, true));
   return a === b ? 'same' : 'changed';
+}
+
+function reverseStyleMap(map: Record<string, string> | undefined): Record<string, string> | undefined {
+  if (!map) return undefined;
+  const out: Record<string, string> = {};
+  for (const [sourceId, localId] of Object.entries(map)) out[localId] = sourceId;
+  return out;
 }
 

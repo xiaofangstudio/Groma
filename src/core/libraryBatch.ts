@@ -1,5 +1,7 @@
-import type { GromaDoc } from './types';
+import type { GromaDoc, NodeType } from './types';
 import type { CommandResult } from './commands';
+import { refreshComponentFromDoc, syncInstancesOfMaster } from './commands';
+import { componentSourceState } from './library';
 import { componentSnapshot, publishVersion, subtreeFingerprint } from './libraryHistory';
 
 export interface PublishCandidate {
@@ -47,4 +49,66 @@ export function publishAllToLibrary(
     published.push(item.id);
   }
   return { doc: next, published };
+}
+
+export interface SourceUpdateCandidate {
+  id: string;
+  name: string;
+  projectId: string;
+  projectName: string;
+  version: number;
+  sourceVersion: number;
+}
+
+/** 当前工程里、来源工程已发布新版本且可以整体替换的导入主组件。 */
+export function sourceUpdateCandidates(
+  doc: GromaDoc,
+  sources: Map<string, GromaDoc>,
+): SourceUpdateCandidate[] {
+  const out: SourceUpdateCandidate[] = [];
+  for (const node of Object.values(doc.nodes)) {
+    if (!node.isComponent || node.type !== 'frame' || !node.librarySource) continue;
+    const source = sources.get(node.librarySource.projectId);
+    if (!source) continue;
+    if (componentSourceState(doc, node.id, source, node.librarySource.nodeId) !== 'source-updated') continue;
+    out.push({
+      id: node.id,
+      name: node.name,
+      projectId: node.librarySource.projectId,
+      projectName: node.librarySource.projectName,
+      version: node.librarySource.version ?? 0,
+      sourceVersion: source.nodes[node.librarySource.nodeId]?.libraryPublication?.version ?? 0,
+    });
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name, 'zh-Hans-CN'));
+}
+
+/**
+ * 批量把来源已发布的导入主组件换成本机最新版本，并同步各自实例。
+ * 只处理来源版本号更高的组件；来源缺失或含外部依赖的组件会被跳过。
+ */
+export function updateAllFromSources(
+  doc: GromaDoc,
+  sources: Map<string, GromaDoc>,
+  makeId: (type: NodeType) => string,
+): CommandResult & { updated: string[]; skipped: string[] } {
+  let next = doc;
+  const updated: string[] = [];
+  const skipped: string[] = [];
+  for (const candidate of sourceUpdateCandidates(next, sources)) {
+    const source = sources.get(candidate.projectId);
+    const target = next.nodes[candidate.id];
+    if (!source || !target?.librarySource) {
+      skipped.push(candidate.id);
+      continue;
+    }
+    try {
+      next = refreshComponentFromDoc(next, candidate.id, source, target.librarySource.nodeId, makeId).doc;
+      next = syncInstancesOfMaster(next, candidate.id, makeId);
+      updated.push(candidate.id);
+    } catch {
+      skipped.push(candidate.id);
+    }
+  }
+  return { doc: next, updated, skipped };
 }

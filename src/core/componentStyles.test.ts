@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyCommand, importComponentFromDoc, refreshComponentFromDoc } from './commands';
 import { createDoc } from './doc';
-import { componentTransferIssues } from './library';
+import { componentTransferIssues, componentSourceState } from './library';
 import type { GromaDoc, SceneNode, Style } from './types';
 
 function rect(id: string, parentId: string, fill: string, styleId?: string): SceneNode {
@@ -68,6 +68,7 @@ describe('跨工程组件样式', () => {
     expect(result.doc.styleOrder).toContain(styleId);
     expect(result.doc.nodes[root.children[0]].styleRefs?.fill).toBe(styleId);
     expect(componentTransferIssues(source, 'card')).not.toContain('命名样式');
+    expect(componentSourceState(result.doc, root.id, source, 'card')).toBe('same');
   });
 
   it('刷新组件复用已导入样式，不再造重复副本', () => {

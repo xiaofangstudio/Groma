@@ -4,7 +4,7 @@ import { childrenOf, countArtboards } from '../core/doc';
 import { searchPageNodes, type NodeSearchHit } from '../core/search';
 import { libraryComponents } from '../core/variants';
 import { externalComponents, type ExternalComponent } from '../core/library';
-import { publishCandidates } from '../core/libraryBatch';
+import { publishCandidates, sourceUpdateCandidates } from '../core/libraryBatch';
 import { externalStyles, type ExternalStyle } from '../core/styleLibrary';
 import { STYLE_KIND_LABEL } from '../core/styles';
 import { listProjects, loadProject } from '../io/project';
@@ -335,6 +335,7 @@ export function LeftPanel() {
     );
   }, [s.doc, libraryQuery]);
   const publishQueue = useMemo(() => publishCandidates(s.doc), [s.doc]);
+  const sourceUpdates = useMemo(() => sourceUpdateCandidates(s.doc, externalDocs.current), [s.doc, externalStatus]);
   const externalFiltered = useMemo(() => {
     const query = libraryQuery.trim().toLowerCase();
     if (!query) return externalItems;
@@ -478,6 +479,27 @@ export function LeftPanel() {
       closeLibrary(false);
     } catch (err) {
       setLibraryNotice(err instanceof Error ? err.message : '导入失败');
+    }
+  }
+
+  async function updateAllExternalComponents() {
+    const projectIds = new Set(
+      Object.values(s.doc.nodes)
+        .filter((node) => node.isComponent && node.librarySource)
+        .map((node) => node.librarySource!.projectId),
+    );
+    const sources = new Map(externalDocs.current);
+    try {
+      for (const projectId of projectIds) {
+        if (sources.has(projectId)) continue;
+        const doc = await loadProject(projectId);
+        externalDocs.current.set(projectId, doc);
+        sources.set(projectId, doc);
+      }
+      const count = editor.updateAllComponentsFromSources(sources);
+      setLibraryNotice(count > 0 ? `已更新 ${count} 个来源组件` : '没有可更新的来源组件');
+    } catch (err) {
+      setLibraryNotice(err instanceof Error ? err.message : '更新来源组件失败');
     }
   }
 
@@ -1185,6 +1207,16 @@ export function LeftPanel() {
                 }}
               >
                 发布全部 {publishQueue.length}
+              </button>
+            ) : null}
+            {libraryTab === 'external' && sourceUpdates.length > 0 ? (
+              <button
+                type="button"
+                className="mini-action component-library-publish"
+                title={`更新 ${sourceUpdates.map((item) => item.name).join('、')}`}
+                onClick={() => void updateAllExternalComponents()}
+              >
+                更新全部 {sourceUpdates.length}
               </button>
             ) : null}
             <span className="page-search-kbd">

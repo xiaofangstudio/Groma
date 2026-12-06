@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { createDoc } from '../core/doc';
 import { applyCommand, collectSubtree, importComponentFromDoc, masterOfEditedNode, publishComponent as publishComponentToLibrary, refreshComponentFromDoc, syncInstancesOfMaster, type NodePatch, type SceneCommand } from '../core/commands';
 import { rollbackVersion as rollbackComponentVersionInDoc } from '../core/libraryHistory';
-import { publishAllToLibrary } from '../core/libraryBatch';
+import { publishAllToLibrary, updateAllFromSources } from '../core/libraryBatch';
 import {
   addPage as addPageToDoc,
   duplicatePage as duplicatePageInDoc,
@@ -3061,6 +3061,23 @@ export const editor = {
       const result = publishAllToLibrary(s.doc);
       if (result.published.length === 0) return s;
       count = result.published.length;
+      return {
+        ...s,
+        doc: result.doc,
+        past: [...s.past, { kind: 'doc', beforeDoc: s.doc, afterDoc: result.doc } as HistoryEntry].slice(-200),
+        future: [],
+      };
+    });
+    return count;
+  },
+
+  /** 批量把来源已发布新版本的导入组件换成本机最新内容，并同步实例；只占一步撤销。 */
+  updateAllComponentsFromSources(sources: Map<string, GromaDoc>): number {
+    let count = 0;
+    set((s) => {
+      const result = updateAllFromSources(s.doc, sources, newNodeId);
+      if (result.updated.length === 0) return s;
+      count = result.updated.length;
       return {
         ...s,
         doc: result.doc,
