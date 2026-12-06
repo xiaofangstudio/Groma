@@ -5513,7 +5513,9 @@ function SelectionColorsSection({ ids }: { ids: string[] }) {
 function MultiInspector({ ids }: { ids: string[] }) {
   const s = useEditor();
   const [gap, setGap] = useState(16);
+  const [alignFrame, setAlignFrame] = useState(false);
   const top = topLevelSelection(s.doc, ids);
+  useEffect(() => setAlignFrame(false), [ids.join('|')]);
   const bounds = selectionBounds(s.doc, ids);
   const parentId = top.length > 0 ? s.doc.nodes[top[0]]?.parentId : null;
   const canGroup =
@@ -5523,6 +5525,8 @@ function MultiInspector({ ids }: { ids: string[] }) {
       const node = s.doc.nodes[id];
       return Boolean(node && node.type !== 'page' && !node.locked && node.parentId === parentId);
     });
+  const parentNode = parentId ? s.doc.nodes[parentId] : null;
+  const canAlignFrame = canGroup && Boolean(parentNode && parentNode.type !== 'page');
   const canVariant =
     top.length >= 2 &&
     Boolean(parentId) &&
@@ -5658,7 +5662,26 @@ function MultiInspector({ ids }: { ids: string[] }) {
       <SelectionColorsSection ids={ids} />
 
       <section className="ins-section">
-        <h3 className="ins-title">对齐</h3>
+        <div className="ins-title-row">
+          <h3 className="ins-title">对齐</h3>
+          {top.length > 1 && (
+            <button
+              type="button"
+              className={`align-scope-toggle${alignFrame && canAlignFrame ? ' is-on' : ''}`}
+              title={
+                canAlignFrame
+                  ? alignFrame
+                    ? '当前相对共同画板对齐，点击改为相对选区'
+                    : '当前相对选区对齐，点击改为相对共同画板'
+                  : '所选图层不在同一画板内'
+              }
+              disabled={!canAlignFrame}
+              onClick={() => setAlignFrame((value) => !value)}
+            >
+              {alignFrame && canAlignFrame ? '相对画板' : '相对选区'}
+            </button>
+          )}
+        </div>
         <div className="align-grid">
           {ALIGN_ACTIONS.map((action) => (
             <button
@@ -5667,7 +5690,11 @@ function MultiInspector({ ids }: { ids: string[] }) {
               title={action.label}
               aria-label={action.label}
               disabled={top.length < 2}
-              onClick={() => editor.alignSelection(action.mode)}
+              onClick={() =>
+                alignFrame && canAlignFrame
+                  ? editor.alignSelectionToFrame(action.mode)
+                  : editor.alignSelection(action.mode)
+              }
             >
               {action.icon}
             </button>

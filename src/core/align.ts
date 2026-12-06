@@ -24,14 +24,24 @@ function deltasFor(doc: GromaDoc, ids: string[], resolve: (id: string) => { dx: 
 export function alignDeltas(doc: GromaDoc, ids: string[], mode: AlignMode): MoveDelta[] {
   const bounds = selectionBounds(doc, ids);
   if (!bounds) return [];
+  return alignToAreaDeltas(doc, ids, bounds, mode);
+}
+
+/** 相对给定矩形（通常是父画板）对齐；多选时让每个图层贴同一画板边。 */
+export function alignToAreaDeltas(
+  doc: GromaDoc,
+  ids: string[],
+  area: { x: number; y: number; w: number; h: number },
+  mode: AlignMode,
+): MoveDelta[] {
   return deltasFor(doc, ids, (id) => {
     const r = absoluteRect(doc, id);
-    if (mode === 'left') return { dx: bounds.x - r.x, dy: 0 };
-    if (mode === 'hcenter') return { dx: bounds.x + bounds.w / 2 - (r.x + r.w / 2), dy: 0 };
-    if (mode === 'right') return { dx: bounds.x + bounds.w - (r.x + r.w), dy: 0 };
-    if (mode === 'top') return { dx: 0, dy: bounds.y - r.y };
-    if (mode === 'vcenter') return { dx: 0, dy: bounds.y + bounds.h / 2 - (r.y + r.h / 2) };
-    return { dx: 0, dy: bounds.y + bounds.h - (r.y + r.h) };
+    if (mode === 'left') return { dx: area.x - r.x, dy: 0 };
+    if (mode === 'hcenter') return { dx: area.x + area.w / 2 - (r.x + r.w / 2), dy: 0 };
+    if (mode === 'right') return { dx: area.x + area.w - (r.x + r.w), dy: 0 };
+    if (mode === 'top') return { dx: 0, dy: area.y - r.y };
+    if (mode === 'vcenter') return { dx: 0, dy: area.y + area.h / 2 - (r.y + r.h / 2) };
+    return { dx: 0, dy: area.y + area.h - (r.y + r.h) };
   });
 }
 

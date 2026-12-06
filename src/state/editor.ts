@@ -17,7 +17,7 @@ import { importedStyleName } from '../core/styleLibrary';
 import { clampScale, fitRect, zoomAt, type Viewport } from '../core/viewport';
 import type { ProjectUiState } from './project-ui';
 import type { ImportedNode, SvgImport } from '../io/importSvg';
-import { alignDeltas, alignToParentDeltas, distributeDeltas, distributeGapDeltas, type AlignMode, type DistributeMode } from '../core/align';
+import { alignDeltas, alignToAreaDeltas, alignToParentDeltas, distributeDeltas, distributeGapDeltas, type AlignMode, type DistributeMode } from '../core/align';
 import { buildLayerNames, matchLayerName } from '../core/rename';
 import { pickStyle, type NodeStyle, type StyleKey } from '../core/style';
 import { orphanAssetIds } from '../core/assets';
@@ -4409,6 +4409,34 @@ export const editor = {
     set((s) => {
       const top = topLevelSelection(s.doc, s.selectedIds);
       const deltas = top.length === 1 ? alignToParentDeltas(s.doc, top[0], mode) : alignDeltas(s.doc, s.selectedIds, mode);
+      if (deltas.length === 0) return s;
+      const result = patchItems(
+        s.doc,
+        deltas.map(({ id, dx, dy }) => {
+          const node = s.doc.nodes[id];
+          return { id, patch: { x: (node?.x ?? 0) + dx, y: (node?.y ?? 0) + dy } };
+        }),
+      );
+      if (result.items.length === 0) return s;
+      return {
+        ...s,
+        doc: result.doc,
+        past: [...s.past, { kind: 'batch', items: result.items } as HistoryEntry].slice(-200),
+        future: [],
+      };
+    });
+  },
+
+  /** 多选时相对共同父画板对齐，而不是相对选区外接框。 */
+  alignSelectionToFrame(mode: AlignMode) {
+    set((s) => {
+      const top = topLevelSelection(s.doc, s.selectedIds);
+      if (top.length < 2) return s;
+      const parentId = s.doc.nodes[top[0]]?.parentId;
+      if (!parentId || s.doc.nodes[parentId]?.type === 'page') return s;
+      if (!top.every((id) => s.doc.nodes[id]?.parentId === parentId)) return s;
+      const area = absoluteRect(s.doc, parentId);
+      const deltas = alignToAreaDeltas(s.doc, s.selectedIds, area, mode);
       if (deltas.length === 0) return s;
       const result = patchItems(
         s.doc,

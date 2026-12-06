@@ -4393,6 +4393,35 @@ body.is-scrubbing-number {
   white-space: nowrap;
 }
 
+.align-scope-toggle {
+  height: 20px;
+  padding: 0 7px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 18px;
+  cursor: pointer;
+}
+
+.align-scope-toggle:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink);
+}
+
+.align-scope-toggle.is-on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  color: var(--accent);
+}
+
+.align-scope-toggle:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
 .align-grid {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
