@@ -8,7 +8,7 @@ import { defaultAutoLayout, supportsAutoLayout } from '../core/autoLayout';
 import { nextLayoutGrid } from '../core/layoutGrid';
 import { defaultOverlaySettings, overlayBackgrounds, overlayDestinationIds, overlayPositions, prototypeActionLabels } from '../core/overlay';
 import { IMAGE_ADJUST_PRESETS, hasImageAdjust, imageAdjustOf, type ImageAdjust, type ImageAdjustKey } from '../core/imageAdjust';
-import { STYLE_KIND_LABEL, canCreateStyle, styleMatchesNode } from '../core/styles';
+import { STYLE_KIND_LABEL, canCreateStyle, splitStyleName, styleMatchesNode } from '../core/styles';
 import type { StyleKey } from '../core/style';
 import { nodeCss } from '../core/css';
 import { nodeCompose, nodeSwiftUI } from '../core/codegen';
@@ -1707,6 +1707,18 @@ function StylesSection({ node }: { node: SceneNode }) {
         const linked = current
           ? Object.values(s.doc.nodes).filter((item) => item.styleRefs?.[kind] === current.id).length
           : 0;
+        const grouped = new Map<string, typeof kindStyles>();
+        for (const style of [...kindStyles].sort((a, b) => a.name.localeCompare(b.name, 'zh'))) {
+          const group = splitStyleName(style.name).group;
+          const bucket = grouped.get(group);
+          if (bucket) bucket.push(style);
+          else grouped.set(group, [style]);
+        }
+        const groupList = [...grouped.entries()].sort(([a], [b]) => {
+          if (!a && b) return -1;
+          if (a && !b) return 1;
+          return a.localeCompare(b, 'zh');
+        });
         return (
           <div className="style-block" key={kind}>
             <div className="style-row">
@@ -1723,11 +1735,23 @@ function StylesSection({ node }: { node: SceneNode }) {
                 }}
               >
                 <option value="">未绑定</option>
-                {kindStyles.map((style) => (
-                  <option key={style.id} value={style.id}>
-                    {style.name}
-                  </option>
-                ))}
+                {groupList.map(([group, items]) =>
+                  group ? (
+                    <optgroup key={group} label={group}>
+                      {items.map((style) => (
+                        <option key={style.id} value={style.id}>
+                          {splitStyleName(style.name).label}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ) : (
+                    items.map((style) => (
+                      <option key={style.id} value={style.id}>
+                        {splitStyleName(style.name).label}
+                      </option>
+                    ))
+                  ),
+                )}
               </select>
               <button
                 type="button"
@@ -1741,6 +1765,11 @@ function StylesSection({ node }: { node: SceneNode }) {
             </div>
             {current && (
               <div className="style-status-row">
+                {splitStyleName(current.name).group ? (
+                  <span className="style-group" title={`命名空间：${splitStyleName(current.name).group}`}>
+                    {splitStyleName(current.name).group}
+                  </span>
+                ) : null}
                 {renaming === current.id ? (
                   <input
                     className="style-rename-input"

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canCreateStyle, detachedStyleKinds, styleApplyPatch, styleFromNode, styleMatchesNode } from './styles';
+import { canCreateStyle, detachedStyleKinds, splitStyleName, styleApplyPatch, styleFromNode, styleMatchesNode } from './styles';
 import type { SceneNode } from './types';
 
 function node(): SceneNode {
@@ -70,5 +70,12 @@ describe('命名样式', () => {
     expect(patch.styleRefs).toEqual({ grid: 'style-grid' });
     expect(styleMatchesNode(style!, source)).toBe(true);
     expect(styleMatchesNode(style!, target)).toBe(false);
+  });
+
+  it('样式命名按斜杠拆分命名空间', () => {
+    expect(splitStyleName('按钮/主色/默认')).toEqual({ group: '按钮 / 主色', label: '默认' });
+    expect(splitStyleName(' / 表单 / 输入框 / 默认 ')).toEqual({ group: '表单 / 输入框', label: '默认' });
+    expect(splitStyleName('品牌红')).toEqual({ group: '', label: '品牌红' });
+    expect(splitStyleName('  ')).toEqual({ group: '', label: '' });
   });
 });

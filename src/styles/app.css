@@ -9016,3 +9016,15 @@ select:focus-visible {
 .comment-reply-box:focus {
   border-color: var(--brand);
 }
+.style-group {
+  max-width: 132px;
+  overflow: hidden;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--brand) 10%, transparent);
+  color: var(--brand);
+  font-size: var(--fs-10);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

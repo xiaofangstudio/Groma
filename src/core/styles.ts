@@ -111,6 +111,16 @@ export function styleName(kind: StyleKind, index: number): string {
   return `${STYLE_KIND_LABEL[kind]}样式 ${index + 1}`;
 }
 
+/** Figma 式样式命名空间：`按钮/主色/默认` 归到「按钮 / 主色」组，显示「默认」。 */
+export function splitStyleName(name: string): { group: string; label: string } {
+  const parts = name
+    .split('/')
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (parts.length <= 1) return { group: '', label: parts[0] ?? name.trim() };
+  return { group: parts.slice(0, -1).join(' / '), label: parts[parts.length - 1] };
+}
+
 /** 当前节点值是否仍和绑定样式一致；不一致时提示“已偏离”。 */
 export function styleMatchesNode(style: Style, node: SceneNode): boolean {
   if (style.kind === 'fill') return JSON.stringify(style.fills) === JSON.stringify(node.fills);
