@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseCodeConnectSource } from './codeConnectSource';
+import { parseCodeConnectSource, parseCodeConnectStorybook } from './codeConnectSource';
 import type { ComponentProperty } from './types';
 
 function props(): ComponentProperty[] {
@@ -92,3 +92,51 @@ describe('Code Connect 源文件解析', () => {
     expect(empty.warning).toBe('源文件是空的');
   });
 });
+
+describe('Code Connect Storybook 解析', () => {
+  it('CSF：读 title/component 与 argTypes，排除 action 与事件属性', () => {
+    const source = `
+      import type { Meta } from '@storybook/react';
+      const meta = {
+        title: 'Components/PrimaryButton',
+        component: PrimaryButton,
+        argTypes: {
+          label: { control: 'text', description: '按钮文案' },
+          tone: { options: ['primary', 'secondary'], control: 'select' },
+          disabled: { control: 'boolean' },
+          count: { control: { type: 'number', min: 1 } },
+          onClick: { action: 'clicked' },
+        },
+      } satisfies Meta<typeof PrimaryButton>;
+      export default meta;
+    `;
+    const parsed = parseCodeConnectStorybook('PrimaryButton.stories.tsx', source, props());
+    expect(parsed.componentName).toBe('PrimaryButton');
+    expect(parsed.props.map((prop) => prop.name)).toEqual(['label', 'tone', 'disabled', 'count']);
+    expect(parsed.template).toBe(
+      '<PrimaryButton label="{{标签}}" tone="{{色调}}" disabled={{{禁用}}} count={{{数量}}} />',
+    );
+    expect(parsed.unmatched).toEqual([]);
+  });
+
+  it('JSON：没有 argTypes 时退回 args 推断类型，空文件有提示', () => {
+    const source = JSON.stringify({
+      title: 'Components/PrimaryButton',
+      args: { label: '按钮', tone: 'primary', disabled: false, count: 1 },
+    });
+    const parsed = parseCodeConnectStorybook('PrimaryButton.stories.json', source, props());
+    expect(parsed.componentName).toBe('PrimaryButton');
+    expect(parsed.props).toEqual([
+      { name: 'label', type: 'text' },
+      { name: 'tone', type: 'text' },
+      { name: 'disabled', type: 'boolean' },
+      { name: 'count', type: 'number' },
+    ]);
+    expect(parsed.template).toContain('label="{{标签}}"');
+
+    const empty = parseCodeConnectStorybook('Empty.stories.json', '', []);
+    expect(empty.template).toBe('<EmptyStories />');
+    expect(empty.warning).toBe('Storybook 文件是空的');
+  });
+});
+

@@ -19,7 +19,7 @@ import { copyText } from './clipboard';
 import { ColorPopover } from './ColorPicker';
 import { DEFAULT_BACKGROUND_BLUR, DEFAULT_DROP_SHADOW, DEFAULT_INNER_SHADOW, DEFAULT_LAYER_BLUR, activeEffects } from '../core/effects';
 import { codeConnectForNode, unknownCodeConnectTokens } from '../core/codeConnect';
-import { parseCodeConnectSource } from '../core/codeConnectSource';
+import { parseCodeConnectSource, parseCodeConnectStorybook } from '../core/codeConnectSource';
 import {
   addGradientStop,
   isGradientPaint,
@@ -2212,6 +2212,7 @@ function CodeConnectSection({ node }: { node: SceneNode }) {
   const [copied, setCopied] = useState(false);
   const [sourceNote, setSourceNote] = useState('');
   const sourceInput = useRef<HTMLInputElement>(null);
+  const storyInput = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState<CodeConnect>({
     framework: 'react',
     componentName: master?.name ?? 'Button',
@@ -2274,6 +2275,28 @@ function CodeConnectSection({ node }: { node: SceneNode }) {
     }
   };
 
+  const readStorybookFile = async (file: File) => {
+    if (file.size > 2_000_000) {
+      setSourceNote('Storybook 文件超过 2 MB，先精简后再读取');
+      return;
+    }
+    try {
+      const text = await file.text();
+      const parsed = parseCodeConnectStorybook(file.name, text, master?.componentProperties ?? []);
+      setDraft({
+        framework: parsed.framework,
+        componentName: parsed.componentName,
+        filePath: file.name,
+        template: parsed.template,
+      });
+      setSourceNote(
+        `已读取 Storybook ${file.name} · 源属性 ${parsed.props.length} · 匹配 ${parsed.matched.length}${parsed.warning ? ` · ${parsed.warning}` : ''}`,
+      );
+    } catch (err) {
+      setSourceNote(err instanceof Error ? err.message : '读取 Storybook 文件失败');
+    }
+  };
+
   return (
     <section className="ins-section code-connect-section">
       <div className="ins-title-row">
@@ -2325,9 +2348,14 @@ function CodeConnectSection({ node }: { node: SceneNode }) {
       {editing ? (
         <div className="code-connect-form">
           <div className="code-connect-source">
-            <button type="button" className="wide-action" onClick={() => sourceInput.current?.click()}>
-              从源文件读取
-            </button>
+            <div className="code-connect-source-actions">
+              <button type="button" className="wide-action" onClick={() => sourceInput.current?.click()}>
+                从源文件读取
+              </button>
+              <button type="button" className="wide-action" onClick={() => storyInput.current?.click()}>
+                从 Storybook 读取
+              </button>
+            </div>
             <input
               ref={sourceInput}
               type="file"
@@ -2339,8 +2367,19 @@ function CodeConnectSection({ node }: { node: SceneNode }) {
                 if (file) void readSourceFile(file);
               }}
             />
+            <input
+              ref={storyInput}
+              type="file"
+              accept=".tsx,.jsx,.ts,.js,.json"
+              aria-label="选择 Storybook 文件"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = '';
+                if (file) void readStorybookFile(file);
+              }}
+            />
             <span className="code-connect-source-note">
-              {sourceNote || '选组件源文件，自动填框架、组件名与属性占位符'}
+              {sourceNote || '选组件源文件或 Storybook，自动填框架、组件名与属性占位符'}
             </span>
           </div>
           <label className="code-connect-field">

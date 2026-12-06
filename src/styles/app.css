@@ -3028,6 +3028,17 @@ body.is-scrubbing-number {
 .code-connect-source input {
   display: none;
 }
+.code-connect-source-actions {
+  display: flex;
+  gap: 6px;
+  width: 100%;
+}
+.code-connect-source-actions .wide-action {
+  flex: 1;
+  min-width: 0;
+  padding-inline: 6px;
+  font-size: var(--fs-11);
+}
 .code-connect-source-note {
   min-width: 0;
   max-width: 100%;

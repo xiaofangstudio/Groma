@@ -811,6 +811,8 @@ function createComponentInstance(
     componentProperties: undefined,
     codeConnect: undefined,
     librarySource: undefined,
+    libraryPublication: undefined,
+    libraryVersions: undefined,
   };
   let nextDoc = result.doc;
   let nextParentId = result.parentId as string;
@@ -933,6 +935,8 @@ function syncComponentInstance(
     componentProperties: undefined,
     codeConnect: undefined,
     librarySource: undefined,
+    libraryPublication: undefined,
+    libraryVersions: undefined,
     instanceOverrides: root.instanceOverrides,
     children: master.children.map((childId) => idMap.get(childId)).filter((childId): childId is string => Boolean(childId)),
   };

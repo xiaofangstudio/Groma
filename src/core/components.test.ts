@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createDoc } from './doc';
-import { applyCommand } from './commands';
+import { applyCommand, publishComponent } from './commands';
 import { validateDoc } from './schema';
 import type { GromaDoc, SceneNode } from './types';
 
@@ -77,6 +77,33 @@ describe('组件一期', () => {
     expect(child.fills[0]?.color).toBe('#EF4444');
     expect(child.id).not.toBe('a');
     expect(synced.beforeNodes && Object.keys(synced.beforeNodes).length).toBeGreaterThan(0);
+  });
+
+  it('发布后创建和同步实例都不复制主组件的发布字段', () => {
+    let doc = masterDoc();
+    const master = Object.values(doc.nodes).find((node) => node.isComponent) as SceneNode;
+    doc = publishComponent(doc, master.id, '2026-12-06T11:00:00.000Z', '发布说明').doc;
+    const created = applyCommand(doc, { type: 'create-instance', id: master.id, makeId });
+    const instance = created.node as SceneNode;
+    expect(instance.libraryPublication).toBeUndefined();
+    expect(instance.libraryVersions).toBeUndefined();
+    expect(validateDoc(created.doc).ok).toBe(true);
+
+    const polluted: GromaDoc = {
+      ...created.doc,
+      nodes: {
+        ...created.doc.nodes,
+        [instance.id]: {
+          ...created.doc.nodes[instance.id],
+          libraryPublication: { version: 1, publishedAt: '2026-12-06T11:00:00.000Z' },
+          libraryVersions: [],
+        },
+      },
+    };
+    const synced = applyCommand(polluted, { type: 'sync-instance', id: instance.id, makeId });
+    expect(synced.doc.nodes[instance.id].libraryPublication).toBeUndefined();
+    expect(synced.doc.nodes[instance.id].libraryVersions).toBeUndefined();
+    expect(validateDoc(synced.doc).ok).toBe(true);
   });
 
   it('脱离组件只清 componentOf，保留实例内容', () => {

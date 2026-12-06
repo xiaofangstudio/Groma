@@ -240,13 +240,21 @@ export function parseCodeConnectSource(
         : framework === 'html'
           ? parseHtml(source)
           : parseReact(source);
-  const componentName = parsed.name || pascalCase(fileName);
+  return buildParsedResult(framework, parsed.name || pascalCase(fileName), parsed.props, properties);
+}
+
+function buildParsedResult(
+  framework: CodeConnect['framework'],
+  componentName: string,
+  props: ParsedSourceProp[],
+  properties: ComponentProperty[],
+): ParsedCodeConnectSource {
   const used = new Set<string>();
   const matched: Array<{ property: string; source: string }> = [];
   const unmatched: string[] = [];
   const attributes: string[] = [];
   for (const property of properties) {
-    const prop = findSourceProp(property, parsed.props, used);
+    const prop = findSourceProp(property, props, used);
     if (!prop) {
       unmatched.push(property.name);
       continue;
@@ -259,17 +267,150 @@ export function parseCodeConnectSource(
   return {
     framework,
     componentName,
-    props: parsed.props,
+    props,
     template: tag,
     matched,
     unmatched,
     warning:
       properties.length === 0
-        ? parsed.props.length
-          ? `源文件识别到 ${parsed.props.length} 个属性；主组件还没有属性，先添加属性才能插入占位符`
+        ? props.length
+          ? `源文件识别到 ${props.length} 个属性；主组件还没有属性，先添加属性才能插入占位符`
           : ''
         : unmatched.length
           ? `未匹配：${unmatched.join('、')}`
           : '',
   };
 }
+
+/** 截取 `key: { ... }` 里配对的整段对象文本；找不到返回空串。 */
+function objectAfter(source: string, key: string): string {
+  const start = source.search(new RegExp(`(?:['"]?${key}['"]?)\\s*:\\s*\\{`, 'i'));
+  if (start < 0) return '';
+  const open = source.indexOf('{', start);
+  if (open < 0) return '';
+  let depth = 0;
+  let quote = '';
+  for (let index = open; index < source.length; index += 1) {
+    const char = source[index];
+    if (quote) {
+      if (char === '\\') index += 1;
+      else if (char === quote) quote = '';
+      continue;
+    }
+    if (char === "'" || char === '"' || char === '`') {
+      quote = char;
+      continue;
+    }
+    if (char === '{') depth += 1;
+    else if (char === '}') {
+      depth -= 1;
+      if (depth === 0) return source.slice(open + 1, index);
+    }
+  }
+  return '';
+}
+
+function storybookType(detail: string): SourcePropType {
+  const value = detail.toLowerCase();
+  if (/['"]boolean['"]|\bbool\b|'boolean'/.test(value)) return 'boolean';
+  if (/['"]number['"]|\bnumber\b|'number'/.test(value)) return 'number';
+  if (/['"]object['"]|'object'|\bobject\b|reactnode/.test(value)) return 'node';
+  if (/['"]select['"]|'select'|\bselect\b|['"]radio['"]|'radio'/.test(value)) return 'text';
+  if (/['"]text['"]|'text'|\bstring\b|'string'/.test(value)) return 'text';
+  return 'unknown';
+}
+
+function parseStorybookProps(source: string): ParsedSourceProp[] {
+  const body = objectAfter(source, 'argTypes') || objectAfter(source, 'args');
+  if (!body) return [];
+  const props: ParsedSourceProp[] = [];
+  const seen = new Set<string>();
+  let index = 0;
+  while (index < body.length) {
+    const key = body.slice(index).match(/^[\s,]*(?:['"]([^'"]+)['"]|([A-Za-z_$][\w$-]*))\s*:\s*/);
+    if (!key) break;
+    const name = key[1] ?? key[2];
+    const afterKey = index + key[0].length;
+    const char = body[afterKey];
+    if (char === '{') {
+      let depth = 0;
+      let quote = '';
+      let end = afterKey;
+      for (; end < body.length; end += 1) {
+        const current = body[end];
+        if (quote) {
+          if (current === '\\') end += 1;
+          else if (current === quote) quote = '';
+          continue;
+        }
+        if (current === "'" || current === '"' || current === '`') {
+          quote = current;
+          continue;
+        }
+        if (current === '{') depth += 1;
+        else if (current === '}') {
+          depth -= 1;
+          if (depth === 0) break;
+        }
+      }
+      const detail = body.slice(afterKey + 1, end);
+      if (!/action\s*:/i.test(detail) && !/^on[A-Z]/.test(name) && !seen.has(name)) {
+        seen.add(name);
+        props.push({ name, type: storybookType(detail) });
+      }
+      index = end + 1;
+    } else {
+      let quote = '';
+      let end = afterKey;
+      for (; end < body.length; end += 1) {
+        const current = body[end];
+        if (quote) {
+          if (current === '\\') end += 1;
+          else if (current === quote) quote = '';
+          continue;
+        }
+        if (current === "'" || current === '"' || current === '`') {
+          quote = current;
+          continue;
+        }
+        if (current === ',') break;
+      }
+      const value = body.slice(afterKey, end).trim();
+      if (!seen.has(name)) {
+        seen.add(name);
+        props.push({ name, type: /^(true|false)\b/.test(value) ? 'boolean' : /^-?\d+(\.\d+)?$/.test(value) ? 'number' : 'text' });
+      }
+      index = end + 1;
+    }
+  }
+  return props;
+}
+
+/** 读 Storybook CSF / 静态 JSON 的 argTypes，按主组件属性生成代码模板。 */
+export function parseCodeConnectStorybook(
+  fileName: string,
+  source: string,
+  properties: ComponentProperty[],
+): ParsedCodeConnectSource {
+  if (!source.trim()) {
+    return {
+      framework: 'react',
+      componentName: pascalCase(fileName),
+      props: [],
+      template: `<${pascalCase(fileName)} />`,
+      matched: [],
+      unmatched: properties.map((property) => property.name),
+      warning: 'Storybook 文件是空的',
+    };
+  }
+  const title = source.match(/['"]?title['"]?\s*:\s*['"]([^'"]+)['"]/)?.[1] ?? '';
+  const componentRef = source.match(/['"]?component['"]?\s*:\s*([A-Za-z_$][\w$]*)/)?.[1] ?? '';
+  const componentName = componentRef || pascalCase(title.split('/').pop() ?? fileName);
+  const props = parseStorybookProps(source);
+  const result = buildParsedResult('react', componentName || 'Component', props, properties);
+  if (!props.length) {
+    result.warning = '没有在 Storybook 里找到 argTypes / args 属性';
+  }
+  return result;
+}
+
