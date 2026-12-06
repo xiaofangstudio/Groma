@@ -69,6 +69,18 @@ export function QuickActions({ onClose, selectedIds }: { onClose: () => void; se
       disabledReason: '只选中一个图层时可用',
     },
     {
+      id: 'show-all',
+      label: '显示本页全部图层',
+      hint: '把所有隐藏图层恢复显示，整批一条撤销',
+      run: () => editor.showAllLayers(),
+    },
+    {
+      id: 'unlock-all',
+      label: '解锁本页全部图层',
+      hint: '解除本页所有图层锁定，整批一条撤销',
+      run: () => editor.unlockAllLayers(),
+    },
+    {
       id: 'lock-others',
       label: '锁定其他图层',
       hint: '锁定同父级其余图层，防止误移动',

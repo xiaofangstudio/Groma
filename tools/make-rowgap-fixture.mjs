@@ -45,8 +45,10 @@ for (let i = 0; i < 6; i += 1) {
   nodes['frame-1'].children.push(id);
 }
 
-const doc = {
-  version: 1,
+nodes['cell-1'].visible = false;
+nodes['cell-2'].locked = true;
+
+const doc = {  version: 1,
   name: '行距验收',
   pages: [{ id: 'page-1', name: '页面 1', rootId: 'root', background: '#E9E8E4', guides: [
     { axis: 'x', position: 200 },

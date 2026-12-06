@@ -2350,6 +2350,50 @@ export const editor = {
     return true;
   },
 
+  /** 显示本页所有被隐藏的图层；整批一条撤销。 */
+  showAllLayers(): number {
+    const page = state.doc.pages.find((item) => item.id === state.pageId) ?? state.doc.pages[0];
+    if (!page) return 0;
+    const ids: string[] = [];
+    const walk = (id: string) => {
+      const node = state.doc.nodes[id];
+      if (!node || node.type === 'page') {
+        node?.children.forEach(walk);
+        return;
+      }
+      if (!node.visible) ids.push(id);
+      node.children.forEach(walk);
+    };
+    walk(page.rootId);
+    if (ids.length === 0) return 0;
+    this.beginTransaction(ids);
+    this.updateManySilent(ids.map((id) => ({ id, patch: { visible: true } })));
+    this.endTransaction();
+    return ids.length;
+  },
+
+  /** 解锁本页所有图层；整批一条撤销。 */
+  unlockAllLayers(): number {
+    const page = state.doc.pages.find((item) => item.id === state.pageId) ?? state.doc.pages[0];
+    if (!page) return 0;
+    const ids: string[] = [];
+    const walk = (id: string) => {
+      const node = state.doc.nodes[id];
+      if (!node || node.type === 'page') {
+        node?.children.forEach(walk);
+        return;
+      }
+      if (node.locked) ids.push(id);
+      node.children.forEach(walk);
+    };
+    walk(page.rootId);
+    if (ids.length === 0) return 0;
+    this.beginTransaction(ids);
+    this.updateManySilent(ids.map((id) => ({ id, patch: { locked: false } })));
+    this.endTransaction();
+    return ids.length;
+  },
+
   /** 选中与当前层填充完全一致的所有图层（对应 Figma Select all with same fill）。 */
   selectAllWithSameFill() {
     const base = state.selectedIds

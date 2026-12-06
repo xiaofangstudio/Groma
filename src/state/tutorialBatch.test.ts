@@ -68,6 +68,21 @@ describe('十项 Figma 教程能力', () => {
     expect(getState().doc.nodes[b].locked).toBe(false);
   });
 
+  it('显示本页全部与解锁本页全部可整批撤销', () => {
+    const a = editor.addNode({ type: 'rect', parentId: rootId(), x: 0, y: 0, w: 40, h: 40 });
+    const b = editor.addNode({ type: 'rect', parentId: rootId(), x: 50, y: 0, w: 40, h: 40 });
+    editor.applyPatch(a, { visible: false, locked: true });
+    editor.applyPatch(b, { locked: true });
+    expect(editor.showAllLayers()).toBe(1);
+    expect(getState().doc.nodes[a].visible).toBe(true);
+    expect(editor.unlockAllLayers()).toBe(2);
+    expect(getState().doc.nodes[a].locked).toBe(false);
+    expect(getState().doc.nodes[b].locked).toBe(false);
+    editor.undo();
+    expect(getState().doc.nodes[a].locked).toBe(true);
+    expect(getState().doc.nodes[b].locked).toBe(true);
+  });
+
   it('按填充选中所有相同图层', () => {
     const fill = [{ type: 'solid' as const, color: '#F2B705', opacity: 1 }];
     const a = editor.addNode({ type: 'rect', parentId: rootId(), x: 0, y: 0, w: 40, h: 40 });
