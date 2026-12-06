@@ -41,6 +41,7 @@ import {
   type VerticalSnapEdge,
 } from '../core/snapping';
 import { editor, getState, useEditor } from '../state/editor';
+import { prototypeConnections } from '../core/prototypeLinks';
 import { Minimap } from './Minimap';
 import { CommentLayer } from './CommentLayer';
 import { setPenAnchorSelection } from '../state/pen-selection';
@@ -569,6 +570,7 @@ export function CanvasView() {
   }, []);
 
   const page = doc.pages.find((p) => p.id === pageId) ?? doc.pages[0];
+  const prototypeLines = page && selectedIds.length === 1 ? prototypeConnections(doc, page.id, selectedIds[0]) : [];
   const ctxNode = selectedIds.length === 1 ? doc.nodes[selectedIds[0]] : null;
   const ctxTop = topLevelSelection(doc, selectedIds);
   const ctxParentId = ctxTop.length ? doc.nodes[ctxTop[0]]?.parentId ?? null : null;
@@ -3363,6 +3365,64 @@ export function CanvasView() {
         aria-hidden="true"
         style={{ display: !inlineText && (s.pixelGrid || selectedIds.length > 0) ? 'block' : 'none' }}
       />
+      {prototypeLines.length > 0 ? (
+        <svg
+          className="prototype-links"
+          width={viewSize.w}
+          height={viewSize.h}
+          viewBox={`0 0 ${viewSize.w} ${viewSize.h}`}
+          aria-hidden="true"
+        >
+          <defs>
+            <marker id="prototype-link-arrow" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto" markerUnits="userSpaceOnUse">
+              <path d="M 0 0 L 9 4.5 L 0 9 z" fill="#2563EB" />
+            </marker>
+          </defs>
+          {prototypeLines.map((link) => {
+            const v = s.viewport;
+            const sx = link.source.x * v.scale + v.x + RULER;
+            const sy = link.source.y * v.scale + v.y + RULER;
+            const sw = link.source.w * v.scale;
+            const sh = link.source.h * v.scale;
+            const tx = link.target.x * v.scale + v.x + RULER;
+            const ty = link.target.y * v.scale + v.y + RULER;
+            const tw = link.target.w * v.scale;
+            const th = link.target.h * v.scale;
+            const scx = sx + sw / 2;
+            const scy = sy + sh / 2;
+            const tcx = tx + tw / 2;
+            const tcy = ty + th / 2;
+            const horizontal = Math.abs(tcx - scx) >= Math.abs(tcy - scy);
+            const dirX = tcx >= scx ? 1 : -1;
+            const dirY = tcy >= scy ? 1 : -1;
+            const start = horizontal
+              ? { x: scx + (dirX * sw) / 2, y: scy }
+              : { x: scx, y: scy + (dirY * sh) / 2 };
+            const end = horizontal
+              ? { x: tcx - (dirX * tw) / 2, y: tcy }
+              : { x: tcx, y: tcy - (dirY * th) / 2 };
+            const bend = Math.max(36, (horizontal ? Math.abs(end.x - start.x) : Math.abs(end.y - start.y)) * 0.45);
+            const c1 = horizontal ? { x: start.x + dirX * bend, y: start.y } : { x: start.x, y: start.y + dirY * bend };
+            const c2 = horizontal ? { x: end.x - dirX * bend, y: end.y } : { x: end.x, y: end.y - dirY * bend };
+            const midX = (start.x + end.x) / 2;
+            const midY = (start.y + end.y) / 2;
+            const pillW = Math.max(44, link.label.length * 12 + 16);
+            return (
+              <g key={`${link.nodeId}-${link.targetId}`}>
+                <path
+                  className="prototype-link-path"
+                  d={`M ${start.x} ${start.y} C ${c1.x} ${c1.y}, ${c2.x} ${c2.y}, ${end.x} ${end.y}`}
+                  markerEnd="url(#prototype-link-arrow)"
+                />
+                <rect className="prototype-link-pill" x={midX - pillW / 2} y={midY - 10} width={pillW} height={20} rx={10} />
+                <text className="prototype-link-label" x={midX} y={midY + 0.5} textAnchor="middle" dominantBaseline="middle">
+                  {link.label}
+                </text>
+              </g>
+            );
+          })}
+        </svg>
+      ) : null}
       {inlineText && inlineBox && (
         <textarea
           className="canvas-text-edit"

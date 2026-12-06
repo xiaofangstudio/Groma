@@ -52,6 +52,21 @@ describe('HTML 导出', () => {
     expect(result?.html).toContain('box-shadow:inset 2px 4px 10px 3px rgba(17, 24, 39, 0.3)');
   });
 
+  it('混合模式输出 mix-blend-mode，pass-through 与 normal 不输出', () => {
+    const doc = createDoc('HTML 混合', 400, 300);
+    const page = doc.pages[0];
+    const frameId = doc.nodes[page.rootId].children[0];
+    const multiply = { ...rectNode('rect-multiply', frameId), blendMode: 'multiply' as const };
+    const through = { ...rectNode('rect-through', frameId), blendMode: 'pass-through' as const, x: 120 };
+    doc.nodes[multiply.id] = multiply;
+    doc.nodes[through.id] = through;
+    doc.nodes[frameId].children = [multiply.id, through.id];
+    const result = renderFrameHtml(doc, frameId);
+    expect(result?.html).toContain('mix-blend-mode:multiply');
+    expect(result?.html).toContain('data-node="rect-through"');
+    expect(result?.html).not.toContain('mix-blend-mode:pass-through');
+  });
+
   it('输出独立网页、尺寸、坐标、渐变与圆角', () => {
     const doc = createDoc('HTML 测试', 400, 300);
     const page = doc.pages[0];

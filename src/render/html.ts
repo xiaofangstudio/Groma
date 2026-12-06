@@ -113,6 +113,12 @@ function effectBoxShadow(node: SceneNode): string {
   return shadows.length > 0 ? `box-shadow:${shadows.join(',')};` : '';
 }
 
+function blendStyle(node: SceneNode): string {
+  return node.blendMode && node.blendMode !== 'normal' && node.blendMode !== 'pass-through'
+    ? `mix-blend-mode:${node.blendMode};`
+    : '';
+}
+
 function radiusStyle(node: SceneNode): string {
   const radii = cornerRadiiOf(node);
   return radii.some((radius) => radius > 0)
@@ -175,7 +181,7 @@ function nodeMarkup(doc: GromaDoc, node: SceneNode, rootX: number, rootY: number
   const transforms = [node.rotation ? `rotate(${num(node.rotation)}deg)` : '', flipX === 1 && flipY === 1 ? '' : `scale(${flipX},${flipY})`].filter(Boolean).join(' ');
   const pivot = rotationPivot(node);
   const origin = `${num(pivot.x * 100)}% ${num(pivot.y * 100)}%`;
-  const common = `position:absolute;left:${num(left)}px;top:${num(top)}px;width:${num(node.w)}px;height:${num(node.h)}px;opacity:${num(node.opacity)};${radiusStyle(node)}${effectBoxShadow(node)}${effectBackdrop(node)}${effectFilter(node)}${transforms ? `transform:${transforms};transform-origin:${origin};` : ''}`;
+  const common = `position:absolute;left:${num(left)}px;top:${num(top)}px;width:${num(node.w)}px;height:${num(node.h)}px;opacity:${num(node.opacity)};${radiusStyle(node)}${effectBoxShadow(node)}${effectBackdrop(node)}${effectFilter(node)}${blendStyle(node)}${transforms ? `transform:${transforms};transform-origin:${origin};` : ''}`;
   if (node.type === 'text') {
     return textMarkup(node, common);
   }

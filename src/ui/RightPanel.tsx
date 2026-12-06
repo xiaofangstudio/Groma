@@ -6041,6 +6041,9 @@ function InspectPanel({ node }: { node: SceneNode }) {
   const stroke = node.strokes?.[0];
   const radii = cornerRadiiOf(node);
   const effects = activeEffects(node);
+  const alignName: Record<string, string> = { left: '左对齐', center: '居中', right: '右对齐', justify: '两端对齐' };
+  const caseName: Record<string, string> = { upper: '全大写', lower: '全小写', capitalize: '首字母大写', smallCaps: '小型大写' };
+  const listName: Record<string, string> = { bullet: '项目符号', number: '数字列表' };
   const rows: Array<{ label: string; value: string }> = [
     { label: '尺寸', value: `${fmt(node.w)} × ${fmt(node.h)}` },
     { label: '位置', value: `X ${fmt(node.x)} · Y ${fmt(node.y)}` },
@@ -6061,6 +6064,19 @@ function InspectPanel({ node }: { node: SceneNode }) {
       : []),
     ...(node.type === 'text'
       ? [{ label: '文字', value: `${node.fontFamily ?? 'Inter'} · ${fmt(node.fontSize ?? 16)}px · ${node.fontWeight ?? 400}` }]
+      : []),
+    ...(node.type === 'text'
+      ? [
+          { label: '字体', value: node.fontFamily ?? 'Inter' },
+          { label: '字号', value: `${fmt(node.fontSize ?? 16)}px` },
+          { label: '字重', value: String(node.fontWeight ?? 400) },
+          { label: '行高', value: `${fmt(node.lineHeight ?? 1.3)}×` },
+          { label: '字距', value: `${fmt(node.letterSpacing ?? 0)}px` },
+          { label: '段落对齐', value: alignName[node.align ?? 'left'] ?? '左对齐' },
+          { label: '大小写', value: caseName[node.letterCase ?? ''] ?? '默认' },
+          { label: '列表', value: listName[node.listStyle ?? ''] ?? '无' },
+          ...(node.link ? [{ label: '链接', value: node.link }] : []),
+        ]
       : []),
   ];
   const copy = (label: string, value: string) => {

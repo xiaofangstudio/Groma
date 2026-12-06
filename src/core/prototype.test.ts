@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createDoc } from './doc';
 import { nearestFrame, prototypeHotspots, prototypeScrollExtent, prototypeScrollLayers, prototypeStart, smartAnimatePairs, stickyTopInParent, topLevelFrames } from './prototype';
+import { prototypeConnections, prototypeLinkLabel } from './prototypeLinks';
 import { validateDoc } from './schema';
 import type { GromaDoc, SceneNode } from './types';
 
@@ -305,5 +306,35 @@ describe('原型一期', () => {
     expect(stickyTopInParent(240, 200, 400, 40, 300, 300)).toBe(0);
     expect(stickyTopInParent(240, 200, 400, 40, 380, 300)).toBe(-20);
     expect(stickyTopInParent(40, 0, 300, 40, 30, 300)).toBe(10);
+  });
+
+  it('选中画板时收出子树里的原型连线，坐标与触发标签正确', () => {
+    const doc = prototypeDoc();
+    const links = prototypeConnections(doc, doc.pages[0].id, 'frame-a');
+    expect(links).toHaveLength(1);
+    expect(links[0]).toMatchObject({
+      nodeId: 'button',
+      targetId: 'frame-b',
+      label: '点击',
+      trigger: 'click',
+    });
+    expect(links[0].source).toEqual({ x: 40, y: 60, w: 160, h: 52 });
+    expect(links[0].target).toEqual({ x: 460, y: 0, w: 400, h: 300 });
+
+    doc.nodes.button.prototype = { targetId: 'frame-b', trigger: 'after-delay', delayMs: 1500 };
+    expect(prototypeConnections(doc, doc.pages[0].id, 'button')[0].label).toBe('延时 1.5s');
+    doc.nodes.button.prototype = { targetId: 'frame-b', trigger: 'key', keyName: 'A' };
+    expect(prototypeConnections(doc, doc.pages[0].id, 'button')[0].label).toBe('按键 A');
+    expect(prototypeLinkLabel({ targetId: 'frame-b', trigger: 'page-load' })).toBe('载入');
+  });
+
+  it('没有选中、目标跨页或目标不是画板时不画连线', () => {
+    const doc = prototypeDoc();
+    expect(prototypeConnections(doc, doc.pages[0].id, null)).toEqual([]);
+    expect(prototypeConnections(doc, 'missing-page', 'frame-a')).toEqual([]);
+    doc.nodes.button.prototype = { targetId: 'missing-frame' };
+    expect(prototypeConnections(doc, doc.pages[0].id, 'frame-a')).toEqual([]);
+    doc.nodes.button.prototype = { targetId: 'button' };
+    expect(prototypeConnections(doc, doc.pages[0].id, 'frame-a')).toEqual([]);
   });
 });
