@@ -332,7 +332,9 @@ export function LeftPanel() {
     const query = libraryQuery.trim().toLowerCase();
     if (!query) return items;
     return items.filter((item) =>
-      [item.name, item.pageName, item.variantLabel ?? ''].some((value) => value.toLowerCase().includes(query)),
+      [item.name, item.pageName, item.variantLabel ?? '', item.description ?? ''].some((value) =>
+        value.toLowerCase().includes(query),
+      ),
     );
   }, [s.doc, libraryQuery]);
   const publishQueue = useMemo(() => publishCandidates(s.doc), [s.doc]);
@@ -1079,7 +1081,7 @@ export function LeftPanel() {
               value={libraryQuery}
               placeholder={
                 libraryTab === 'local'
-                  ? '搜索组件名或页面'
+                  ? '搜索组件名、页面或描述'
                   : libraryTab === 'external'
                     ? '搜索工程、组件或页面'
                     : '搜索工程、样式或类目'
@@ -1102,7 +1104,7 @@ export function LeftPanel() {
                     className="page-search-row component-library-row"
                     role="option"
                     aria-selected={item.id === s.selectedId}
-                    title={`${item.pageName} / ${item.name}`}
+                    title={`${item.pageName} / ${item.name}${item.description ? `\n${item.description}` : ''}`}
                     onClick={() => goToLibraryComponent(item.id)}
                   >
                     <IconComponent size={14} />

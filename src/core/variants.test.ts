@@ -133,13 +133,15 @@ describe('组件变体一期', () => {
     expect(set.children).toContain(second);
   });
 
-  it('组件库列出主组件与实例数，并能定位所属页面', () => {
+  it('组件库列出主组件与实例数，带描述并定位所属页面', () => {
     const { doc, first, second } = componentDoc();
-    const setDoc = applyCommand(doc, { type: 'create-variant-set', ids: [first, second], makeId }).doc;
+    const described = applyCommand(doc, { type: 'patch', id: first, patch: { componentDescription: '主按钮，用于提交' } }).doc;
+    const setDoc = applyCommand(described, { type: 'create-variant-set', ids: [first, second], makeId }).doc;
     const instance = applyCommand(setDoc, { type: 'create-instance', id: first, makeId }).doc;
     const library = libraryComponents(instance);
     expect(library).toHaveLength(2);
     expect(library.find((item) => item.id === first)?.instanceCount).toBe(1);
+    expect(library.find((item) => item.id === first)?.description).toBe('主按钮，用于提交');
     expect(pageOfNode(instance, second)?.id).toBe(instance.pages[0].id);
   });
 

@@ -15,6 +15,7 @@ export interface LibraryComponent {
   pageName: string;
   variantSetId?: string;
   variantLabel?: string;
+  description?: string;
   w: number;
   h: number;
   instanceCount: number;
@@ -121,6 +122,7 @@ export function libraryComponents(doc: GromaDoc): LibraryComponent[] {
       pageName: page.name,
       variantSetId: node.variantSetId,
       variantLabel: node.variantSetId ? variantLabel(node) : undefined,
+      description: node.componentDescription,
       w: node.w,
       h: node.h,
       instanceCount: instanceCounts.get(node.id) ?? 0,
