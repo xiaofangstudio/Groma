@@ -2419,6 +2419,20 @@ export const editor = {
     return true;
   },
 
+  /** 选中当前页图层颜色标签完全一致的所有图层。 */
+  selectAllWithSameLabelColor() {
+    const base = state.selectedIds
+      .map((id) => state.doc.nodes[id])
+      .find((node) => node?.labelColor);
+    if (!base?.labelColor) return false;
+    const matches = pageNodes(state.doc, state.pageId)
+      .filter((node) => node.labelColor === base.labelColor)
+      .map((node) => node.id);
+    if (matches.length === 0) return false;
+    this.selectMany(matches);
+    return true;
+  },
+
   /** 选中与当前层描边栈完全一致的所有图层。 */
   selectAllWithSameStroke() {
     const base = state.selectedIds

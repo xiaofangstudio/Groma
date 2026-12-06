@@ -260,6 +260,14 @@ export function QuickActions({ onClose, selectedIds }: { onClose: () => void; se
       run: () => window.dispatchEvent(new CustomEvent('groma:find-replace')),
     },
     {
+      id: 'select-same-label-color',
+      label: '选中所有相同颜色标签',
+      hint: '把同页里打了相同图层颜色标签的图层一起选中',
+      enabled: selected === 1 && Boolean(s.doc.nodes[selectedIds[0]]?.labelColor),
+      disabledReason: '先给图层设置颜色标签，再选中它',
+      run: () => editor.selectAllWithSameLabelColor(),
+    },
+    {
       id: 'select-same-text',
       label: '选中所有相同文本',
       hint: '与当前文本图层文字完全一致的图层一起选中',
