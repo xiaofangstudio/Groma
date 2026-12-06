@@ -10,7 +10,7 @@ import {
   removePage as removePageFromDoc,
   renamePage as renamePageInDoc,
 } from '../core/pages';
-import type { ComponentNumericField, ComponentProperty, GromaDoc, Guide, ImageAsset, InstanceOverride, LibrarySource, NodeType, OverlaySettings, Paint, PathAnchor, PrototypeLink, Rect, SceneNode, Stroke, Style, StyleKind, VariableType } from '../core/types';
+import type { CommentThread, ComponentNumericField, ComponentProperty, GromaDoc, Guide, ImageAsset, InstanceOverride, LibrarySource, NodeType, OverlaySettings, Paint, PathAnchor, PrototypeLink, Rect, SceneNode, Stroke, Style, StyleKind, VariableType } from '../core/types';
 import { canCreateStyle, styleApplyPatch, styleFromNode, styleName, styleValuesPatch } from '../core/styles';
 import { clampScale, fitRect, zoomAt, type Viewport } from '../core/viewport';
 import type { ProjectUiState } from './project-ui';
@@ -115,6 +115,8 @@ interface EditorState {
   pixelGrid: boolean;
   /** 轮廓视图：只画 1px 轮廓，不铺填充/图片/效果（Ctrl+Shift+\）。 */
   outlineMode: boolean;
+  /** 评论区浮层是否打开；只在本地界面生效，不写入工程。 */
+  commentsOpen: boolean;
   /** 连选模式：不按修饰键逐个单击图层也累加选区。 */
   clickAdditive: boolean;
   needsFit: boolean;
@@ -134,6 +136,8 @@ let layoutReorderStart: { docBefore: GromaDoc; id: string } | null = null;
 /** 数值框横向拖拽：拖动期间连续补丁不进历史，松手后合并成一步撤销。 */
 let scrub: { docBefore: GromaDoc } | null = null;
 let idSeq = 0;
+let commentSeq = 0;
+const COMMENT_AUTHOR = '小方';
 let styleSeq = 0;
 let variableSeq = 0;
 let viewportAnimFrame = 0;
@@ -192,6 +196,7 @@ function freshState(): EditorState {
     guidesLocked: false,
     pixelGrid: false,
     outlineMode: false,
+    commentsOpen: false,
     clickAdditive: false,
     needsFit: true,
     past: [],
@@ -381,6 +386,11 @@ function computeFit(s: EditorState): Viewport {
 function newNodeId(type: NodeType): string {
   idSeq += 1;
   return `${type}-${Date.now().toString(36)}-${idSeq}`;
+}
+
+function newCommentId(): string {
+  commentSeq += 1;
+  return `cm-${Date.now().toString(36)}-${commentSeq}`;
 }
 
 function run(doc: GromaDoc, command: SceneCommand): GromaDoc {
@@ -997,6 +1007,84 @@ export const editor = {
 
   renameDoc(name: string) {
     set((s) => ({ ...s, doc: { ...s.doc, name } }));
+  },
+
+  toggleComments(open?: boolean) {
+    set((s) => {
+      const next = open ?? !s.commentsOpen;
+      return next === s.commentsOpen ? s : { ...s, commentsOpen: next };
+    });
+  },
+
+  addComment(pageId: string, x: number, y: number, body: string, nodeId?: string): string | null {
+    const text = body.trim();
+    if (!text || text.length > 4000) return null;
+    const s = state;
+    if (!s.doc.pages.some((page) => page.id === pageId)) return null;
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+    if ((s.doc.comments?.length ?? 0) >= 500) return null;
+    const thread: CommentThread = {
+      id: newCommentId(),
+      pageId,
+      x,
+      y,
+      ...(nodeId && s.doc.nodes[nodeId] ? { nodeId } : {}),
+      body: text,
+      author: COMMENT_AUTHOR,
+      createdAt: new Date().toISOString(),
+      resolved: false,
+      replies: [],
+    };
+    set((current) => ({
+      ...current,
+      doc: { ...current.doc, comments: [...(current.doc.comments ?? []), thread] },
+    }));
+    return thread.id;
+  },
+
+  replyComment(threadId: string, body: string): string | null {
+    const text = body.trim();
+    if (!text || text.length > 4000) return null;
+    const s = state;
+    const target = s.doc.comments?.find((comment) => comment.id === threadId);
+    if (!target || target.replies.length >= 100) return null;
+    const reply = {
+      id: newCommentId(),
+      body: text,
+      author: COMMENT_AUTHOR,
+      createdAt: new Date().toISOString(),
+    };
+    set((current) => ({
+      ...current,
+      doc: {
+        ...current.doc,
+        comments: (current.doc.comments ?? []).map((comment) =>
+          comment.id === threadId ? { ...comment, replies: [...comment.replies, reply] } : comment,
+        ),
+      },
+    }));
+    return reply.id;
+  },
+
+  setCommentResolved(threadId: string, resolved: boolean) {
+    if (!state.doc.comments?.some((comment) => comment.id === threadId && comment.resolved !== resolved)) return;
+    set((current) => ({
+      ...current,
+      doc: {
+        ...current.doc,
+        comments: (current.doc.comments ?? []).map((comment) =>
+          comment.id === threadId ? { ...comment, resolved } : comment,
+        ),
+      },
+    }));
+  },
+
+  deleteComment(threadId: string) {
+    if (!state.doc.comments?.some((comment) => comment.id === threadId)) return;
+    set((current) => ({
+      ...current,
+      doc: { ...current.doc, comments: (current.doc.comments ?? []).filter((comment) => comment.id !== threadId) },
+    }));
   },
 
   setProjectId(projectId: string | null) {

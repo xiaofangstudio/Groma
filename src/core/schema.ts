@@ -1,4 +1,4 @@
-import type { GromaDoc, Guide, ImageAsset, NodeType, Page, Paint, SceneNode, Style, StyleKind, Variable, VariableCollection, VariableMode } from './types';
+import type { CommentThread, GromaDoc, Guide, ImageAsset, NodeType, Page, Paint, SceneNode, Style, StyleKind, Variable, VariableCollection, VariableMode } from './types';
 import { IMAGE_ADJUST_KEYS } from './imageAdjust';
 
 const NODE_TYPES: NodeType[] = ['page', 'frame', 'section', 'rect', 'ellipse', 'text', 'path', 'image', 'group', 'boolean', 'slice'];
@@ -953,6 +953,57 @@ function validateNode(node: SceneNode, key: string, assets: Record<string, Image
   }
 }
 
+function validateCommentMessage(value: unknown, label: string, issues: string[]): value is CommentThread {
+  if (!isRecord(value)) {
+    issues.push(`${label} 结构非法`);
+    return false;
+  }
+  if (typeof value.id !== 'string' || !value.id) issues.push(`${label} 缺少 id`);
+  if (typeof value.author !== 'string' || !value.author.trim() || value.author.length > 80) {
+    issues.push(`${label} 的作者非法`);
+  }
+  if (typeof value.body !== 'string' || !value.body.trim() || value.body.length > 4000) {
+    issues.push(`${label} 的内容必须是 1–4000 字`);
+  }
+  if (typeof value.createdAt !== 'string' || !value.createdAt) issues.push(`${label} 缺少创建时间`);
+  return true;
+}
+
+/** 评论允许挂在已删除的图层/页面上（保留讨论记录），但字段本身必须完整。 */
+function validateComments(value: unknown, issues: string[]): void {
+  if (value === undefined) return;
+  if (!Array.isArray(value)) {
+    issues.push('场景 comments 必须是数组');
+    return;
+  }
+  if (value.length > 500) issues.push('评论不能超过 500 条');
+  const ids = new Set<string>();
+  for (const [index, raw] of value.entries()) {
+    const label = `评论 ${index + 1}`;
+    if (!validateCommentMessage(raw, label, issues)) continue;
+    if (ids.has(raw.id)) issues.push(`${label} 的 id 重复`);
+    ids.add(raw.id);
+    if (typeof raw.pageId !== 'string' || !raw.pageId) issues.push(`${label} 缺少 pageId`);
+    if (!isFiniteNumber(raw.x) || !isFiniteNumber(raw.y)) issues.push(`${label} 的坐标非法`);
+    if (raw.nodeId !== undefined && (typeof raw.nodeId !== 'string' || !raw.nodeId)) {
+      issues.push(`${label} 的 nodeId 非法`);
+    }
+    if (typeof raw.resolved !== 'boolean') issues.push(`${label} 的 resolved 必须是布尔值`);
+    if (!Array.isArray(raw.replies)) {
+      issues.push(`${label} 的 replies 必须是数组`);
+      continue;
+    }
+    if (raw.replies.length > 100) issues.push(`${label} 的回复不能超过 100 条`);
+    const replyIds = new Set<string>();
+    for (const [replyIndex, reply] of raw.replies.entries()) {
+      const replyLabel = `${label} 的第 ${replyIndex + 1} 条回复`;
+      if (!validateCommentMessage(reply, replyLabel, issues)) continue;
+      if (replyIds.has(reply.id)) issues.push(`${replyLabel} 的 id 重复`);
+      replyIds.add(reply.id);
+    }
+  }
+}
+
 function limitIssues(issues: string[]): string[] {
   return issues.length > 40 ? [...issues.slice(0, 40), `……还有 ${issues.length - 40} 个问题`] : issues;
 }
@@ -983,9 +1034,10 @@ export function validateDoc(value: unknown): DocValidation {
     pages.push(raw);
   }
 
+  validateComments(value.comments, issues);
+
   const assets: Record<string, ImageAsset> = {};
-  if (value.assets !== undefined) {
-    if (!isRecord(value.assets)) {
+  if (value.assets !== undefined) {    if (!isRecord(value.assets)) {
       issues.push('场景 assets 必须是对象');
     } else {
       for (const [key, raw] of Object.entries(value.assets)) {

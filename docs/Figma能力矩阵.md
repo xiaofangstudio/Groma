@@ -1,3 +1,5 @@
+> P0 补充（2026-12-06 13:08）：补 I01「本地评论」。新增 `CommentThread` 数据模型与 schema 校验（最多 500 条、单条正文 1–4000 字、每条最多 100 回复，坐标/作者/时间完整才放行）；评论按页面锚定在世界坐标，可关联一个图层，随工程 `scene.json` 保存。画布新增评论浮层：顶栏「评论」按钮（`Ctrl+Alt+M`）打开抽屉，点「在画布上添加评论」后十字线点选位置，输入即发布；彩色编号 Pin 与抽屉列表同步，支持回复、标为已解决/重新打开、删除、点「关联图层」跳选；抽屉按未解决优先、时间倒序排列，页面切换只显示当前页评论。当前作者固定为「小方」。真实 EXE `评论验收.groma`：工程内已有 1 条带回复评论，在画布空区新增「这个空状态插画换成绿色版本，和左侧导航呼应。」并追加回复，Pin 从 1 变 2、抽屉头「2 条未解决」、回复数 1；`scene.json` 落盘 2 条评论（含坐标 347.01/493.0 与回复），截图 `shots/final-comments.png`。`npx tsc --noEmit` 通过；`npx vitest run --exclude src/bench/foundation.bench.test.ts --maxWorkers=2` **77 文件 / 545 tests 全绿**（editor.test +2 评论增删改查与坏结构拒绝）。EXE 3,917,312 B（13:05:22）；安装包 1,616,199 B；JS `index-C3y8a2A5.js` 1,032,622 B、CSS `index-BTT3EMnn.css` 153,352 B。边界：纯本地单机评论，不做 @提及、通知、多人同步或原型内评论；作者名固定；删除评论不进撤销栈，删除图层/页面不会自动清理悬空评论（打开时按 pageId 过滤，图层关联失效只隐藏跳转）；评论不参与导出。
+>
 > P0 补充（2026-12-06 12:57）：补 F04「编辑即解绑」。命名样式改为 Figma 语义：直接改填充 / 描边 / 效果 / 文本排版 / 布局网格任一受管属性时，`patchNode` 自动从 `styleRefs` 移除对应类目，保留其它类目绑定；套用样式时 patch 显式携带 `styleRefs`，不会被误清。多选批量改同一属性、变量物化、组件覆盖走同一条 patch 链路，行为一致。真实 EXE `网格样式验收.groma`：画板绑定「布局网格样式 1」后显示「已绑定 · 2 个图层」，把列数 12 改为 8，样式下拉立即回到「未绑定」、原画板仍保留 12 列样式，新画板网格变 8 列且不再跟随样式；截图 `shots/final-style-detach.png`。`npx tsc --noEmit` 通过；`npx vitest run --exclude src/bench/foundation.bench.test.ts --maxWorkers=2` **77 文件 / 543 tests 全绿**（editor 样式用例改为验证编辑后解绑、再手动同步）。EXE 3,913,728 B（12:56:52）；安装包 1,612,691 B；JS `index-CiT-TQGL.js` 1,022,902 B、CSS `index-DySBAnCW.css` 146,698 B。边界：解绑只移除类目引用，不回滚已改值；没有“撤销到样式原值”的中间态；文本内容本身不算文本样式，改字不会解绑。
 >
 > P0 补充（2026-12-06 12:53）：补 E02/C07「文本内容 Hug」。自动布局容器排版前先把文本子层按自身 Auto width / Auto height 收口：`width` 用 `layoutText` 换行结果算自然宽高，`height` 固定宽只算换行高度，`fixed` 不动；随后容器 Hug 宽/高直接用文本真实尺寸。打开工程即对所有页面跑一次 `reflowPageFrom`，老工程里已有的文本 Hug 不需要手动改一次属性才生效。真实 EXE `文本Hug验收.groma`：竖向自动布局卡片初始 300×120，打开即变为 386×200（标题 Auto width 撑宽、正文按 220 宽换行撑高），把正文字号 16→20 后卡片高 257.6，文字完整换行且不溢出；截图 `shots/final-text-hug.png`。`npx tsc --noEmit` 通过；`npx vitest run --exclude src/bench/foundation.bench.test.ts --maxWorkers=2` **77 文件 / 543 tests 全绿**（autoLayout.test +1 Auto width / Auto height 撑容器）。EXE 3,913,728 B（12:52:09）；安装包 1,612,785 B；JS `index-DJmM05uc.js` 1,022,315 B、CSS `index-DySBAnCW.css` 146,698 B。边界：只处理自动布局直接子层的文本；Auto width 文本不换行，长文本会把容器撑得很宽；文本内容改变后依赖既有 patch 重排，未做输入时逐帧实时 Hug。
@@ -236,7 +238,7 @@
 
 | ID | 能力 | Figma 基线 | Groma 现状 | 下一缺口 | 优先级 |
 | --- | --- | --- | --- | --- | --- |
-| I01 | 评论 | 对象评论、@提及、线程、Resolve、原型内评论 | ○ | 本地评论文件 + 侧栏 | P3 |
+| I01 | 评论 | 对象评论、@提及、线程、Resolve、原型内评论 | ◐ 本地评论：画布 Pin、线程回复、Resolve、删除、关联图层、随工程保存 | @提及/通知、原型内评论、多人同步 | P3 |
 | I02 | 实时多人 | 多人光标、Presence、Follow、权限 | — 现有单机红线；局域网无账号协作远期 | 另立项，不塞主壳 | 远期 |
 | I03 | 插件 | JS/TS 插件读写节点、UI、社区市场 | ◐ 有 MCP stdio，不是应用内插件 | 本地插件沙箱，无市场 | P2 |
 | I04 | REST / Webhooks | 文件/评论/版本/导出 API | — 本地版不做云端 API；文件 JSON + MCP 替代 | 不排期 | — |

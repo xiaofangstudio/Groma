@@ -21,6 +21,7 @@ import {
   IconImport,
   IconArrow,
   IconBoolean,
+  IconComment,
   IconLine,
   IconMinus,
   IconPen,
@@ -104,6 +105,7 @@ export function TopBar() {
   const s = useEditor();
   const page = s.doc.pages.find((item) => item.id === s.pageId) ?? s.doc.pages[0];
   const canPresent = page ? topLevelFrames(s.doc, page).length > 0 : false;
+  const openComments = s.doc.comments?.filter((comment) => !comment.resolved).length ?? 0;
   const [name, setName] = useState(s.doc.name);
   const [exportOpen, setExportOpen] = useState(false);
   const [versionOpen, setVersionOpen] = useState(false);
@@ -631,6 +633,16 @@ export function TopBar() {
           >
             <IconHistory size={14} />
             <span>版本</span>
+          </button>
+          <button
+            className={`version-btn${s.commentsOpen ? ' is-active' : ''}`}
+            title="本地评论：在画布上标注并讨论（Ctrl+Alt+M）"
+            aria-label="本地评论"
+            aria-pressed={s.commentsOpen}
+            onClick={() => editor.toggleComments()}
+          >
+            <IconComment size={14} />
+            <span>评论{openComments > 0 ? ` ${openComments}` : ''}</span>
           </button>
           <button className="export-btn" title="导出 PNG / JPG / SVG / HTML / PDF" onClick={() => setExportOpen(true)}>
             <IconExport size={14} />

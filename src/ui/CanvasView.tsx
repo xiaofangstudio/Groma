@@ -42,6 +42,7 @@ import {
 } from '../core/snapping';
 import { editor, getState, useEditor } from '../state/editor';
 import { Minimap } from './Minimap';
+import { CommentLayer } from './CommentLayer';
 import { setPenAnchorSelection } from '../state/pen-selection';
 import { setCursor } from '../state/cursor';
 import { subscribeImages } from '../io/images';
@@ -1060,6 +1061,12 @@ export function CanvasView() {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
+      if (e.altKey && (e.ctrlKey || e.metaKey) && (e.key === 'm' || e.key === 'M')) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        editor.toggleComments();
+        return;
+      }
       if (e.code === 'Space') {
         e.preventDefault();
         if (!spaceRef.current) {
@@ -3297,6 +3304,7 @@ export function CanvasView() {
         aria-hidden="true"
         style={{ display: s.pixelGrid || selectedIds.length > 0 ? 'block' : 'none' }}
       />
+      <CommentLayer viewport={viewport} width={viewSize.w} height={viewSize.h} />
       {scaleBox && (
         <div className="scale-overlay" style={scaleBox} aria-hidden="true">
           <span className="scale-size">

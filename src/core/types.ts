@@ -617,11 +617,32 @@ export interface Page {
   guides?: Guide[];
 }
 
+/** 一条评论回复。 */
+export interface CommentMessage {
+  id: string;
+  author: string;
+  body: string;
+  /** ISO 时间串。 */
+  createdAt: string;
+}
+
+/** 画布上的评论串：锚定页面坐标，可选关联某个图层。 */
+export interface CommentThread extends CommentMessage {
+  pageId: string;
+  x: number;
+  y: number;
+  nodeId?: string;
+  resolved: boolean;
+  replies: CommentMessage[];
+}
+
 export interface GromaDoc {
   version: number;
   name: string;
   pages: Page[];
   nodes: Record<string, SceneNode>;
+  /** 本地评论串；旧工程没有这个字段时视为空。 */
+  comments?: CommentThread[];
   /** 旧工程没有这个字段；按缺省空表处理。 */
   assets?: Record<string, ImageAsset>;
   /** 文档级命名样式；旧工程没有这个字段时视为空。 */

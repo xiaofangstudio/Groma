@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { editor, getState } from './editor';
+import { validateDoc } from '../core/schema';
 import { absolutePosition, absoluteRect, hitTest } from '../core/geometry';
 
 function rootId(): string {
@@ -1515,3 +1516,45 @@ describe('翻转图层', () => {
   });
 });
 
+
+describe('本地评论', () => {
+  beforeEach(() => {
+    editor.newDoc('评论工程');
+  });
+
+  it('新增、回复、解决并随工程通过校验', () => {
+    const pageId = getState().doc.pages[0].id;
+    const nodeId = editor.addNode({ type: 'rect', parentId: rootId(), x: 20, y: 20, w: 100, h: 60 });
+    const id = editor.addComment(pageId, 72.5, 48.25, '  这里的圆角再小一点  ', nodeId);
+    expect(id).toBeTruthy();
+    const thread = getState().doc.comments?.find((item) => item.id === id);
+    expect(thread?.body).toBe('这里的圆角再小一点');
+    expect(thread?.nodeId).toBe(nodeId);
+    expect(thread?.x).toBe(72.5);
+    expect(thread?.author).toBe('小方');
+
+    expect(editor.replyComment(id as string, '收到，改成 8')).toBeTruthy();
+    expect(editor.replyComment('missing', '无效')).toBeNull();
+    expect(getState().doc.comments?.[0].replies[0].body).toBe('收到，改成 8');
+
+    editor.setCommentResolved(id as string, true);
+    expect(getState().doc.comments?.[0].resolved).toBe(true);
+    expect(validateDoc(JSON.parse(JSON.stringify(getState().doc))).ok).toBe(true);
+
+    editor.deleteComment(id as string);
+    expect(getState().doc.comments).toHaveLength(0);
+    expect(editor.addComment(pageId, 0, 0, '   ')).toBeNull();
+  });
+
+  it('损坏的评论结构会被场景校验拒绝', () => {
+    const pageId = getState().doc.pages[0].id;
+    const id = editor.addComment(pageId, 10, 20, '正常评论');
+    expect(id).toBeTruthy();
+    const broken = JSON.parse(JSON.stringify(getState().doc));
+    broken.comments[0].replies = 'not-an-array';
+    expect(validateDoc(broken).ok).toBe(false);
+    const badBody = JSON.parse(JSON.stringify(getState().doc));
+    badBody.comments[0].body = '';
+    expect(validateDoc(badBody).ok).toBe(false);
+  });
+});
