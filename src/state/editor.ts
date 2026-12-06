@@ -3716,6 +3716,25 @@ export const editor = {
     });
   },
 
+  /** 画布拖拽自动布局子层时静默重排；调用方用 beginTransaction/endTransaction 合并成一步撤销。 */
+  reorderLayoutChild(id: string, toIndex: number) {
+    set((s) => {
+      const node = s.doc.nodes[id];
+      const parent = node?.parentId ? s.doc.nodes[node.parentId] : null;
+      if (!node || !parent?.layout) return s;
+      const index = parent.children.indexOf(id);
+      if (index < 0) return s;
+      const target = Math.max(0, Math.min(Math.round(toIndex), parent.children.length - 1));
+      if (target === index) return s;
+      try {
+        const result = applyCommand(s.doc, { type: 'reorder', id, toIndex: target });
+        return result.doc === s.doc ? s : { ...s, doc: result.doc };
+      } catch {
+        return s;
+      }
+    });
+  },
+
   /** 图层树拖拽换父级；世界位置保持不变，整棵子树跟着移动。 */
   reparentNode(id: string, parentId: string, toIndex: number) {
     set((s) => {

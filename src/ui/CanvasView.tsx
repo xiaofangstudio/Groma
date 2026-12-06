@@ -256,6 +256,14 @@ interface MoveDrag {
   cloned?: boolean;
 }
 
+interface LayoutReorderDrag {
+  pointerId: number;
+  childId: string;
+  parentId: string;
+  startScreen: { x: number; y: number };
+  moved: boolean;
+}
+
 interface ScaleDrag {
   pointerId: number;
   ids: string[];
@@ -412,6 +420,44 @@ function newPenVertexId(): string {
   return `v${Date.now().toString(36)}-${penVertexSeq}`;
 }
 
+/** 画布拖拽自动布局子层时的落点索引：按剩余同层子层的几何中心计算。 */
+function autoLayoutDropIndex(
+  doc: GromaDoc,
+  parent: SceneNode,
+  childId: string,
+  world: { x: number; y: number },
+): number {
+  const layout = parent.layout;
+  if (!layout) return 0;
+  const siblings = parent.children.filter((id) => {
+    if (id === childId) return false;
+    const node = doc.nodes[id];
+    return Boolean(node && node.visible && node.layoutPositioning !== 'absolute');
+  });
+  if (siblings.length === 0) return 0;
+  const rects = siblings.map((id) => absoluteRect(doc, id));
+  if (layout.mode === 'horizontal' && !layout.wrap) {
+    return rects.filter((rect) => rect.x + rect.w / 2 < world.x).length;
+  }
+  if (layout.mode === 'vertical') {
+    return rects.filter((rect) => rect.y + rect.h / 2 < world.y).length;
+  }
+  let nearest = 0;
+  let best = Number.POSITIVE_INFINITY;
+  rects.forEach((rect, index) => {
+    const dx = world.x - (rect.x + rect.w / 2);
+    const dy = world.y - (rect.y + rect.h / 2);
+    const distance = dx * dx + dy * dy;
+    if (distance < best) {
+      best = distance;
+      nearest = index;
+    }
+  });
+  const rect = rects[nearest];
+  const after = world.y > rect.y + rect.h + 4 || (world.y >= rect.y && world.x > rect.x + rect.w / 2);
+  return Math.min(siblings.length, nearest + (after ? 1 : 0));
+}
+
 export function CanvasView() {
   const s = useEditor();
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -420,6 +466,7 @@ export function CanvasView() {
   const contextMenuRef = useRef<HTMLDivElement>(null);
   const panRef = useRef<PanDrag | null>(null);
   const moveRef = useRef<MoveDrag | null>(null);
+  const layoutReorderRef = useRef<LayoutReorderDrag | null>(null);
   const resizeRef = useRef<ResizeDrag | null>(null);
   const scaleRef = useRef<ScaleDrag | null>(null);
   const cornerRadiusRef = useRef<CornerRadiusDrag | null>(null);
@@ -2107,7 +2154,22 @@ export function CanvasView() {
       if (hit) {
         if (!current.selectedIds.includes(hit.id)) editor.select(hit.id);
         let ids = current.selectedIds.includes(hit.id) ? current.selectedIds : [hit.id];
-        if (ids.some((id) => isAutoLayoutChild(current.doc, id))) return;
+        if (ids.some((id) => isAutoLayoutChild(current.doc, id))) {
+          const node = current.doc.nodes[hit.id];
+          if (ids.length === 1 && node?.parentId && !node.locked && current.doc.nodes[node.parentId]?.layout) {
+            layoutReorderRef.current = {
+              pointerId: e.pointerId,
+              childId: node.id,
+              parentId: node.parentId,
+              startScreen: { x: p.x, y: p.y },
+              moved: false,
+            };
+            editor.beginTransaction(node.id);
+            e.currentTarget.setPointerCapture(e.pointerId);
+            setInteracting(true);
+          }
+          return;
+        }
         ids = topLevelSelection(current.doc, ids).filter((id) => {
           const node = current.doc.nodes[id];
           return Boolean(node && node.type !== 'page' && !node.locked);
@@ -2511,6 +2573,18 @@ export function CanvasView() {
       return;
     }
 
+    const reorder = layoutReorderRef.current;
+    if (reorder && reorder.pointerId === e.pointerId) {
+      if (!reorder.moved && Math.hypot(p.x - reorder.startScreen.x, p.y - reorder.startScreen.y) < 4) return;
+      reorder.moved = true;
+      const state = getState();
+      const parent = state.doc.nodes[reorder.parentId];
+      if (parent?.layout) {
+        editor.reorderLayoutChild(reorder.childId, autoLayoutDropIndex(state.doc, parent, reorder.childId, world));
+      }
+      return;
+    }
+
     const move = moveRef.current;
     if (move && move.pointerId === e.pointerId) {
       const rawDx = world.x - move.startWorld.x;
@@ -2809,6 +2883,15 @@ export function CanvasView() {
         y: pan.vy + dy,
         scale: pan.scale,
       });
+    }
+    const reorder = layoutReorderRef.current;
+    if (reorder?.pointerId === e.pointerId) {
+      layoutReorderRef.current = null;
+      editor.endTransaction();
+      setInteracting(false);
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
     }
     const moving = moveRef.current;
     if (moving?.pointerId === e.pointerId) {
