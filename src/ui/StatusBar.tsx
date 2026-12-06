@@ -1,4 +1,5 @@
 import { editor, useEditor } from '../state/editor';
+import type { CSSProperties } from 'react';
 import { useCursor } from '../state/cursor';
 import { countArtboards } from '../core/doc';
 import { IconCursor, IconEye, IconEyeOff, IconGridLayout, IconLock, IconTrash, IconUnlock } from './icons';
@@ -82,6 +83,20 @@ export function StatusBar() {
         {guideCount > 0 ? (
           <span className="status-guides">
             <span className="status-guide-count">{guideCount} 条参考线</span>
+            <span className="status-guide-colors" role="group" aria-label="参考线颜色">
+              {['#F2B705', '#2563EB', '#DC2626', '#16A34A'].map((color) => (
+                <button
+                  key={color}
+                  type="button"
+                  className={`status-guide-color${(s.doc.guideColor ?? '#F2B705') === color ? ' is-on' : ''}`}
+                  style={{ '--swatch': color } as CSSProperties}
+                  title={`参考线颜色 ${color}`}
+                  aria-label={`参考线颜色 ${color}`}
+                  aria-pressed={(s.doc.guideColor ?? '#F2B705') === color}
+                  onClick={() => editor.setGuideColor(color)}
+                />
+              ))}
+            </span>
             <button
               type="button"
               className={`status-guide-btn${s.guidesVisible ? '' : ' is-off'}`}

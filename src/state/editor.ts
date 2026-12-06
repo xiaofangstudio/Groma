@@ -888,6 +888,12 @@ export const editor = {
     set((s) => ({ ...s, guidesLocked: !s.guidesLocked }));
   },
 
+  setGuideColor(color: string) {
+    if (!/^#[0-9a-fA-F]{6}$/.test(color)) return false;
+    set((s) => ({ ...s, doc: { ...s.doc, guideColor: color } }));
+    return true;
+  },
+
   clearGuides(): boolean {
     const page = state.doc.pages.find((p) => p.id === state.pageId);
     if (!page?.guides?.length) return false;

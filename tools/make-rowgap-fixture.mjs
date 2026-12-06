@@ -48,7 +48,12 @@ for (let i = 0; i < 6; i += 1) {
 const doc = {
   version: 1,
   name: '行距验收',
-  pages: [{ id: 'page-1', name: '页面 1', rootId: 'root', background: '#E9E8E4' }],
+  pages: [{ id: 'page-1', name: '页面 1', rootId: 'root', background: '#E9E8E4', guides: [
+    { axis: 'x', position: 200 },
+    { axis: 'x', position: 700 },
+    { axis: 'y', position: 300 },
+    { axis: 'y', position: 520 },
+  ] }],
   nodes,
   assets: {},
 };

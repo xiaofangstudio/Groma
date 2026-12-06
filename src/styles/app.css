@@ -4481,7 +4481,7 @@ body.is-scrubbing-number {
   position: absolute;
   z-index: 1;
   pointer-events: none;
-  background: rgba(242, 183, 5, 0.55);
+  background: color-mix(in srgb, var(--guide-color, #F2B705) 55%, transparent);
   animation: manual-guide-in var(--dur-180) var(--ease) backwards;
   transition: background-color var(--dur-120) var(--ease), opacity var(--dur-120) var(--ease);
 }
@@ -4611,6 +4611,31 @@ body.is-scrubbing-number {
 
 .status-guide-count {
   color: var(--ink-muted);
+}
+
+.status-guide-colors {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.status-guide-color {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1px solid transparent;
+  background: var(--swatch);
+  opacity: 0.7;
+  transition: opacity var(--dur-120) var(--ease), box-shadow var(--dur-120) var(--ease);
+}
+
+.status-guide-color:hover {
+  opacity: 1;
+}
+
+.status-guide-color.is-on {
+  opacity: 1;
+  box-shadow: 0 0 0 2px var(--paper), 0 0 0 3px var(--swatch);
 }
 
 .status-guide-btn {

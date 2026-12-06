@@ -1126,6 +1126,10 @@ export function validateDoc(value: unknown): DocValidation {
     }
   }
 
+  if (value.guideColor !== undefined && (typeof value.guideColor !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(value.guideColor))) {
+    issues.push('场景 guideColor 必须是 #RRGGBB');
+  }
+
   for (const key of nodeIds) {
     if (RESERVED_KEYS.has(key)) {
       issues.push(`节点 id ${key} 是保留键`);

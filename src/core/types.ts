@@ -621,6 +621,8 @@ export interface GromaDoc {
   variables?: Record<string, VariableCollection>;
   /** 每个集合当前生效 Mode；缺省用集合 defaultModeId。 */
   variableModes?: Record<string, string>;
+  /** 参考线显示色；缺省琥珀黄，仅影响画布查看。 */
+  guideColor?: string;
 }
 
 export interface Rect {

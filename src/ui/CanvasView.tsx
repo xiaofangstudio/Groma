@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { RULER, drawEditor, drawRulers, drawSelectionLayer, invalidateOverviewFrameCache, supportsCornerRadiusHandle, type DrawStats } from '../render/draw';import { screenToWorld, zoomAt, type Viewport } from '../core/viewport';
 import { hitTestGuide, guideScreenPosition } from '../core/guides';
@@ -3442,8 +3442,8 @@ export function CanvasView() {
             aria-hidden="true"
             style={
               guide.axis === 'x'
-                ? { left: RULER + screen, top: RULER, height: Math.max(1, viewSize.h - RULER) }
-                : { left: RULER, top: RULER + screen, width: Math.max(1, viewSize.w - RULER) }
+                ? ({ left: RULER + screen, top: RULER, height: Math.max(1, viewSize.h - RULER), '--guide-color': s.doc.guideColor ?? '#F2B705' } as CSSProperties)
+                : ({ left: RULER, top: RULER + screen, width: Math.max(1, viewSize.w - RULER), '--guide-color': s.doc.guideColor ?? '#F2B705' } as CSSProperties)
             }
           />
         );
