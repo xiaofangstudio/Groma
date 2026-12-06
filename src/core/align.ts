@@ -51,6 +51,35 @@ export function alignToParentDeltas(doc: GromaDoc, id: string, mode: AlignMode):
 }
 
 /**
+ * 指定间距分布：按轴线排序，首个节点保持原位，后续节点依次贴到前一个节点之后 gap 处。
+ * 与等间距不同，整体长度会随 gap 变化，可能超出原选区外接框。
+ */
+export function distributeGapDeltas(
+  doc: GromaDoc,
+  ids: string[],
+  mode: DistributeMode,
+  gap: number,
+): MoveDelta[] {
+  const top = topLevelSelection(doc, ids);
+  if (top.length < 2) return [];
+  const safeGap = Number.isFinite(gap) ? Math.max(-10000, Math.min(10000, gap)) : 0;
+  const rects = top.map((id) => ({ id, ...absoluteRect(doc, id) }));
+  const horizontal = mode === 'horizontal';
+  const ordered = [...rects].sort((a, b) => (horizontal ? a.x - b.x : a.y - b.y));
+  let cursor = horizontal ? ordered[0].x : ordered[0].y;
+  const out: MoveDelta[] = [];
+  for (const r of ordered) {
+    const current = horizontal ? r.x : r.y;
+    const delta = cursor - current;
+    if (Math.abs(delta) > 1e-6) {
+      out.push({ id: r.id, dx: horizontal ? delta : 0, dy: horizontal ? 0 : delta });
+    }
+    cursor += (horizontal ? r.w : r.h) + safeGap;
+  }
+  return out;
+}
+
+/**
  * 等间距分布：首尾贴住选区外接框，中间按“边界到边界”等 gap 排开。
  * 至少 3 个节点才有意义，少于 3 个返回空。
  */

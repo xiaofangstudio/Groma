@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createDoc } from './doc';
 import { applyCommand } from './commands';
-import { alignDeltas, alignToParentDeltas, distributeDeltas } from './align';
+import { alignDeltas, alignToParentDeltas, distributeDeltas, distributeGapDeltas } from './align';
 import { absoluteRect } from './geometry';
 import type { GromaDoc, SceneNode } from './types';
 
@@ -92,5 +92,20 @@ describe('align / distribute', () => {
     const deltas = distributeDeltas(doc, ['a', 'b', 'c'], 'vertical');
     expect(deltas.length).toBeGreaterThan(0);
     expect(deltas.every((d) => d.dx === 0)).toBe(true);
+  });
+
+  it('指定间距：从首个图层起按边界到边界排开，两个图层也生效', () => {
+    const doc = fixture();
+    expect(distributeGapDeltas(doc, ['a', 'b', 'c'], 'horizontal', 20)).toEqual([
+      { id: 'b', dx: -80, dy: 0 },
+      { id: 'c', dx: -300, dy: 0 },
+    ]);
+    expect(distributeGapDeltas(doc, ['a', 'b'], 'vertical', 20)).toEqual([{ id: 'b', dx: 0, dy: -30 }]);
+  });
+
+  it('指定间距：负间距允许重叠，单节点返回空', () => {
+    const doc = fixture();
+    expect(distributeGapDeltas(doc, ['a', 'b'], 'horizontal', -50)).toEqual([{ id: 'b', dx: -150, dy: 0 }]);
+    expect(distributeGapDeltas(doc, ['a'], 'horizontal', 20)).toEqual([]);
   });
 });

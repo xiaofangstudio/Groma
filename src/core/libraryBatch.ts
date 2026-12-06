@@ -51,6 +51,24 @@ export function publishAllToLibrary(
   return { doc: next, published };
 }
 
+export interface PublishedCandidate {
+  id: string;
+  name: string;
+  version: number;
+}
+
+/** 当前工程里已经发布到本机库、可以取消发布的独立主组件。 */
+export function publishedComponents(doc: GromaDoc): PublishedCandidate[] {
+  const out: PublishedCandidate[] = [];
+  for (const node of Object.values(doc.nodes)) {
+    if (!node.isComponent || node.type !== 'frame') continue;
+    if (node.variantSetId || node.isVariantSet || node.librarySource) continue;
+    if (!node.libraryPublication) continue;
+    out.push({ id: node.id, name: node.name, version: node.libraryPublication.version });
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name, 'zh-Hans-CN'));
+}
+
 export interface SourceUpdateCandidate {
   id: string;
   name: string;

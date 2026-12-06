@@ -40,6 +40,12 @@ function topLevelTargets(doc: GromaDoc, page: Page): SceneNode[] {
     );
 }
 
+function documentTargets(doc: GromaDoc): Array<{ node: SceneNode; pageName: string }> {
+  return doc.pages.flatMap((page) =>
+    topLevelTargets(doc, page).map((node) => ({ node, pageName: page.name })),
+  );
+}
+
 function parentDir(path: string): string {
   const index = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
   return index >= 0 ? path.slice(0, index) : path;
@@ -103,7 +109,7 @@ const EXPORT_PREFS_KEY = 'groma.export.prefs.v1';
 
 interface ExportPrefs {
   format?: ExportFormat;
-  scope?: 'single' | 'page';
+  scope?: 'single' | 'page' | 'document';
   scale?: number;
   transparent?: boolean;
   quality?: number;
@@ -126,9 +132,10 @@ export function ExportDialog({ onClose, onDone }: Props) {
   const page = s.doc.pages.find((p) => p.id === s.pageId) ?? s.doc.pages[0];
   const frame = useMemo(() => pickTarget(s.doc, page, s.selectedId), [s.doc, page, s.selectedId]);
   const allTargets = useMemo(() => topLevelTargets(s.doc, page), [s.doc, page]);
+  const everyTarget = useMemo(() => documentTargets(s.doc), [s.doc]);
   const prefs = useMemo(readExportPrefs, []);
   const [format, setFormat] = useState<ExportFormat>(prefs.format ?? 'png');
-  const [scope, setScope] = useState<'single' | 'page'>(prefs.scope ?? 'single');
+  const [scope, setScope] = useState<'single' | 'page' | 'document'>(prefs.scope ?? 'single');
   const [scale, setScale] = useState(prefs.scale ?? 2);
   const [transparent, setTransparent] = useState(prefs.transparent ?? false);
   const [quality, setQuality] = useState(prefs.quality ?? 82);
@@ -159,14 +166,25 @@ export function ExportDialog({ onClose, onDone }: Props) {
     return () => window.removeEventListener('keydown', onKey);
   }, [busy, onClose]);
 
-  const targets = (scope === 'page' ? allTargets : frame ? [frame] : []).filter(
-    (target) => format !== 'html' || target.type !== 'slice',
-  );
+  const selectedTargets: Array<{ node: SceneNode; pageName: string }> =
+    scope === 'document'
+      ? everyTarget
+      : scope === 'page'
+        ? allTargets.map((node) => ({ node, pageName: page.name }))
+        : frame
+          ? [{ node: frame, pageName: page.name }]
+          : [];
+  const targets = selectedTargets.filter(({ node }) => format !== 'html' || node.type !== 'slice');
   const canZip = targets.length > 1;
   useEffect(() => {
     if (!canZip) setZip(false);
   }, [canZip]);
-  const single = targets.length === 1 ? targets[0] : null;
+  const single = targets.length === 1 ? targets[0].node : null;
+  const targetLabel = scope === 'document'
+    ? `全部页面 ${targets.length} 个画板/区块/切片`
+    : scope === 'page'
+      ? `本页 ${targets.length} 个画板/区块/切片`
+      : '当前画板/区块/切片';
   const formatNote =
     format === 'png'
       ? '无损位图，支持透明背景'
@@ -195,7 +213,7 @@ export function ExportDialog({ onClose, onDone }: Props) {
   async function run() {
     if (running.current) return;
     if (targets.length === 0) {
-      setError('当前页面没有画板、区块或切片，先画一个画板再导出。');
+      setError(scope === 'document' ? '全部页面里还没有可导出的画板、区块或切片。' : '当前页面没有画板、区块或切片，先画一个画板再导出。');
       return;
     }
     if (!s.projectId) {
@@ -208,7 +226,9 @@ export function ExportDialog({ onClose, onDone }: Props) {
     try {
       await preloadDocImages(s.doc);
       const entries: { name: string; extension: ExportFormat; payload: string }[] = [];
-      for (const target of targets) {
+      for (const targetItem of targets) {
+        const target = targetItem.node;
+        const prefix = scope === 'document' ? `${targetItem.pageName}-` : '';
         const sliced = target.type === 'slice';
         const frameLike = target.type === 'frame' || target.type === 'section';
         if (format === 'html') {
@@ -217,11 +237,11 @@ export function ExportDialog({ onClose, onDone }: Props) {
             : renderNodeHtml(s.doc, target.id, transparent);
           if (!rendered) throw new Error(`${target.name} 渲染失败`);
           const framed = device !== 'none' && frameLike ? `-${deviceLabel(device)}边框` : '';
-          entries.push({ name: `${target.name}${framed}`, extension: 'html', payload: rendered.html });
+          entries.push({ name: `${prefix}${target.name}${framed}`, extension: 'html', payload: rendered.html });
         } else if (format === 'pdf') {
           const rendered = await renderNodePdf(s.doc, target.id, 2);
           if (!rendered) throw new Error(`${target.name} 渲染失败`);
-          entries.push({ name: target.name, extension: 'pdf', payload: rendered.dataUrl });
+          entries.push({ name: `${prefix}${target.name}`, extension: 'pdf', payload: rendered.dataUrl });
         } else if (format === 'svg') {
           const rendered = sliced
             ? renderSliceSvg(s.doc, target.id, transparent, 1)
@@ -229,12 +249,12 @@ export function ExportDialog({ onClose, onDone }: Props) {
               ? renderFrameSvg(s.doc, target.id, transparent, 1)
               : renderNodeSvg(s.doc, target.id, transparent, 1);
           if (!rendered) throw new Error(`${target.name} 渲染失败`);
-          entries.push({ name: target.name, extension: 'svg', payload: rendered.svg });
+          entries.push({ name: `${prefix}${target.name}`, extension: 'svg', payload: rendered.svg });
         } else if (device !== 'none' && frameLike) {
           const framed = await renderFramedImage(s.doc, target.id, device, scale, format === 'jpg' ? 'jpg' : 'png', quality / 100);
           if (!framed) throw new Error(`${target.name} 渲染失败`);
           entries.push({
-            name: `${target.name}-${deviceLabel(device)}边框@${scale}x`,
+            name: `${prefix}${target.name}-${deviceLabel(device)}边框@${scale}x`,
             extension: format === 'jpg' ? 'jpg' : 'png',
             payload: framed.dataUrl,
           });
@@ -253,18 +273,19 @@ export function ExportDialog({ onClose, onDone }: Props) {
           if (!rendered) throw new Error(`${target.name} 渲染失败`);
           const suffix = format === 'jpg' ? '' : transparent ? '-透明' : '';
           entries.push({
-            name: `${target.name}@${scale}x${suffix}`,
+            name: `${prefix}${target.name}@${scale}x${suffix}`,
             extension: format === 'jpg' ? 'jpg' : 'png',
             payload: rendered.dataUrl,
           });
         }
       }
       if (zip && entries.length > 1) {
-        const preview = buildPreviewHtml(entries, page.name);
+        const title = scope === 'document' ? '全部页面' : page.name;
+        const preview = buildPreviewHtml(entries, title);
         entries.push({ name: '预览', extension: 'html', payload: preview });
         const path = await exportZip(
           s.projectId,
-          `${page.name}-${format}-${outputScale}x-${entries.length - 1}个`,
+          `${title}-${format}-${outputScale}x-${entries.length - 1}个`,
           entries,
         );
         onDone(`已打包 ${entries.length - 1} 个文件`, path);
@@ -304,7 +325,7 @@ export function ExportDialog({ onClose, onDone }: Props) {
       subtitle={
         single
           ? `${single.type === 'section' ? '区块' : single.type === 'slice' ? '切片' : single.type === 'frame' ? '画板' : '图层'} · ${single.name}`
-          : `本页 ${targets.length} 个画板/区块/切片`
+          : targetLabel
       }
       onClose={() => {
         if (!busy) onClose();
@@ -390,10 +411,10 @@ export function ExportDialog({ onClose, onDone }: Props) {
             </div>
           )}
 
-          {allTargets.length > 1 && (
+          {(allTargets.length > 1 || everyTarget.length > allTargets.length) && (
             <div className="export-section">
               <div className="export-label">范围</div>
-              <div className="export-seg" role="group" aria-label="导出范围">
+              <div className="export-seg export-seg-scope" role="group" aria-label="导出范围">
                 <button
                   className={`export-seg-btn${scope === 'single' ? ' is-on' : ''}`}
                   aria-pressed={scope === 'single'}
@@ -409,6 +430,15 @@ export function ExportDialog({ onClose, onDone }: Props) {
                   disabled={busy}
                 >
                   本页全部 · {allTargets.length}
+                </button>
+                <button
+                  className={`export-seg-btn${scope === 'document' ? ' is-on' : ''}`}
+                  aria-pressed={scope === 'document'}
+                  onClick={() => setScope('document')}
+                  disabled={busy}
+                  title="导出所有页面的画板、区块与切片"
+                >
+                  全部页面 · {everyTarget.length}
                 </button>
               </div>
             </div>

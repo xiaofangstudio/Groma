@@ -910,6 +910,15 @@ kbd {
   padding: 3px 8px;
   font-size: 10px;
 }
+.component-library-publish.is-quiet {
+  border-color: var(--line);
+  color: var(--ink-muted);
+  background: transparent;
+}
+.component-library-publish.is-quiet:hover {
+  border-color: var(--line-strong);
+  color: var(--ink-body);
+}
 
 .page-search-foot {
   display: flex;
@@ -4323,6 +4332,36 @@ body.is-scrubbing-number {
   margin-top: 7px;
 }
 
+.align-gap-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 52px 52px;
+  gap: 4px;
+  align-items: end;
+  margin-top: 7px;
+}
+
+.align-gap-btn {
+  height: 28px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--bg-panel);
+  color: var(--ink-body);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.align-gap-btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
+.align-gap-btn:disabled {
+  color: var(--ink-dim);
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .align-btn {
   height: 30px;
   display: inline-flex;
@@ -5981,6 +6020,11 @@ body.is-scrubbing-number {
   font-size: var(--fs-12);
   font-weight: 600;
   transition: background var(--dur-120), color var(--dur-120), box-shadow var(--dur-120);
+}
+
+.export-seg-scope .export-seg-btn {
+  font-size: 11px;
+  white-space: nowrap;
 }
 
 .export-seg-btn:hover:not(:disabled):not(.is-on) {

@@ -4,7 +4,7 @@ import { childrenOf, countArtboards } from '../core/doc';
 import { searchPageNodes, type NodeSearchHit } from '../core/search';
 import { libraryComponents } from '../core/variants';
 import { externalComponents, type ExternalComponent } from '../core/library';
-import { publishCandidates, sourceUpdateCandidates } from '../core/libraryBatch';
+import { publishCandidates, publishedComponents, sourceUpdateCandidates } from '../core/libraryBatch';
 import { externalStyles, type ExternalStyle } from '../core/styleLibrary';
 import { STYLE_KIND_LABEL } from '../core/styles';
 import { listProjects, loadProject } from '../io/project';
@@ -335,6 +335,7 @@ export function LeftPanel() {
     );
   }, [s.doc, libraryQuery]);
   const publishQueue = useMemo(() => publishCandidates(s.doc), [s.doc]);
+  const publishedList = useMemo(() => publishedComponents(s.doc), [s.doc]);
   const sourceUpdates = useMemo(() => sourceUpdateCandidates(s.doc, externalDocs.current), [s.doc, externalStatus]);
   const externalFiltered = useMemo(() => {
     const query = libraryQuery.trim().toLowerCase();
@@ -1207,6 +1208,19 @@ export function LeftPanel() {
                 }}
               >
                 发布全部 {publishQueue.length}
+              </button>
+            ) : null}
+            {libraryTab === 'local' && publishedList.length > 0 ? (
+              <button
+                type="button"
+                className="mini-action component-library-publish is-quiet"
+                title={`从本机库取消发布 ${publishedList.map((item) => item.name).join('、')}`}
+                onClick={() => {
+                  const count = editor.unpublishAllComponents();
+                  setLibraryNotice(count > 0 ? `已取消发布 ${count} 个组件` : '本机库没有已发布组件');
+                }}
+              >
+                取消发布 {publishedList.length}
               </button>
             ) : null}
             {libraryTab === 'external' && sourceUpdates.length > 0 ? (

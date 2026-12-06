@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { createDoc } from '../core/doc';
 import { applyCommand, collectSubtree, importComponentFromDoc, masterOfEditedNode, publishComponent as publishComponentToLibrary, refreshComponentFromDoc, syncInstancesOfMaster, type NodePatch, type SceneCommand } from '../core/commands';
 import { rollbackVersion as rollbackComponentVersionInDoc } from '../core/libraryHistory';
-import { publishAllToLibrary, updateAllFromSources } from '../core/libraryBatch';
+import { publishAllToLibrary, publishedComponents, updateAllFromSources } from '../core/libraryBatch';
 import {
   addPage as addPageToDoc,
   duplicatePage as duplicatePageInDoc,
@@ -17,7 +17,7 @@ import { importedStyleName } from '../core/styleLibrary';
 import { clampScale, fitRect, zoomAt, type Viewport } from '../core/viewport';
 import type { ProjectUiState } from './project-ui';
 import type { ImportedNode, SvgImport } from '../io/importSvg';
-import { alignDeltas, alignToParentDeltas, distributeDeltas, type AlignMode, type DistributeMode } from '../core/align';
+import { alignDeltas, alignToParentDeltas, distributeDeltas, distributeGapDeltas, type AlignMode, type DistributeMode } from '../core/align';
 import { buildLayerNames, matchLayerName } from '../core/rename';
 import { pickStyle, type NodeStyle, type StyleKey } from '../core/style';
 import { orphanAssetIds } from '../core/assets';
@@ -3071,6 +3071,31 @@ export const editor = {
     return count;
   },
 
+  /** 批量取消发布：从本机库移除本工程所有已发布主组件，保留组件本身与实例。 */
+  unpublishAllComponents(): number {
+    let count = 0;
+    set((s) => {
+      const candidates = publishedComponents(s.doc);
+      if (candidates.length === 0) return s;
+      const result = patchItems(
+        s.doc,
+        candidates.map((item) => ({
+          id: item.id,
+          patch: { libraryPublication: undefined, libraryVersions: undefined },
+        })),
+      );
+      if (result.items.length === 0) return s;
+      count = result.items.length;
+      return {
+        ...s,
+        doc: result.doc,
+        past: [...s.past, { kind: 'batch', items: result.items } as HistoryEntry].slice(-200),
+        future: [],
+      };
+    });
+    return count;
+  },
+
   /** 批量把来源已发布新版本的导入组件换成本机最新内容，并同步实例；只占一步撤销。 */
   updateAllComponentsFromSources(sources: Map<string, GromaDoc>): number {
     let count = 0;
@@ -4379,6 +4404,27 @@ export const editor = {
   distributeSelection(mode: DistributeMode) {
     set((s) => {
       const deltas = distributeDeltas(s.doc, s.selectedIds, mode);
+      if (deltas.length === 0) return s;
+      const result = patchItems(
+        s.doc,
+        deltas.map(({ id, dx, dy }) => {
+          const node = s.doc.nodes[id];
+          return { id, patch: { x: (node?.x ?? 0) + dx, y: (node?.y ?? 0) + dy } };
+        }),
+      );
+      if (result.items.length === 0) return s;
+      return {
+        ...s,
+        doc: result.doc,
+        past: [...s.past, { kind: 'batch', items: result.items } as HistoryEntry].slice(-200),
+        future: [],
+      };
+    });
+  },
+
+  distributeSelectionGap(mode: DistributeMode, gap: number) {
+    set((s) => {
+      const deltas = distributeGapDeltas(s.doc, s.selectedIds, mode, gap);
       if (deltas.length === 0) return s;
       const result = patchItems(
         s.doc,

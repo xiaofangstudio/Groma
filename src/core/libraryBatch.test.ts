@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createDoc } from './doc';
-import { publishCandidates, publishAllToLibrary, sourceUpdateCandidates, updateAllFromSources } from './libraryBatch';
+import { publishCandidates, publishAllToLibrary, publishedComponents, sourceUpdateCandidates, updateAllFromSources } from './libraryBatch';
 import { applyCommand, importComponentFromDoc, publishComponent } from './commands';
 import type { SceneNode } from './types';
 
@@ -78,6 +78,26 @@ describe('批量发布到本机库', () => {
       },
     };
     expect(publishCandidates(withSkip)).toEqual([]);
+  });
+
+  it('列出已发布组件用于取消发布，导入组件与变体成员不混入', () => {
+    const first = publishAllToLibrary(docWithComponents(), '2026-12-06T08:40:00.000Z');
+    expect(publishedComponents(first.doc)).toEqual([
+      { id: 'cmp-a', name: '按钮 A', version: 1 },
+      { id: 'cmp-b', name: '按钮 B', version: 1 },
+    ]);
+    const mixed = {
+      ...first.doc,
+      nodes: {
+        ...first.doc.nodes,
+        'cmp-a': { ...first.doc.nodes['cmp-a'], variantSetId: 'set-1' },
+        'cmp-b': {
+          ...first.doc.nodes['cmp-b'],
+          librarySource: { projectId: 'p', projectName: '来源', nodeId: 'src', nodeName: '按钮 B' },
+        },
+      },
+    };
+    expect(publishedComponents(mixed)).toEqual([]);
   });
 
   it('只更新来源已发布新版本的导入组件，并同步实例', () => {

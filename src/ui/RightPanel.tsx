@@ -5433,6 +5433,7 @@ function SelectionColorsSection({ ids }: { ids: string[] }) {
 
 function MultiInspector({ ids }: { ids: string[] }) {
   const s = useEditor();
+  const [gap, setGap] = useState(16);
   const top = topLevelSelection(s.doc, ids);
   const bounds = selectionBounds(s.doc, ids);
   const parentId = top.length > 0 ? s.doc.nodes[top[0]]?.parentId : null;
@@ -5613,7 +5614,28 @@ function MultiInspector({ ids }: { ids: string[] }) {
             <IconDistributeV size={15} />
           </button>
         </div>
-        <p className="ins-note">对齐按选区外接框计算；分布至少需要 3 个图层。</p>
+        <div className="align-gap-row">
+          <NumField label="间距" value={gap} min={0} max={10000} disabled={top.length < 2} onCommit={setGap} />
+          <button
+            type="button"
+            className="align-gap-btn"
+            title={top.length < 2 ? '至少选择 2 个图层才能按间距分布' : `水平按 ${gap}px 间距分布`}
+            disabled={top.length < 2}
+            onClick={() => editor.distributeSelectionGap('horizontal', gap)}
+          >
+            水平
+          </button>
+          <button
+            type="button"
+            className="align-gap-btn"
+            title={top.length < 2 ? '至少选择 2 个图层才能按间距分布' : `垂直按 ${gap}px 间距分布`}
+            disabled={top.length < 2}
+            onClick={() => editor.distributeSelectionGap('vertical', gap)}
+          >
+            垂直
+          </button>
+        </div>
+        <p className="ins-note">对齐按选区外接框计算；等间距至少 3 个图层，指定间距从最左 / 最上图层起排。</p>
       </section>
 
       <section className="ins-section">
