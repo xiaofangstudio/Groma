@@ -65,6 +65,11 @@ export function presentationFlows(doc: GromaDoc, page: Page): PresentationFlow[]
         targets.add(target);
         linked.add(frame.id);
       }
+      const elseTarget = node.prototype?.elseTargetId;
+      if (elseTarget) {
+        targets.add(elseTarget);
+        linked.add(frame.id);
+      }
       stack.push(...node.children);
     }
   }

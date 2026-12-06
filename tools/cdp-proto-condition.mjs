@@ -73,12 +73,14 @@ async function main() {
       hasOnlyWhen: text.includes('仅当'),
       hasVariable: text.includes('成长值'),
       hasGreater: text.includes('大于'),
-      hasBackHint: text.includes('不满足就忽略'),
+      hasBackHint: text.includes('不满足就跳到'),
+      hasElse: text.includes('否则'),
+      elseSelect: [...document.querySelectorAll('.proto-target-row')].find((row) => row.textContent.includes('否则'))?.querySelector('select')?.selectedOptions[0]?.textContent.trim() ?? null,
       conditionSelect: label?.querySelector('select')?.selectedOptions[0]?.textContent.trim() ?? null,
       allSelects: selects.map((el) => el.selectedOptions[0]?.textContent.trim()).filter(Boolean).slice(-4),
     };
   })()`);
-  if (!panel.hasOnlyWhen || !panel.hasVariable || !panel.hasGreater || !panel.hasBackHint) {
+  if (!panel.hasOnlyWhen || !panel.hasVariable || !panel.hasGreater || !panel.hasBackHint || !panel.hasElse || panel.elseSelect !== '条件未通过') {
     throw new Error(`条件面板没有渲染：${JSON.stringify(panel)}`);
   }
   await shot('shots/final-proto-condition.png');
@@ -104,7 +106,18 @@ async function main() {
   })()`);
   await sleep(700);
   const afterBlocked = await frameName();
-  if (!blockedClick || afterBlocked !== '访客首页') throw new Error(`条件未拦截：clicked=${blockedClick} frame=${afterBlocked}`);
+  if (!blockedClick || afterBlocked !== '条件未通过') throw new Error(`条件未拦截到否则分支：clicked=${blockedClick} frame=${afterBlocked}`);
+  await shot('shots/final-proto-else.png');
+
+  const restarted = await evaluate(`(() => {
+    const button = [...document.querySelectorAll('button')].find((el) => (el.title || el.getAttribute('aria-label') || '').includes('回到流程起点'));
+    if (!button) return { ok: false, titles: [...document.querySelectorAll('button')].map((el) => el.title).filter(Boolean).slice(-20) };
+    button.click();
+    return { ok: true };
+  })()`);
+  await sleep(700);
+  const afterRestart = await frameName();
+  if (!restarted.ok || afterRestart !== '访客首页') throw new Error(`重新开始失败：${JSON.stringify(restarted)} frame=${afterRestart}`);
 
   const upgradeClick = await evaluate(`(() => {
     const button = [...document.querySelectorAll('.proto-hotspot')].find((el) => (el.title || '').startsWith('设置变量'));
@@ -129,7 +142,7 @@ async function main() {
   if (!passClick || afterPass !== '会员内容') throw new Error(`条件通过后未跳转：clicked=${passClick} frame=${afterPass} spots=${JSON.stringify(afterUpgradeSpots)}`);
   await shot('shots/final-proto-condition-runtime.png');
 
-  console.log('RESULT', JSON.stringify({ panel, initial, titles, afterBlocked, afterUpgrade, afterPass }));
+  console.log('RESULT', JSON.stringify({ panel, initial, titles, afterBlocked, afterRestart, afterUpgrade, afterPass }));
   ws.close();
 }
 main().catch((error) => { console.error(error); process.exit(1); });

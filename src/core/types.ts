@@ -358,6 +358,8 @@ export interface PrototypeLink {
   conditionVariableId?: string;
   conditionOperator?: 'equals' | 'not-equals' | 'greater' | 'less' | 'is-set' | 'is-not-set';
   conditionValue?: string | number | boolean;
+  /** 条件不满足时改跳的画板；缺省不执行。 */
+  elseTargetId?: string;
 }
 
 export type VariableType = 'color' | 'number' | 'string' | 'boolean';

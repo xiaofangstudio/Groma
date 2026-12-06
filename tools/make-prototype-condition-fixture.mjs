@@ -56,6 +56,13 @@ const frameB = {
   fills: [{ type: 'solid', color: '#ECFDF5', opacity: 1 }],
   cornerRadius: 24,
 };
+const frameC = {
+  ...base('frame-c', 'frame', '条件未通过', 'root', 1000, 0, 420, 380),
+  children: ['title-c', 'body-c', 'btn-retry', 'retry-label'],
+  clipContent: true,
+  fills: [{ type: 'solid', color: '#FFF7ED', opacity: 1 }],
+  cornerRadius: 24,
+};
 const track = {
   ...base('track', 'rect', '进度轨道', 'frame-a', 32, 190, 180, 10),
   fills: [{ type: 'solid', color: '#E2E8F0', opacity: 1 }],
@@ -80,6 +87,7 @@ const btnOpen = {
     conditionVariableId: 'step',
     conditionOperator: 'greater',
     conditionValue: 100,
+    elseTargetId: 'frame-c',
   },
 };
 const openLabel = text('open-label', '打开会员内容文字', 'frame-a', 56, 234, 152, 24, '打开会员内容', 15, 600, '#FFFFFF');
@@ -99,6 +107,14 @@ const btnUpgrade = {
 };
 const upgradeLabel = text('upgrade-label', '模拟开通文字', 'frame-a', 56, 298, 152, 20, '模拟开通会员 +140', 13, 500, '#475569');
 upgradeLabel.prototype = { ...btnUpgrade.prototype };
+const btnRetry = {
+  ...base('btn-retry', 'rect', '返回重试', 'frame-c', 32, 200, 160, 44),
+  fills: [{ type: 'solid', color: '#EA580C', opacity: 1 }],
+  cornerRadius: 12,
+  prototype: { targetId: 'frame-a', action: 'navigate', trigger: 'click', transition: 'dissolve' },
+};
+const retryLabel = text('retry-label', '返回重试文字', 'frame-c', 60, 212, 104, 20, '返回重试', 14, 600, '#FFFFFF');
+retryLabel.prototype = { ...btnRetry.prototype };
 const badge = {
   ...base('badge', 'rect', '会员徽章', 'frame-b', 32, 120, 128, 40),
   fills: [{ type: 'solid', color: '#10B981', opacity: 1 }],
@@ -113,11 +129,12 @@ const scene = {
   nodes: {
     root: {
       ...base('root', 'page', '页面 1', null, 0, 0, 0, 0),
-      children: ['frame-a', 'frame-b'],
+      children: ['frame-a', 'frame-b', 'frame-c'],
       clipContent: false,
     },
     'frame-a': frameA,
     'frame-b': frameB,
+    'frame-c': frameC,
     'title-a': text('title-a', '访客标题', 'frame-a', 32, 32, 340, 40, '会员中心', 28, 700, '#0F172A'),
     'body-a': text('body-a', '访客说明', 'frame-a', 32, 84, 340, 72, '当前是访客状态。成长值到 100 后，才能打开会员内容。', 15, 400, '#475569'),
     track,
@@ -131,6 +148,10 @@ const scene = {
     'body-b': text('body-b', '会员说明', 'frame-b', 32, 84, 340, 28, '条件通过，已进入会员内容。', 15, 400, '#047857'),
     badge,
     'badge-label': badgeLabel,
+    'title-c': text('title-c', '未通过标题', 'frame-c', 32, 32, 340, 40, '条件未通过', 28, 700, '#9A3412'),
+    'body-c': text('body-c', '未通过说明', 'frame-c', 32, 84, 340, 72, '成长值还没到 100。先回去模拟开通会员，再点打开会员内容。', 15, 400, '#9A3412'),
+    'btn-retry': btnRetry,
+    'retry-label': retryLabel,
   },
   variables: {
     membership: {

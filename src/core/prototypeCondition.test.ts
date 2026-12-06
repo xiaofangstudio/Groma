@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createDoc } from './doc';
-import { prototypeConditionPasses } from './prototypeCondition';
+import { prototypeBranch, prototypeConditionPasses } from './prototypeCondition';
 import { applyVariableValue } from './variables';
 import { validateDoc } from './schema';
 import type { GromaDoc } from './types';
@@ -98,6 +98,20 @@ describe('原型条件', () => {
     expect(prototypeConditionPasses(next, link)).toBe(true);
   });
 
+  it('条件分支解析 if / else', () => {
+    const doc = conditionDoc();
+    const link = {
+      targetId: 'a',
+      conditionVariableId: 'role',
+      conditionOperator: 'equals' as const,
+      conditionValue: 'guest',
+      elseTargetId: 'fallback',
+    };
+    expect(prototypeBranch(doc, link)).toEqual({ run: true, elseTargetId: null });
+    expect(prototypeBranch(doc, { ...link, conditionValue: 'admin' })).toEqual({ run: false, elseTargetId: 'fallback' });
+    expect(prototypeBranch(doc, { ...link, conditionValue: 'admin', elseTargetId: '  ' })).toEqual({ run: false, elseTargetId: null });
+  });
+
   it('schema 接受条件字段并拒绝非法运算符', () => {
     const doc = conditionDoc();
     doc.nodes[doc.pages[0].rootId].prototype = {
@@ -112,10 +126,12 @@ describe('原型条件', () => {
       targetId: '',
       action: 'back',
       conditionOperator: 'starts-with' as never,
+      elseTargetId: 3 as never,
     };
     const invalid = validateDoc(doc);
     expect(invalid.ok).toBe(false);
     if (invalid.ok) throw new Error('expected invalid condition');
     expect(invalid.errors.join(' ')).toContain('原型条件运算符非法');
+    expect(invalid.errors.join(' ')).toContain('原型否则目标必须是字符串 id');
   });
 });

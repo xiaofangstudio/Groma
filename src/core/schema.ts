@@ -736,6 +736,9 @@ function validateNode(node: SceneNode, key: string, assets: Record<string, Image
       ) {
         issues.push(`节点 ${key} 的原型条件值必须是字符串、数字或布尔`);
       }
+      if (node.prototype.elseTargetId !== undefined && typeof node.prototype.elseTargetId !== 'string') {
+        issues.push(`节点 ${key} 的原型否则目标必须是字符串 id`);
+      }
       if (node.prototype.trigger !== undefined && !['click', 'hover', 'press', 'mouse-enter', 'mouse-leave', 'mouse-down', 'mouse-up', 'after-delay', 'page-load', 'drag-left', 'drag-right', 'drag-up', 'drag-down', 'key'].includes(String(node.prototype.trigger))) {
         issues.push(`节点 ${key} 的原型触发非法`);
       }

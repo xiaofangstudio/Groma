@@ -114,6 +114,32 @@ describe('设备与流程', () => {
     expect(flows.map((flow) => flow.id)).toEqual(['start']);
   });
 
+  it('条件否则分支也计入被指向的画板', () => {
+    const start = frame('start', 0, 0);
+    const pass = frame('pass', 600, 0);
+    const fallback = frame('fallback', 1200, 0);
+    start.children = ['btn'];
+    pass.children = [];
+    fallback.children = ['back'];
+    const btn = {
+      id: 'btn',
+      type: 'rect',
+      name: '按钮',
+      prototype: { targetId: 'pass', elseTargetId: 'fallback' },
+      children: [],
+    } as unknown as SceneNode;
+    const back = {
+      id: 'back',
+      type: 'rect',
+      name: '返回',
+      prototype: { targetId: 'start' },
+      children: [],
+    } as unknown as SceneNode;
+    const doc = docOf([start, pass, fallback, btn, back]);
+    const flows = presentationFlows(doc, doc.pages[0]);
+    expect(flows.map((flow) => flow.id)).toEqual(['start']);
+  });
+
   it('显式流程起点优先，并带出流程描述', () => {
     const one = frame('one', 0, 0);
     const two = frame('two', 600, 0);

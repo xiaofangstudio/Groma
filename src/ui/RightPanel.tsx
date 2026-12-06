@@ -3265,6 +3265,7 @@ function PrototypeSection({ node }: { node: SceneNode }) {
                     conditionVariableId: undefined,
                     conditionOperator: undefined,
                     conditionValue: undefined,
+                    elseTargetId: undefined,
                   });
                   return;
                 }
@@ -3335,8 +3336,28 @@ function PrototypeSection({ node }: { node: SceneNode }) {
                 ) : null}
               </div>
               <p className="ins-note">
-                演示时先判断「{conditionVariable?.name ?? '变量'}」；不满足就忽略这次 {TRIGGER_LABEL[node.prototype.trigger ?? 'click']}，不弹提示。
+                {node.prototype.elseTargetId
+                  ? `演示时先判断「${conditionVariable?.name ?? '变量'}」；不满足就跳到「${frames.find((item) => item.id === node.prototype?.elseTargetId)?.name ?? '已失效画板'}」。`
+                  : `演示时先判断「${conditionVariable?.name ?? '变量'}」；不满足就忽略这次 ${TRIGGER_LABEL[node.prototype.trigger ?? 'click']}，不弹提示。`}
               </p>
+              <label className="proto-target-row">
+                <span className="field-label">否则</span>
+                <select
+                  className="proto-select"
+                  value={node.prototype.elseTargetId ?? ''}
+                  disabled={node.locked || frames.length === 0}
+                  aria-label="原型否则跳转目标"
+                  onChange={(event) => editor.setPrototypeOption(node.id, { elseTargetId: event.currentTarget.value || undefined })}
+                >
+                  <option value="">不执行</option>
+                  {frames.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p className="ins-note">条件不满足时可以改跳另一张画板；选「不执行」就停在当前画面。</p>
             </>
           ) : (
             <p className="ins-note">没有条件时每次触发都执行；选一个变量可做 if 判断。</p>

@@ -27,3 +27,16 @@ export function prototypeConditionPasses(doc: GromaDoc, link: PrototypeLink): bo
         : String(current) === String(expected);
   return operator === 'equals' ? same : !same;
 }
+
+export interface PrototypeBranch {
+  run: boolean;
+  /** 条件不满足时要改跳的画板；null 表示原地不动。 */
+  elseTargetId: string | null;
+}
+
+/** 把条件解析成 if / else 两个分支；没有条件时永远走 run。 */
+export function prototypeBranch(doc: GromaDoc, link: PrototypeLink): PrototypeBranch {
+  if (prototypeConditionPasses(doc, link)) return { run: true, elseTargetId: null };
+  const elseTargetId = link.elseTargetId?.trim() || null;
+  return { run: false, elseTargetId };
+}
