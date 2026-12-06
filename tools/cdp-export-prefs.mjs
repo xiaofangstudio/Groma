@@ -70,6 +70,18 @@ async function main() {
   await sleep(800);
   console.log('OPEN2', await openExport());
   console.log('REOPENED', JSON.stringify(await readState()));
+  const reset = await evaluate(`(() => {
+    const b = document.querySelector('.export-reset');
+    b?.click();
+    return Boolean(b);
+  })()`);
+  await sleep(800);
+  console.log('RESET', reset);
+  console.log('AFTER_RESET', JSON.stringify(await readState()));
+  await evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }))`);
+  await sleep(500);
+  await openExport();
+  console.log('PERSISTED_RESET', JSON.stringify(await readState()));
   ws.close();
 }
 main().catch((error) => { console.error(error); process.exit(1); });

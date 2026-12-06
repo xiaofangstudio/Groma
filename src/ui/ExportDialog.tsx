@@ -286,6 +286,17 @@ export function ExportDialog({ onClose, onDone }: Props) {
     }
   }
 
+  const resetPrefs = () => {
+    if (busy) return;
+    setFormat('png');
+    setScope('single');
+    setScale(2);
+    setTransparent(false);
+    setQuality(82);
+    setZip(false);
+    setDevice('none');
+  };
+
   return (
     <FloatingWindow
       storageKey="groma.window.export"
@@ -484,7 +495,9 @@ export function ExportDialog({ onClose, onDone }: Props) {
 
           <div className="export-summary">
             <span>{outputSummary}</span>
-            <span>{zip && canZip ? '打包 ZIP · 含预览.html' : '写入 exports · 重名自动编号'}</span>
+            <button type="button" className="export-reset" onClick={resetPrefs} disabled={busy}>
+              恢复默认
+            </button>
           </div>
           {error && <div className="export-error">{error}</div>}
         </div>

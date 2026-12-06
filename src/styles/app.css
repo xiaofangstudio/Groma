@@ -5759,9 +5759,23 @@ body.is-scrubbing-number {
   font-variant-numeric: tabular-nums;
 }
 
-.export-summary span:last-child {
+.export-summary span {
   color: var(--ink-dim);
   text-align: right;
+}
+
+.export-reset {
+  flex: 0 0 auto;
+  padding: 0;
+  color: var(--ink-muted);
+  font-size: var(--fs-11);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  white-space: nowrap;
+}
+
+.export-reset:hover {
+  color: var(--ink);
 }
 
 .export-error {
