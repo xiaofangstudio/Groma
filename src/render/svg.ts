@@ -268,7 +268,8 @@ function effectsFilterId(node: SceneNode, defs: Defs): string | null {
     .filter((effect) => effect.type === 'layer-blur')
     .reduce((radius, effect) => Math.max(radius, effect.blur), 0);
   const shadows = effects.filter((effect) => effect.type === 'drop-shadow');
-  if (layerBlur <= 0 && shadows.length === 0) return null;
+  const innerShadows = effects.filter((effect) => effect.type === 'inner-shadow');
+  if (layerBlur <= 0 && shadows.length === 0 && innerShadows.length === 0) return null;
 
   defs.seq += 1;
   const id = `groma-effect-${defs.seq}`;
@@ -302,8 +303,33 @@ function effectsFilterId(node: SceneNode, defs: Defs): string | null {
   if (layerBlur > 0) {
     parts.push(`<feGaussianBlur in="SourceGraphic" stdDeviation="${n(layerBlur / 2)}" result="eff-main" />`);
   }
+  const innerResults = innerShadows.map((effect, index) => {
+    const result = `eff-inner-${index}`;
+    const spread = effectSpread(effect);
+    const source = spread === 0 ? 'SourceAlpha' : `eff-inner-spread-${index}`;
+    const offset = `eff-inner-offset-${index}`;
+    const blur = `eff-inner-blur-${index}`;
+    const mask = `eff-inner-mask-${index}`;
+    if (spread !== 0) {
+      parts.push(
+        `<feMorphology in="SourceAlpha" operator="${spread > 0 ? 'dilate' : 'erode'}" radius="${n(Math.abs(spread))}" result="${source}" />`,
+      );
+    }
+    parts.push(
+      `<feOffset in="${source}" dx="${n(effect.x)}" dy="${n(effect.y)}" result="${offset}" />`,
+      `<feGaussianBlur in="${offset}" stdDeviation="${n(effect.blur / 2)}" result="${blur}" />`,
+      `<feComposite in="SourceAlpha" in2="${blur}" operator="out" result="${mask}" />`,
+      `<feFlood flood-color="${esc(effect.color)}" flood-opacity="${n(effect.opacity)}" result="${result}-color" />`,
+      `<feComposite in="${result}-color" in2="${mask}" operator="in" result="${result}" />`,
+    );
+    return result;
+  });
   const main = layerBlur > 0 ? 'eff-main' : 'SourceGraphic';
-  const mergeNodes = [...shadowResults.map((result) => `<feMergeNode in="${result}" />`), `<feMergeNode in="${main}" />`].join('');
+  const mergeNodes = [
+    ...shadowResults.map((result) => `<feMergeNode in="${result}" />`),
+    `<feMergeNode in="${main}" />`,
+    ...innerResults.map((result) => `<feMergeNode in="${result}" />`),
+  ].join('');
   parts.push(`<feMerge>${mergeNodes}</feMerge>`);
   defs.items.push(
     `<filter id="${id}" x="-100%" y="-100%" width="300%" height="300%" color-interpolation-filters="sRGB">${parts.join('')}</filter>`,

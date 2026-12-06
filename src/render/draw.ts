@@ -1545,6 +1545,7 @@ function drawNodeWithEffects(
   drawNodeCore(layer, doc, node, ox, oy, v, { ...opts, effectsLayer: true }, bounds, depth);
 
   const layerBlur = effectsFilter(effects);
+  const innerLayers: HTMLCanvasElement[] = [];
   for (const effect of effects) {
     if (effect.type === 'inner-shadow') {
       const inner = document.createElement('canvas');
@@ -1579,7 +1580,7 @@ function drawNodeWithEffects(
       innerCtx.filter = 'none';
       innerCtx.globalCompositeOperation = 'destination-in';
       innerCtx.drawImage(canvas, 0, 0);
-      ctx.drawImage(inner, left, top, width, height);
+      innerLayers.push(inner);
       opts.stats.shadowPasses += 1;
       continue;
     }
@@ -1614,6 +1615,9 @@ function drawNodeWithEffects(
   if (layerBlur) ctx.filter = layerBlur;
   ctx.drawImage(canvas, left, top, width, height);
   ctx.restore();
+  for (const inner of innerLayers) {
+    ctx.drawImage(inner, left, top, width, height);
+  }
 }
 
 function collectOverviewRefs(doc: GromaDoc, node: SceneNode): SceneNode[] {

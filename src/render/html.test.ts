@@ -28,6 +28,18 @@ function rectNode(id: string, parentId: string): SceneNode {
 }
 
 describe('HTML 导出', () => {
+  it('内阴影输出 inset box-shadow，保留扩散半径', () => {
+    const doc = createDoc('HTML 内阴影', 400, 300);
+    const page = doc.pages[0];
+    const frameId = doc.nodes[page.rootId].children[0];
+    const node = rectNode('rect-inner', frameId);
+    node.effects = [{ type: 'inner-shadow', x: 2, y: 4, blur: 10, spread: 3, color: '#111827', opacity: 0.3, visible: true }];
+    doc.nodes[node.id] = node;
+    doc.nodes[frameId].children = [node.id];
+    const result = renderFrameHtml(doc, frameId);
+    expect(result?.html).toContain('box-shadow:inset 2px 4px 10px 3px rgba(17, 24, 39, 0.3)');
+  });
+
   it('输出独立网页、尺寸、坐标、渐变与圆角', () => {
     const doc = createDoc('HTML 测试', 400, 300);
     const page = doc.pages[0];

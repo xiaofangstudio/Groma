@@ -153,6 +153,20 @@ describe('SVG 导出', () => {
     expect(result?.svg).toContain('<g filter="url(#groma-effect-1)"><rect');
   });
 
+  it('内阴影单独存在时也输出 SVG filter，并裁进形状内部', () => {
+    const doc = createDoc('SVG 内阴影', 400, 300);
+    const page = doc.pages[0];
+    const frameId = doc.nodes[page.rootId].children[0];
+    const node = rectNode('rect-inner', frameId);
+    node.effects = [{ type: 'inner-shadow', x: 0, y: 6, blur: 12, spread: 2, color: '#000000', opacity: 0.35, visible: true }];
+    doc.nodes[node.id] = node;
+    doc.nodes[frameId].children = [node.id];
+    const result = renderFrameSvg(doc, frameId, false, 1);
+    expect(result?.svg).toContain('feMorphology in="SourceAlpha" operator="dilate" radius="2"');
+    expect(result?.svg).toContain('feComposite in="SourceAlpha" in2="eff-inner-blur-0" operator="out"');
+    expect(result?.svg).toContain('feMergeNode in="eff-inner-0"');
+  });
+
   it('透明背景不会补白底，文本内容按 XML 转义', () => {
     const doc = createDoc('SVG 透明', 200, 120);
     const page = doc.pages[0];

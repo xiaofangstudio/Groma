@@ -178,7 +178,15 @@ function NumField({ label, value, min = -1e6, max = 1e6, disabled, onCommit }: N
   return (
     <label
       className={`field scrub-field${scrubbing ? ' is-scrubbing' : ''}`}
-      title={disabled ? undefined : '左右拖动调整；↑↓ 微调；Shift ×10，Alt ×0.1；可输算式 +10 / *2 / ^2 / (x/2)+6'}
+      title={disabled ? undefined : '左右拖动调整；↑↓ 微调；Shift ×10，Alt ×0.1；可输算式 +10 / *2 / ^2 / (x/2)+6；右键复制当前值'}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const text = fmt(value);
+        copyText(text).then((ok) =>
+          window.dispatchEvent(new CustomEvent('groma:toast', { detail: ok ? `已复制 ${label} ${text}` : '复制失败' })),
+        );
+      }}
       onPointerDown={startScrub}
       onPointerMove={moveScrub}
       onPointerUp={endScrub}
@@ -286,7 +294,18 @@ function ColorField({
   }
 
   return (
-    <div className="color-field">
+    <div
+      className="color-field"
+      title="右键复制色值"
+      onContextMenu={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const text = normalizeHex(draft) ?? color.toUpperCase();
+        copyText(text).then((ok) =>
+          window.dispatchEvent(new CustomEvent('groma:toast', { detail: ok ? `已复制色值 ${text}` : '复制失败' })),
+        );
+      }}
+    >
       <button
         type="button"
         className="color-swatch"

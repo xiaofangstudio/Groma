@@ -1,3 +1,5 @@
+> P0 补充（2026-12-06 12:02）：补 D03「内阴影导出」与 H01「逐条属性复制」。**内阴影**：修掉画布内阴影被主体位图覆盖的顺序 bug（离屏暗边改为主图之后再合成），SVG 单内阴影也生成 filter（`feMorphology → feOffset → feGaussianBlur → feComposite out → feFlood → feComposite in`，`feMerge` 按投影/主体/内阴影排序），HTML 导出补 `box-shadow: inset x y blur spread color`。**属性复制**：右栏所有 `NumField`（X/Y/W/H、圆角、描边、效果、布局等）右键复制当前值；填充/描边/效果色值右键复制 HEX，均走 Tauri 剪贴板并 toast。`npx tsc --noEmit` 通过；`npx vitest run --exclude src/bench/foundation.bench.test.ts --maxWorkers=2` **77 文件 / 537 tests 全绿**（svg/html 各 +1 内阴影断言）。真实 EXE `内阴影验收.groma`：28 圆角方块内阴影 75%/Y10/模糊16/扩散10 在画布显示暗边，右栏 `X` 右键 toast「已复制 X 40」；导出 `exports/内阴影方块.svg` 1,022 B，含 `feMorphology`、`feComposite operator="out"`、`feFlood flood-opacity="0.75"`，`feMergeNode` 顺序 SourceGraphic→eff-inner-0。EXE 3,905,024 B（12:01:17）；安装包 1,607,118 B；JS `index-Dn4hUsxw.js` 1,013,598 B、CSS `index-BS-EhzJG.css` 145,142 B。截图 `shots/final-inner-shadow.png`。边界：背景模糊仍只有 Canvas；内阴影在 SVG 用 sRGB filter，极端大扩散会受 filter 区域裁切；逐条复制目前覆盖数值与色值，文本排版/描边端点等枚举字段仍靠整层复制。
+>
 > P0 补充（2026-12-06 09:54）：补 C07「复制文本内容」。快速操作面板（`Ctrl+/`）新增「复制文本内容」：选中一个或多个文本图层时，按图层顺序把文字用换行拼成纯文本，走既有 `ui/clipboard.copyText`（桌面端 Tauri 剪贴板插件，浏览器回退 Clipboard API / execCommand）；非文本图层不显示可用态。真实 EXE：`图片调整验收.groma` 选中「主标题」，面板搜「复制文本」只剩 1 项，点击后 PowerShell `Get-Clipboard` 读到「设计一次，四端呈现」；截图 `shots/final-copy-text.png`。`npx tsc --noEmit` 通过。EXE 3,900,928 B（09:52:55）；安装包 1,603,307 B；JS 999,732 B。边界：只拼 `type:'text'` 顶层选中，不递归子层；多个文本按选中顺序换行拼接；不带样式与换行符归一。
 >
 > P0 补充（2026-12-06 09:46）：补 A08「导出设置恢复默认」。导出弹窗底部摘要条右侧新增「恢复默认」文字按钮：一键回到 PNG / 当前选中 / 2× / 不透明 / 质量 82% / 无边框 / 不打包，并把默认值写回 `localStorage`，下次打开仍是默认。真实 EXE：先把导出设为 JPG 45%，点「恢复默认」后格式回 PNG、摘要「PNG · 2× · 1800 × 688」、`prefs` 变 `{"format":"png","scope":"single","scale":2,"transparent":false,"quality":82,"device":"none"}`；Esc 关闭重开仍为 PNG，截图 `shots/final-export-reset.png`。`npx tsc --noEmit` 通过。EXE 3,900,928 B（09:44:33）；安装包 1,603,325 B；JS `index-C0B7_oMy.js` 999,279 B。边界：恢复默认只影响导出偏好，不动画板；打包 ZIP 开关本来就不记忆，重置时一并清掉。
@@ -168,7 +170,7 @@
 | --- | --- | --- | --- | --- | --- |
 | D01 | 填充 | 多填充、纯色/渐变/图片/图案 | ✅ 2026-11-28 同节点最多 16 层填充：纯色/线性/径向、逐层透明度与显隐、上下移动；右栏“填充 · N 层”列表 + 选中层详细编辑；Canvas 画布手柄支持线性端点改角度/长度、线上方圆环整条平移、中间色标拖 offset（`Shift` 15° 吸附），径向拖圆心/半径，几何按节点旋转换算；Canvas/SVG/PNG 按底层→顶层叠加，上层半透明可透出下层；图片填充存在时颜色层暂不参与绘制 | 图案填充、颜色层与图片层混排、多层渐变手柄联动 | P1 |
 | D02 | 描边 | 内/中/外、虚线、端点/拐角、可变宽度、转轮廓 | ◐ 描边数组、颜色/透明度/宽度、实线/虚线/点线/自定义 dash、端点 butt/round/square、转角 miter/round/bevel、内/中/外对齐、逐边开关已落地，Canvas/SVG 同步；Outline stroke 可转形状；未做可变宽度 | 可变宽度 | P1 |
-| D03 | 效果 | 投影/内阴影/图层模糊/背景模糊，多效果 | ◐ 2026-11-28 四类效果：多投影、内阴影、整层模糊、背景模糊；右栏四类效果两列添加，可显隐/删除；Canvas 背景模糊按节点轮廓裁剪身后画面，内阴影离屏只画内部暗边；SVG 仍只输出 `drop-shadow` 与 `layer-blur`，内阴影/背景模糊仅 Canvas 与 PNG | 效果样式库、SVG/HTML 内阴影与背景模糊 | P1 |
+| D03 | 效果 | 投影/内阴影/图层模糊/背景模糊，多效果 | ◐ 2026-11-28 四类效果：多投影、内阴影、整层模糊、背景模糊；右栏四类效果两列添加，可显隐/删除；Canvas 背景模糊按节点轮廓裁剪身后画面，内阴影离屏只画内部暗边；2026-12-06 修画布内阴影被主体盖住的顺序 bug，SVG 补内阴影 filter 链路、HTML 补 `inset box-shadow`，PNG/JPG/SVG/HTML 四路一致 | 背景模糊导出、效果样式库 | P1 |
 | D04 | 圆角 | 四角独立、缩放圆角 | ✅ 2026-11-27 四角独立圆角：`cornerRadii` 左上/右上/右下/左下，缺省回退统一圆角；右栏“四角独立/统一圆角”切换，Canvas 路径、PNG 导出、SVG rect/path 与工程保存重开一致；真实 EXE 截图 `shots/corners-final.png` | 缩放时保持视觉圆角（单角随 W/H 压缩） | P1 |
 | D05 | 混合/透明度 | 全套 blend mode、整体透明度 | ◐ 整体透明度与常用混合模式（正常/正片叠底/滤色/叠加/变暗/变亮等）已进右栏「图层混合」，Canvas 合成生效，SVG/HTML 未逐项验收 | 导出同步核对 | P2 |
 | D06 | 轮廓/扁平化 | Outline stroke、Flatten | ◐ 2026-11-25 随 C04.3 落地：Outline stroke 与 Flatten 已可从矢量菜单执行，支持单对象描边转形状；虚线/开放轮廓描边仍拒绝 | 更精确的 join、虚线转轮廓 | P1 |
@@ -206,7 +208,7 @@
 
 | ID | 能力 | Figma 基线 | Groma 现状 | 下一缺口 | 优先级 |
 | --- | --- | --- | --- | --- | --- |
-| H01 | Inspect | 尺寸/颜色/字体/间距/圆角/阴影属性 | ◐ 右栏检查器完整读出几何、填充、描边、效果、文本、布局与自动布局；`Ctrl+Alt+C/V` 或命令面板复制/粘贴整层外观（填充/描边/效果/圆角/透明度）；代码页签输出 CSS/SwiftUI/Compose；缺只读 Inspect 模式与逐条字段复制 | 只读 Inspect、逐条复制 | P2 |
+| H01 | Inspect | 尺寸/颜色/字体/间距/圆角/阴影属性 | ◐ 右栏检查器完整读出几何、填充、描边、效果、文本、布局与自动布局；`Ctrl+Alt+C/V` 或命令面板复制/粘贴整层外观（填充/描边/效果/圆角/透明度）；代码页签输出 CSS/SwiftUI/Compose；2026-12-06 数值字段右键复制当前值、色值右键复制 HEX；缺只读 Inspect 模式与文本/枚举字段逐条复制 | 只读 Inspect、文本/枚举逐条复制 | P2 |
 | H02 | 代码生成 | CSS / SwiftUI / Compose | ◐ 2026-12-06 右栏「代码」三页签：CSS 沿用原生成器；SwiftUI 输出 `ZStack` + 圆角矩形/文本/图片、填充、描边、阴影、透明度、旋转翻转与 offset；Compose 输出 `Box + Modifier.offset/size/background/border/alpha/clip` 与 `Text(fontSize/fontWeight/color)`，页签切换与复制按钮同步语言 | 递归子树、渐变/图片填充、Compose 投影 | P2 |
 | H03 | Assets / 标注 / 状态 | 资源下载、Frame 状态、Annotations、Issue 链接 | ◐ 本地标注、画板交接状态（待开发/进行中/待评审/已阻塞，画布徽标、图层树状态点、导出不绘制）已落地；资源下载、Issue 链接未做 | 资源下载、Issue 链接 | P2 |
 | H04 | Code Connect | 组件映射真实代码组件 | ○ | 本地组件映射 | P2 |
