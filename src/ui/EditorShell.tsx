@@ -262,13 +262,18 @@ export function EditorShell() {
       if (mod && key === 's') {
         e.preventDefault();
         if (projectId) {
-          editor.setSaveState('saving');
-          saveProject(projectId, doc)
-            .then(() => editor.setSaveState('saved'))
-            .catch((err) => {
-              console.error('Groma 保存失败', err);
-              editor.setSaveState('error');
-            });
+          // 先让正在编辑的字段失焦提交，再读取最新文档，避免边输入边 Ctrl+S 丢掉最后一次编辑。
+          (document.activeElement as HTMLElement | null)?.blur?.();
+          window.setTimeout(() => {
+            const latest = getState().doc;
+            editor.setSaveState('saving');
+            saveProject(projectId, latest)
+              .then(() => editor.setSaveState('saved'))
+              .catch((err) => {
+                console.error('Groma 保存失败', err);
+                editor.setSaveState('error');
+              });
+          }, 0);
         }
         return;
       }
