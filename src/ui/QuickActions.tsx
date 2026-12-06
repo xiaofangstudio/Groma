@@ -4,6 +4,7 @@ import { IconSearch } from './icons';
 import { copySelectionPng, copySelectionSvg } from './copyExport';
 import { copyText } from './clipboard';
 import { orphanAssetIds } from '../core/assets';
+import { exportAssets } from '../io/project';
 
 interface ActionItem {
   id: string;
@@ -26,6 +27,7 @@ export function QuickActions({ onClose, selectedIds }: { onClose: () => void; se
   const selectedText = selectedIds.some((id) => s.doc.nodes[id]?.type === 'text');
   const singleContainer = selected === 1 && (s.doc.nodes[selectedIds[0]]?.children.length ?? 0) > 0;
   const orphanAssets = useMemo(() => orphanAssetIds(s.doc), [s.doc]);
+  const assetCount = Object.keys(s.doc.assets ?? {}).length;
   const pageGuides = s.doc.pages.find((page) => page.id === s.pageId)?.guides?.length ?? 0;
 
   const actions = useMemo<ActionItem[]>(() => [
@@ -119,6 +121,27 @@ export function QuickActions({ onClose, selectedIds }: { onClose: () => void; se
       label: '显示本页全部图层',
       hint: '把所有隐藏图层恢复显示，整批一条撤销',
       run: () => editor.showAllLayers(),
+    },
+    {
+      id: 'export-assets',
+      label: '导出全部图片资产',
+      hint: '把 assets 目录里的原图（含未引用文件）复制到工程 exports/assets，文件名保持可读',
+      enabled: assetCount > 0,
+      disabledReason: '工程里还没有图片资产',
+      run: () => {
+        if (!s.projectId) {
+          window.dispatchEvent(new CustomEvent('groma:toast', { detail: '先保存工程再导出资产' }));
+          return;
+        }
+        exportAssets(s.projectId).then(
+          (result) => window.dispatchEvent(new CustomEvent('groma:toast', {
+            detail: result.count > 0 ? `已导出 ${result.count} 个图片资产到 exports/assets` : '没有可导出的图片资产',
+          })),
+          (error: unknown) => window.dispatchEvent(new CustomEvent('groma:toast', {
+            detail: `导出资产失败：${error instanceof Error ? error.message : String(error)}`,
+          })),
+        );
+      },
     },
     {
       id: 'purge-unused-assets',
@@ -372,7 +395,7 @@ export function QuickActions({ onClose, selectedIds }: { onClose: () => void; se
       disabledReason: '只选中一个图层时可用',
       run: () => { void copySelectionPng(); },
     },
-  ], [selected, singleContainer, s.doc, selectedIds, orphanAssets, pageGuides]);
+  ], [selected, singleContainer, s.doc, s.projectId, selectedIds, orphanAssets, assetCount, pageGuides]);
 
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase();

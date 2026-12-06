@@ -144,6 +144,12 @@ export async function exportTextFile(
   return invoke<string>('groma_export_file', { id, suggestedName, extension: format, payload });
 }
 
+/** 把工程 assets 原图复制到 exports/assets，返回目录与文件数。 */
+export async function exportAssets(id: string): Promise<{ dir: string; count: number }> {
+  if (!isDesktop()) throw new Error('当前不在桌面端，无法导出资产');
+  return invoke<{ dir: string; count: number }>('groma_export_assets', { id });
+}
+
 export async function exportPng(id: string, suggestedName: string, dataUrl: string): Promise<string> {
   return exportFile(id, suggestedName, 'png', dataUrl);
 }

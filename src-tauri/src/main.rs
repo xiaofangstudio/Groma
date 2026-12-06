@@ -810,6 +810,48 @@ fn groma_export_file(
     Ok(path.to_string_lossy().to_string())
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ExportedAssets {
+    dir: String,
+    count: usize,
+}
+
+/** 把工程 assets 目录里的原图复制到 exports/assets，供交付/外部使用。 */
+#[tauri::command]
+fn groma_export_assets(id: String) -> Result<ExportedAssets, String> {
+    let dir = project_dir(&id)?;
+    if !dir.exists() {
+        return Err("工程不存在".to_string());
+    }
+    let assets = dir.join("assets");
+    let out = dir.join("exports").join("assets");
+    fs::create_dir_all(&out).map_err(|e| format!("无法创建资产导出目录：{e}"))?;
+    let mut count = 0usize;
+    if assets.is_dir() {
+        for entry in fs::read_dir(&assets).map_err(|e| format!("读取资产目录失败：{e}"))? {
+            let entry = entry.map_err(|e| format!("读取资产失败：{e}"))?;
+            let path = entry.path();
+            if !path.is_file() {
+                continue;
+            }
+            let Some(name) = path.file_name().and_then(|x| x.to_str()) else { continue };
+            let stem = path.file_stem().and_then(|x| x.to_str()).unwrap_or("asset");
+            let ext = path.extension().and_then(|x| x.to_str()).unwrap_or("");
+            let base = sanitize_name(stem);
+            let mut file_name = if ext.is_empty() { base.clone() } else { format!("{base}.{ext}") };
+            let mut n = 2;
+            while out.join(&file_name).exists() {
+                file_name = if ext.is_empty() { format!("{base}-{n}") } else { format!("{base}-{n}.{ext}") };
+                n += 1;
+            }
+            fs::copy(&path, out.join(&file_name)).map_err(|e| format!("复制 {name} 失败：{e}"))?;
+            count += 1;
+        }
+    }
+    Ok(ExportedAssets { dir: out.to_string_lossy().to_string(), count })
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct ZipExportEntry {
@@ -1333,6 +1375,7 @@ fn main() {
             groma_rename_project,
             groma_export_png,
             groma_export_file,
+            groma_export_assets,
             groma_export_zip,
             groma_write_asset,
             groma_read_asset,
