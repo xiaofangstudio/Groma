@@ -662,6 +662,8 @@ export interface GromaDoc {
   assets?: Record<string, ImageAsset>;
   /** 文档级命名样式；旧工程没有这个字段时视为空。 */
   styles?: Record<string, Style>;
+  /** 样式展示顺序；缺省按名称，旧工程没有这个字段时自动归一。 */
+  styleOrder?: string[];
   /** 文档级变量集合；旧工程没有这个字段时视为空。 */
   variables?: Record<string, VariableCollection>;
   /** 每个集合当前生效 Mode；缺省用集合 defaultModeId。 */

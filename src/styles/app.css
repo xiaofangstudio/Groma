@@ -3918,6 +3918,62 @@ body.is-scrubbing-number {
   font-size: var(--fs-11);
 }
 
+.style-manager {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 6px 0 8px;
+  padding: 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--bg-subtle, #f7f6f3);
+}
+
+.style-manager-row {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) 22px 22px;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+}
+
+.style-manager-kind {
+  font-size: var(--fs-9, 9px);
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+.style-manager-name {
+  overflow: hidden;
+  color: var(--ink-body);
+  font-size: var(--fs-11);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mini-icon-btn {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--bg-panel);
+  color: var(--ink-body);
+  font-size: var(--fs-11);
+  line-height: 1;
+  padding: 0;
+}
+
+.mini-icon-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--brand-press);
+}
+
+.mini-icon-btn:disabled {
+  opacity: 0.35;
+}
+
 .style-status.is-dirty {
   color: var(--brand-press);
 }

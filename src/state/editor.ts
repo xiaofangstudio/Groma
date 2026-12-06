@@ -11,7 +11,7 @@ import {
   renamePage as renamePageInDoc,
 } from '../core/pages';
 import type { CodeConnect, CommentThread, ComponentNumericField, ComponentProperty, GromaDoc, Guide, ImageAsset, InstanceOverride, LibrarySource, NodeType, OverlaySettings, Paint, PathAnchor, PrototypeLink, Rect, SceneNode, Stroke, Style, StyleKind, VariableType } from '../core/types';
-import { canCreateStyle, styleApplyPatch, styleFromNode, styleName, styleValuesPatch } from '../core/styles';
+import { canCreateStyle, orderedStyleIds, styleApplyPatch, styleFromNode, styleName, styleValuesPatch } from '../core/styles';
 import { clampScale, fitRect, zoomAt, type Viewport } from '../core/viewport';
 import type { ProjectUiState } from './project-ui';
 import type { ImportedNode, SvgImport } from '../io/importSvg';
@@ -1248,6 +1248,7 @@ export const editor = {
     const after: GromaDoc = {
       ...state.doc,
       styles: { ...(state.doc.styles ?? {}), [styleId]: style },
+      styleOrder: [...orderedStyleIds(state.doc).filter((id) => id !== styleId), styleId],
       nodes: { ...state.doc.nodes, [node.id]: { ...node, styleRefs: refs } },
     };
     set((s) => ({
@@ -1317,6 +1318,7 @@ export const editor = {
     if (!style) return false;
     const styles = { ...(state.doc.styles ?? {}) };
     delete styles[styleId];
+    const styleOrder = (state.doc.styleOrder ?? orderedStyleIds(state.doc)).filter((id) => id !== styleId);
     const nodes = { ...state.doc.nodes };
     for (const [nodeId, node] of Object.entries(nodes)) {
       if (node.styleRefs?.[style.kind] !== styleId) continue;
@@ -1324,7 +1326,32 @@ export const editor = {
       delete refs[style.kind];
       nodes[nodeId] = { ...node, styleRefs: Object.keys(refs).length > 0 ? refs : undefined };
     }
-    const after: GromaDoc = { ...state.doc, styles, nodes };
+    const after: GromaDoc = { ...state.doc, styles, styleOrder, nodes };
+    set((s) => ({
+      ...s,
+      doc: after,
+      past: [...s.past, { kind: 'doc', beforeDoc: s.doc, afterDoc: after } as HistoryEntry].slice(-200),
+      future: [],
+    }));
+    return true;
+  },
+
+  /** 在同类型样式里上移/下移，只改展示顺序，不动引用值与绑定。 */
+  moveStyle(styleId: string, direction: -1 | 1): boolean {
+    const style = state.doc.styles?.[styleId];
+    if (!style) return false;
+    const order = (state.doc.styleOrder ?? orderedStyleIds(state.doc)).filter((id) => state.doc.styles?.[id]);
+    const kindIds = order.filter((id) => state.doc.styles?.[id]?.kind === style.kind);
+    const index = kindIds.indexOf(styleId);
+    const targetId = kindIds[index + direction];
+    if (index < 0 || !targetId) return false;
+    const targetIndex = order.indexOf(targetId);
+    const fromIndex = order.indexOf(styleId);
+    if (targetIndex < 0 || fromIndex < 0) return false;
+    const nextOrder = [...order];
+    nextOrder[fromIndex] = targetId;
+    nextOrder[targetIndex] = styleId;
+    const after: GromaDoc = { ...state.doc, styleOrder: nextOrder };
     set((s) => ({
       ...s,
       doc: after,

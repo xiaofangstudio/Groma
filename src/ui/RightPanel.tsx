@@ -8,7 +8,7 @@ import { defaultAutoLayout, supportsAutoLayout } from '../core/autoLayout';
 import { nextLayoutGrid } from '../core/layoutGrid';
 import { defaultOverlaySettings, overlayBackgrounds, overlayDestinationIds, overlayPositions, prototypeActionLabels } from '../core/overlay';
 import { IMAGE_ADJUST_PRESETS, hasImageAdjust, imageAdjustOf, type ImageAdjust, type ImageAdjustKey } from '../core/imageAdjust';
-import { STYLE_KIND_LABEL, canCreateStyle, splitStyleName, styleMatchesNode } from '../core/styles';
+import { STYLE_KIND_LABEL, canCreateStyle, orderedStyles, splitStyleName, styleMatchesNode } from '../core/styles';
 import type { StyleKey } from '../core/style';
 import { nodeCss } from '../core/css';
 import { nodeCompose, nodeSwiftUI } from '../core/codegen';
@@ -1683,7 +1683,8 @@ function StylesSection({ node }: { node: SceneNode }) {
   const [exporting, setExporting] = useState(false);
   const [renaming, setRenaming] = useState('');
   const [renameDraft, setRenameDraft] = useState('');
-  const styles = Object.values(s.doc.styles ?? {});
+  const [managing, setManaging] = useState(false);
+  const styles = orderedStyles(s.doc);
   const kinds: StyleKind[] = [];
   if (node.type === 'rect' || node.type === 'ellipse' || node.type === 'text' || node.type === 'path' || node.type === 'boolean' || node.type === 'frame' || node.type === 'section') {
     kinds.push('fill');
@@ -1699,7 +1700,47 @@ function StylesSection({ node }: { node: SceneNode }) {
       <div className="ins-title-row">
         <h3 className="ins-title">样式</h3>
         <span className="style-count">{styles.length} 个</span>
+        {styles.length > 1 ? (
+          <button type="button" className="link-btn" onClick={() => setManaging((value) => !value)}>
+            {managing ? '收起排序' : '排序'}
+          </button>
+        ) : null}
       </div>
+      {managing ? (
+        <div className="style-manager">
+          {styles.map((style) => {
+            const kindStyles = styles.filter((item) => item.kind === style.kind);
+            const index = kindStyles.findIndex((item) => item.id === style.id);
+            return (
+              <div className="style-manager-row" key={style.id}>
+                <span className="style-manager-kind">{STYLE_KIND_LABEL[style.kind]}</span>
+                <span className="style-manager-name" title={style.name}>{style.name}</span>
+                <button
+                  type="button"
+                  className="mini-icon-btn"
+                  title="上移"
+                  aria-label={`上移 ${style.name}`}
+                  disabled={node.locked || index <= 0}
+                  onClick={() => editor.moveStyle(style.id, -1)}
+                >
+                  ↑
+                </button>
+                <button
+                  type="button"
+                  className="mini-icon-btn"
+                  title="下移"
+                  aria-label={`下移 ${style.name}`}
+                  disabled={node.locked || index >= kindStyles.length - 1}
+                  onClick={() => editor.moveStyle(style.id, 1)}
+                >
+                  ↓
+                </button>
+              </div>
+            );
+          })}
+          <p className="ins-note">只改下拉里的展示顺序；引用、绑定图层与导出令牌都不变。</p>
+        </div>
+      ) : null}
       {kinds.map((kind) => {
         const kindStyles = styles.filter((style) => style.kind === kind);
         const currentId = node.styleRefs?.[kind] ?? '';
@@ -1709,7 +1750,7 @@ function StylesSection({ node }: { node: SceneNode }) {
           ? Object.values(s.doc.nodes).filter((item) => item.styleRefs?.[kind] === current.id).length
           : 0;
         const grouped = new Map<string, typeof kindStyles>();
-        for (const style of [...kindStyles].sort((a, b) => a.name.localeCompare(b.name, 'zh'))) {
+        for (const style of kindStyles) {
           const group = splitStyleName(style.name).group;
           const bucket = grouped.get(group);
           if (bucket) bucket.push(style);

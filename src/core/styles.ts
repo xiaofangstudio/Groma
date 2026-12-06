@@ -1,4 +1,4 @@
-import type { Effect, LayoutGrid, Paint, SceneNode, Stroke, Style, StyleKind, TextStyle } from './types';
+import type { Effect, GromaDoc, LayoutGrid, Paint, SceneNode, Stroke, Style, StyleKind, TextStyle } from './types';
 import type { NodePatch } from './commands';
 
 export const STYLE_KINDS: StyleKind[] = ['fill', 'stroke', 'effect', 'text', 'grid'];
@@ -109,6 +109,24 @@ export function withoutStyleRefs(node: SceneNode, kinds: StyleKind[]): SceneNode
 
 export function styleName(kind: StyleKind, index: number): string {
   return `${STYLE_KIND_LABEL[kind]}样式 ${index + 1}`;
+}
+
+/** 样式展示顺序：显式 styleOrder 优先，未列出的旧样式按名称补在末尾。 */
+export function orderedStyles(doc: GromaDoc): Style[] {
+  const all = Object.values(doc.styles ?? {});
+  const rank = new Map((doc.styleOrder ?? []).map((id, index) => [id, index]));
+  return all.sort((a, b) => {
+    const left = rank.get(a.id);
+    const right = rank.get(b.id);
+    if (left !== undefined && right !== undefined) return left - right;
+    if (left !== undefined) return -1;
+    if (right !== undefined) return 1;
+    return a.name.localeCompare(b.name, 'zh');
+  });
+}
+
+export function orderedStyleIds(doc: GromaDoc): string[] {
+  return orderedStyles(doc).map((style) => style.id);
 }
 
 /** Figma 式样式命名空间：`按钮/主色/默认` 归到「按钮 / 主色」组，显示「默认」。 */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { canCreateStyle, detachedStyleKinds, splitStyleName, styleApplyPatch, styleFromNode, styleMatchesNode } from './styles';
-import type { SceneNode } from './types';
+import { canCreateStyle, detachedStyleKinds, orderedStyles, splitStyleName, styleApplyPatch, styleFromNode, styleMatchesNode } from './styles';
+import type { GromaDoc, SceneNode, Style } from './types';
 
 function node(): SceneNode {
   return {
@@ -77,5 +77,18 @@ describe('命名样式', () => {
     expect(splitStyleName(' / 表单 / 输入框 / 默认 ')).toEqual({ group: '表单 / 输入框', label: '默认' });
     expect(splitStyleName('品牌红')).toEqual({ group: '', label: '品牌红' });
     expect(splitStyleName('  ')).toEqual({ group: '', label: '' });
+  });
+
+  it('styleOrder 优先，未列出的旧样式按名称补在末尾', () => {
+    const fill = (id: string, name: string): Style => ({ id, name, kind: 'fill', fills: [] });
+    const doc = {
+      styles: {
+        c: fill('c', '丙'),
+        a: fill('a', '甲'),
+        b: fill('b', '乙'),
+      },
+      styleOrder: ['b', 'c'],
+    } as unknown as GromaDoc;
+    expect(orderedStyles(doc).map((style) => style.id)).toEqual(['b', 'c', 'a']);
   });
 });

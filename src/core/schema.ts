@@ -1121,6 +1121,25 @@ export function validateDoc(value: unknown): DocValidation {
     }
   }
 
+  if (value.styleOrder !== undefined) {
+    if (!Array.isArray(value.styleOrder) || value.styleOrder.length > 5000) {
+      issues.push('场景 styleOrder 必须是最多 5000 项的 id 数组');
+    } else {
+      const seen = new Set<string>();
+      for (const id of value.styleOrder) {
+        if (typeof id !== 'string' || !id) {
+          issues.push('场景 styleOrder 只能包含非空字符串 id');
+          break;
+        }
+        if (seen.has(id)) {
+          issues.push(`场景 styleOrder 含重复 id ${id}`);
+          break;
+        }
+        seen.add(id);
+      }
+    }
+  }
+
   const variables: Record<string, VariableCollection> = {};
   if (value.variables !== undefined) {
     if (!isRecord(value.variables)) {

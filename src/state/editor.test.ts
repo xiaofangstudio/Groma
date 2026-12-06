@@ -1308,6 +1308,23 @@ describe('editor 命令与历史', () => {
     expect(getState().doc.styles?.[styleId!].name).toBe(before);
   });
 
+  it('样式排序只改展示顺序且可撤销', () => {
+    const frameId = getState().doc.nodes[rootId()].children[0];
+    const ids: string[] = [];
+    for (let index = 0; index < 3; index += 1) {
+      const nodeId = editor.addNode({ type: 'rect', parentId: frameId, x: index * 120, y: 0, w: 100, h: 100 });
+      const id = editor.createStyle('fill', nodeId);
+      if (id) ids.push(id);
+    }
+    expect(ids).toHaveLength(3);
+    expect(getState().doc.styleOrder).toEqual(ids);
+    expect(editor.moveStyle(ids[1], -1)).toBe(true);
+    expect(getState().doc.styleOrder).toEqual([ids[1], ids[0], ids[2]]);
+    expect(editor.moveStyle(ids[1], -1)).toBe(false);
+    editor.undo();
+    expect(getState().doc.styleOrder).toEqual(ids);
+  });
+
   it('loadDoc 恢复上次当前页与页级视口，非法页回退第一页', () => {
     editor.setCanvasSize(1000, 800);
     const page1 = getState().pageId;
