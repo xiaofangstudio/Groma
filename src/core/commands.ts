@@ -5,6 +5,7 @@ import { needsAutoLayoutReflow, reflowPageFrom } from './autoLayout';
 import { applyInstanceOverrides, nodeAtPath, remapOverridesForSwap } from './instance';
 import { booleanGroupBuild, refreshBooleanChain, refreshBooleanNode, type BooleanOp } from './boolean';
 import { publishVersion } from './libraryHistory';
+import { detachedStyleKinds, withoutStyleRefs } from './styles';
 
 /** 只允许改表现属性，结构字段（id/parentId/children/type）不能从这里穿透 */
 export type NodePatch = Partial<Omit<SceneNode, 'id' | 'parentId' | 'children' | 'type'>>;
@@ -191,7 +192,15 @@ function scaleBooleanGroup(
 
 function patchNode(doc: GromaDoc, id: string, patch: NodePatch): CommandResult {
   const before = requireNode(doc, id);
-  const afterBase: SceneNode = { ...before, ...sanitizePatch(patch) };
+  // Figma 语义：直接改样式管辖的属性即视为“脱离样式”，不再保留绑定；
+  // 套用样式时 patch 显式带 styleRefs，不会被这里清掉。
+  const detached = 'styleRefs' in patch ? [] : detachedStyleKinds(patch);
+  const keptRefs = detached.length > 0 && before.styleRefs ? withoutStyleRefs(before, detached) : before.styleRefs;
+  const afterBase: SceneNode = {
+    ...before,
+    ...sanitizePatch(patch),
+    styleRefs: 'styleRefs' in patch ? patch.styleRefs : keptRefs,
+  };
   if (afterBase.type === 'boolean') {
     // 布尔轮廓超过短边一半的圆角无法成立，直接收回到几何上限，避免输入框显示
     // 200 但实际只有 30、看起来“调了没变化”。

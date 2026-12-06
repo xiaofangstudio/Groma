@@ -1279,18 +1279,18 @@ describe('editor 命令与历史', () => {
     expect(getState().doc.nodes[target].fills).toHaveLength(2);
     expect(getState().doc.nodes[target].styleRefs?.fill).toBe(styleId);
 
-    editor.applyPatch(target, { fills: [{ type: 'solid', color: '#00FF00', opacity: 1 }] });
+    editor.applyPatch(source, { fills: [{ type: 'solid', color: '#00FF00', opacity: 1 }] });
+    expect(getState().doc.nodes[source].styleRefs?.fill).toBeUndefined();
     expect(getState().doc.nodes[target].styleRefs?.fill).toBe(styleId);
-    expect(editor.updateStyle(styleId!, target)).toBe(true);
+    expect(editor.updateStyle(styleId!, source)).toBe(true);
     expect(getState().doc.nodes[source].fills[0].color).toBe('#00FF00');
     expect(getState().doc.nodes[target].fills[0].color).toBe('#00FF00');
 
     editor.undo();
+    expect(getState().doc.nodes[target].fills[0].color).toBe('#FF0000');
+    editor.undo();
     expect(getState().doc.nodes[source].fills[0].color).toBe('#FF0000');
-    editor.undo();
-    expect(getState().doc.nodes[target].styleRefs?.fill).toBe(styleId);
-    editor.undo();
-    expect(getState().doc.nodes[target].styleRefs).toBeUndefined();
+    expect(getState().doc.nodes[source].styleRefs?.fill).toBe(styleId);
   });
 
   it('命名样式可重命名，引用关系不变且可撤销', () => {
