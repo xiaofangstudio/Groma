@@ -2318,7 +2318,7 @@ body.is-scrubbing-number {
 }
 
 .css-preview {
-  max-height: 170px;
+  max-height: 220px;
   margin: 0;
   padding: 9px 10px;
   overflow: auto;
@@ -2330,6 +2330,35 @@ body.is-scrubbing-number {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   tab-size: 2;
+}
+
+.code-tabs {
+  display: flex;
+  gap: 4px;
+  margin: 0 0 7px;
+}
+
+.code-tab {
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: var(--fs-11);
+  cursor: pointer;
+}
+
+.code-tab:hover {
+  background: var(--bg-hover);
+  color: var(--ink-body);
+}
+
+.code-tab.is-on {
+  border-color: var(--line);
+  background: var(--bg-panel);
+  color: var(--ink);
+  font-weight: 600;
 }
 
 .auto-layout-head-actions {

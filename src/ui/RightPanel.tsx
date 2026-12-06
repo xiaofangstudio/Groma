@@ -10,6 +10,7 @@ import { defaultOverlaySettings, overlayBackgrounds, overlayDestinationIds, over
 import { STYLE_KIND_LABEL, canCreateStyle, styleMatchesNode } from '../core/styles';
 import type { StyleKey } from '../core/style';
 import { nodeCss } from '../core/css';
+import { nodeCompose, nodeSwiftUI } from '../core/codegen';
 import { evalEquation } from '../core/numeric';
 import { collectSelectionColors } from '../core/selectionColors';
 import { copyText } from './clipboard';
@@ -1586,9 +1587,16 @@ function StylesSection({ node }: { node: SceneNode }) {
 
 function CssSection({ node }: { node: SceneNode }) {
   const s = useEditor();
+  const [language, setLanguage] = useState<'css' | 'swiftui' | 'compose'>('css');
   const [copied, setCopied] = useState(false);
-  const css = nodeCss(s.doc, node.id);
-  if (!css) return null;
+  const code =
+    language === 'css'
+      ? nodeCss(s.doc, node.id)
+      : language === 'swiftui'
+        ? nodeSwiftUI(s.doc, node.id)
+        : nodeCompose(s.doc, node.id);
+  if (!code) return null;
+  const label = language === 'css' ? 'CSS' : language === 'swiftui' ? 'SwiftUI' : 'Compose';
   return (
     <section className="ins-section">
       <div className="ins-title-row">
@@ -1596,9 +1604,9 @@ function CssSection({ node }: { node: SceneNode }) {
         <button
           type="button"
           className="mini-action"
-          title="复制这个图层的 CSS，定位相对父画板"
+          title={`复制这个图层的 ${label}，定位相对父画板`}
           onClick={() => {
-            copyText(css).then(
+            copyText(code).then(
               (ok) => {
                 setCopied(ok);
                 if (ok) window.setTimeout(() => setCopied(false), 1800);
@@ -1607,10 +1615,27 @@ function CssSection({ node }: { node: SceneNode }) {
             );
           }}
         >
-          {copied ? '已复制' : '复制 CSS'}
+          {copied ? '已复制' : `复制 ${label}`}
         </button>
       </div>
-      <pre className="css-preview">{css}</pre>
+      <div className="code-tabs" role="tablist" aria-label="代码语言">
+        {(['css', 'swiftui', 'compose'] as const).map((item) => (
+          <button
+            key={item}
+            type="button"
+            role="tab"
+            aria-selected={language === item}
+            className={`code-tab${language === item ? ' is-on' : ''}`}
+            onClick={() => {
+              setLanguage(item);
+              setCopied(false);
+            }}
+          >
+            {item === 'css' ? 'CSS' : item === 'swiftui' ? 'SwiftUI' : 'Compose'}
+          </button>
+        ))}
+      </div>
+      <pre className="css-preview">{code}</pre>
     </section>
   );
 }
