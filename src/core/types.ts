@@ -429,6 +429,8 @@ export interface LibrarySource {
   /** 导入时来源组件已发布的版本；0 表示来源尚未发布。 */
   version?: number;
   publishedAt?: string;
+  /** 来源样式 id → 本工程样式 id；刷新组件时复用，避免重复副本。 */
+  styleMap?: Record<string, string>;
 }
 
 /** 主组件发布到本机库时记录的版本；每次发布递增。 */

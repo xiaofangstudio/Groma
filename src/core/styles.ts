@@ -71,6 +71,15 @@ export function styleFromNode(kind: StyleKind, id: string, name: string, node: S
   return { id, name, kind, textStyle: textStyleOf(node) };
 }
 
+/** 样式值不引用图层/变量/资产，跨工程搬运时整条深拷贝即可。 */
+export function cloneStyle(style: Style, id: string, name: string): Style {
+  if (style.kind === 'fill') return { id, name, kind: style.kind, fills: style.fills.map(clonePaint) };
+  if (style.kind === 'stroke') return { id, name, kind: style.kind, strokes: style.strokes.map(cloneStroke) };
+  if (style.kind === 'effect') return { id, name, kind: style.kind, effects: style.effects.map(cloneEffect) };
+  if (style.kind === 'grid') return { id, name, kind: style.kind, layoutGrids: style.layoutGrids.map(cloneGrid) };
+  return { id, name, kind: style.kind, textStyle: { ...style.textStyle } };
+}
+
 /** 套用样式时写进节点的完整补丁，包含绑定。 */
 export function styleApplyPatch(style: Style, node: SceneNode): NodePatch {
   const refs = { ...(node.styleRefs ?? {}), [style.kind]: style.id };

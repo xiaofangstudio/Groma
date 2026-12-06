@@ -13,8 +13,9 @@ export interface ExternalComponent extends LibraryComponent {
 
 /**
  * 跨工程导入只搬不依赖外部工程的图层。
- * 图片资产、命名样式、变量、嵌套实例和原型跳转都指向来源工程，
+ * 图片资产、变量、嵌套实例和原型跳转都指向来源工程，
  * 直接复制会留下悬空 id，所以先判成“不可迁移”，在库里明确标出来。
+ * 命名样式可整条深拷贝，导入时随组件一起带进目标工程，因此不算阻塞项。
  */
 export function componentTransferIssues(doc: GromaDoc, id: string): string[] {
   const root = doc.nodes[id];
@@ -25,7 +26,11 @@ export function componentTransferIssues(doc: GromaDoc, id: string): string[] {
     if (!node) return;
     if (node.variantSetId || node.isVariantSet) issues.add('变体组件');
     if (node.assetId || node.imageFill) issues.add('图片资产');
-    if (node.styleRefs && Object.keys(node.styleRefs).length > 0) issues.add('命名样式');
+    if (node.styleRefs) {
+      for (const styleId of Object.values(node.styleRefs)) {
+        if (!doc.styles?.[styleId]) issues.add('命名样式');
+      }
+    }
     if (node.variableBindings && Object.keys(node.variableBindings).length > 0) issues.add('变量绑定');
     if (node.componentOf) issues.add('嵌套实例');
     if (node.prototype) issues.add('原型跳转');

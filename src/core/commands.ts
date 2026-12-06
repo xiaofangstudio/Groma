@@ -6,6 +6,7 @@ import { applyInstanceOverrides, nodeAtPath, remapOverridesForSwap } from './ins
 import { booleanGroupBuild, refreshBooleanChain, refreshBooleanNode, type BooleanOp } from './boolean';
 import { publishVersion } from './libraryHistory';
 import { detachedStyleKinds, withoutStyleRefs } from './styles';
+import { componentStyleIds, ensureComponentStyles, remapStyleRefs } from './componentStyles';
 
 /** 只允许改表现属性，结构字段（id/parentId/children/type）不能从这里穿透 */
 export type NodePatch = Partial<Omit<SceneNode, 'id' | 'parentId' | 'children' | 'type'>>;
@@ -344,6 +345,10 @@ export function importComponentFromDoc(
   const parent = doc.nodes[parentId];
   if (!parent) throw new Error('目标容器不存在');
 
+  const styleIds = componentStyleIds(source, sourceId);
+  const styleResult = ensureComponentStyles(doc, source, styleIds, sourceRef?.projectName ?? '导入');
+  const targetDoc = styleResult.doc;
+
   const originals: Record<string, SceneNode> = {};
   const walk = (id: string) => {
     const node = source.nodes[id];
@@ -377,6 +382,7 @@ export function importComponentFromDoc(
                   nodeName: sourceRoot.name,
                   version: sourceRoot.libraryPublication?.version ?? 0,
                   publishedAt: sourceRoot.libraryPublication?.publishedAt,
+                  styleMap: Object.keys(styleResult.map).length > 0 ? styleResult.map : undefined,
                 }
               : undefined,
             libraryPublication: undefined,
@@ -387,7 +393,7 @@ export function importComponentFromDoc(
       variantProps: undefined,
       componentOf: undefined,
       instanceOverrides: undefined,
-      styleRefs: undefined,
+      styleRefs: remapStyleRefs(node, styleResult.map),
       variableBindings: undefined,
       prototype: undefined,
       assetId: undefined,
@@ -400,9 +406,9 @@ export function importComponentFromDoc(
   const at = parent.children.length;
   return {
     doc: {
-      ...doc,
+      ...targetDoc,
       nodes: {
-        ...doc.nodes,
+        ...targetDoc.nodes,
         ...clones,
         [parentId]: { ...parent, children: [...parent.children, root.id] },
       },
@@ -438,12 +444,21 @@ export function refreshComponentFromDoc(
 
   const oldOriginals = collectSubtree(doc, targetId);
   const sourceOriginals = collectSubtree(source, sourceId);
+  const styleIds = componentStyleIds(source, sourceId);
+  const styleResult = ensureComponentStyles(
+    doc,
+    source,
+    styleIds,
+    target.librarySource.projectName,
+    target.librarySource.styleMap,
+  );
+  const targetDoc = styleResult.doc;
   const idMap = new Map<string, string>();
   for (const [oldId, node] of Object.entries(sourceOriginals)) {
     idMap.set(oldId, oldId === sourceId ? targetId : makeId(node.type));
   }
 
-  const nextNodes = { ...doc.nodes };
+  const nextNodes = { ...targetDoc.nodes };
   for (const oldId of Object.keys(oldOriginals)) delete nextNodes[oldId];
 
   const clones: Record<string, SceneNode> = {};
@@ -466,6 +481,7 @@ export function refreshComponentFromDoc(
               nodeName: sourceRoot.name,
               version: sourceRoot.libraryPublication?.version ?? 0,
               publishedAt: sourceRoot.libraryPublication?.publishedAt,
+              styleMap: Object.keys(styleResult.map).length > 0 ? styleResult.map : undefined,
             },
             libraryPublication: undefined,
             libraryVersions: undefined,
@@ -475,7 +491,7 @@ export function refreshComponentFromDoc(
       variantProps: undefined,
       componentOf: undefined,
       instanceOverrides: undefined,
-      styleRefs: undefined,
+      styleRefs: remapStyleRefs(node, styleResult.map),
       variableBindings: undefined,
       prototype: undefined,
       assetId: undefined,
@@ -485,7 +501,7 @@ export function refreshComponentFromDoc(
   }
 
   return {
-    doc: { ...doc, nodes: nextNodes },
+    doc: { ...targetDoc, nodes: nextNodes },
     node: clones[targetId],
     parentId: target.parentId,
     index: parent.children.indexOf(targetId),

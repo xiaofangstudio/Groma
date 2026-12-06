@@ -532,6 +532,18 @@ function validateNode(node: SceneNode, key: string, assets: Record<string, Image
       if (source.publishedAt !== undefined && typeof source.publishedAt !== 'string') {
         issues.push(`节点 ${key} 的 librarySource.publishedAt 必须是字符串`);
       }
+      if (source.styleMap !== undefined) {
+        if (!isRecord(source.styleMap)) {
+          issues.push(`节点 ${key} 的 librarySource.styleMap 必须是对象`);
+        } else {
+          for (const [from, to] of Object.entries(source.styleMap)) {
+            if (!from || typeof to !== 'string' || !to) {
+              issues.push(`节点 ${key} 的 librarySource.styleMap 必须是样式 id 映射`);
+              break;
+            }
+          }
+        }
+      }
     }
   }
   if (node.libraryPublication !== undefined) {
