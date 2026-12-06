@@ -89,6 +89,61 @@ fn recent_hidden_path() -> Result<PathBuf, String> {
     Ok(projects_root()?.join("recent-hidden.json"))
 }
 
+fn trash_root() -> Result<PathBuf, String> {
+    let dir = projects_root()?.join(".trash");
+    fs::create_dir_all(&dir).map_err(|e| format!("无法创建回收站：{e}"))?;
+    Ok(dir)
+}
+
+fn valid_id(id: &str) -> bool {
+    !id.is_empty()
+        && !id.contains("..")
+        && !id.contains('/')
+        && !id.contains('\\')
+        && !id.contains(':')
+        && !id.contains('*')
+        && !id.contains('?')
+        && !id.contains('"')
+        && !id.contains('<')
+        && !id.contains('>')
+        && !id.contains('|')
+}
+
+fn trash_dir(id: &str) -> Result<PathBuf, String> {
+    if !valid_id(id) {
+        return Err("非法的回收站 id".to_string());
+    }
+    Ok(trash_root()?.join(format!("{id}.groma")))
+}
+
+fn project_entry(path: &Path, id: &str) -> ProjectEntry {
+    let meta_path = path.join("project.json");
+    let meta: Option<ProjectMeta> = fs::read_to_string(meta_path)
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok());
+    let name = meta.as_ref().map(|m| m.name.clone()).unwrap_or(id.to_string());
+    let updated_at = meta
+        .as_ref()
+        .map(|m| m.updated_at)
+        .unwrap_or_else(|| {
+            fs::metadata(path)
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                .map(|d| d.as_millis() as u64)
+                .unwrap_or(0)
+        });
+    let bytes = fs::metadata(path.join("scene.json"))
+        .map(|m| m.len())
+        .unwrap_or(0);
+    ProjectEntry {
+        id: id.to_string(),
+        name,
+        updated_at,
+        bytes,
+    }
+}
+
 fn read_hidden_projects() -> Vec<String> {
     let Ok(path) = recent_hidden_path() else {
         return Vec::new();
@@ -564,6 +619,75 @@ fn groma_restore_recent_project(id: String) -> Result<(), String> {
         return Err("工程不存在".to_string());
     }
     show_recent_project(&id)
+}
+
+#[tauri::command]
+fn groma_trash_project(id: String) -> Result<String, String> {
+    let source = project_dir(&id)?;
+    if !source.is_dir() {
+        return Err("工程不存在".to_string());
+    }
+    let root = trash_root()?;
+    let mut trash_id = id.clone();
+    let mut destination = root.join(format!("{trash_id}.groma"));
+    if destination.exists() {
+        trash_id = format!("{id}-{}", now_ms());
+        destination = root.join(format!("{trash_id}.groma"));
+    }
+    fs::rename(&source, &destination).map_err(|e| format!("移到回收站失败：{e}"))?;
+    let _ = show_recent_project(&id);
+    Ok(trash_id)
+}
+
+#[tauri::command]
+fn groma_list_trash() -> Result<Vec<ProjectEntry>, String> {
+    let root = trash_root()?;
+    let mut out = Vec::new();
+    for entry in fs::read_dir(root).map_err(|e| format!("读取回收站失败：{e}"))? {
+        let entry = match entry {
+            Ok(e) => e,
+            Err(_) => continue,
+        };
+        let path = entry.path();
+        if !path.is_dir() || path.extension().and_then(|x| x.to_str()) != Some("groma") {
+            continue;
+        }
+        let Some(id) = path.file_stem().and_then(|x| x.to_str()) else {
+            continue;
+        };
+        out.push(project_entry(&path, id));
+    }
+    out.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+    Ok(out)
+}
+
+#[tauri::command]
+fn groma_restore_trash_project(id: String) -> Result<String, String> {
+    let source = trash_dir(&id)?;
+    if !source.is_dir() {
+        return Err("回收站里没有这个工程".to_string());
+    }
+    let root = projects_root()?;
+    let mut restore_id = id.clone();
+    let mut destination = root.join(format!("{restore_id}.groma"));
+    let mut n = 2;
+    while destination.exists() {
+        restore_id = format!("{id}-{n}");
+        destination = root.join(format!("{restore_id}.groma"));
+        n += 1;
+    }
+    fs::rename(&source, &destination).map_err(|e| format!("恢复工程失败：{e}"))?;
+    let _ = show_recent_project(&restore_id);
+    Ok(restore_id)
+}
+
+#[tauri::command]
+fn groma_purge_trash_project(id: String) -> Result<(), String> {
+    let dir = trash_dir(&id)?;
+    if !dir.is_dir() {
+        return Err("回收站里没有这个工程".to_string());
+    }
+    fs::remove_dir_all(&dir).map_err(|e| format!("彻底删除失败：{e}"))
 }
 
 #[tauri::command]
@@ -1201,6 +1325,10 @@ fn main() {
             groma_list_projects,
             groma_hide_recent_project,
             groma_restore_recent_project,
+            groma_trash_project,
+            groma_list_trash,
+            groma_restore_trash_project,
+            groma_purge_trash_project,
             groma_reveal_project,
             groma_rename_project,
             groma_export_png,

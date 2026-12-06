@@ -158,6 +158,26 @@ export async function duplicateProject(id: string): Promise<string> {
   return invoke<string>('groma_duplicate_project', { id });
 }
 
+export async function trashProject(id: string): Promise<string> {
+  if (!isDesktop()) throw new Error('当前不在桌面端，无法移到回收站');
+  return invoke<string>('groma_trash_project', { id });
+}
+
+export async function listTrashProjects(): Promise<ProjectEntry[]> {
+  if (!isDesktop()) return [];
+  return invoke<ProjectEntry[]>('groma_list_trash');
+}
+
+export async function restoreTrashProject(id: string): Promise<string> {
+  if (!isDesktop()) throw new Error('当前不在桌面端，无法恢复工程');
+  return invoke<string>('groma_restore_trash_project', { id });
+}
+
+export async function purgeTrashProject(id: string): Promise<void> {
+  if (!isDesktop()) throw new Error('当前不在桌面端，无法彻底删除工程');
+  await invoke('groma_purge_trash_project', { id });
+}
+
 export async function listSnapshots(id: string): Promise<SnapshotEntry[]> {
   if (!isDesktop()) return [];
   return invoke<SnapshotEntry[]>('groma_list_snapshots', { id });

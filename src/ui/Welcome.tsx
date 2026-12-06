@@ -14,6 +14,12 @@ import {
   IconTrash,
 } from './icons';
 import { AboutDialog } from './AboutDialog';
+import {
+  listTrashProjects,
+  purgeTrashProject,
+  restoreTrashProject,
+  trashProject,
+} from '../io/project';
 import type { ProjectEntry } from '../io/project';
 
 export interface CreateOptions {
@@ -30,6 +36,7 @@ interface Props {
   onRestoreRecent: (id: string) => Promise<void>;
   onRevealProject: (id: string) => Promise<void>;
   onDuplicateProject: (id: string) => Promise<void>;
+  onProjectsChanged: () => Promise<void>;
   projects: ProjectEntry[];
   loading: boolean;
   error: string | null;
@@ -118,6 +125,7 @@ export function Welcome({
   onRestoreRecent,
   onRevealProject,
   onDuplicateProject,
+  onProjectsChanged,
   projects,
   loading,
   error,
@@ -132,6 +140,11 @@ export function Welcome({
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
+  const [trashOpen, setTrashOpen] = useState(false);
+  const [trash, setTrash] = useState<ProjectEntry[]>([]);
+  const [trashLoading, setTrashLoading] = useState(false);
+  const [trashNote, setTrashNote] = useState<string | null>(null);
+  const [confirmPurge, setConfirmPurge] = useState<string | null>(null);
   const importRef = useRef<HTMLInputElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -143,6 +156,66 @@ export function Welcome({
   const filteredProjects = normalizedQuery
     ? projects.filter((p) => p.name.toLocaleLowerCase().includes(normalizedQuery))
     : projects;
+
+  const refreshTrash = useCallback(async () => {
+    setTrashLoading(true);
+    setActionError(null);
+    try {
+      setTrash(await listTrashProjects());
+    } catch (err) {
+      setActionError(`读取回收站失败：${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setTrashLoading(false);
+    }
+  }, []);
+
+  const moveToTrash = useCallback(
+    async (project: ProjectEntry) => {
+      setMenu(null);
+      setTrashNote(null);
+      try {
+        await trashProject(project.id);
+        await onProjectsChanged();
+        if (trashOpen) await refreshTrash();
+        setTrashNote(`「${project.name}」已移到回收站，可在回收站恢复`);
+        window.setTimeout(() => setTrashNote(null), 3200);
+      } catch (err) {
+        setActionError(`移到回收站失败：${err instanceof Error ? err.message : String(err)}`);
+      }
+    },
+    [onProjectsChanged, refreshTrash, trashOpen],
+  );
+
+  const restoreFromTrash = useCallback(
+    async (project: ProjectEntry) => {
+      setConfirmPurge(null);
+      try {
+        await restoreTrashProject(project.id);
+        await onProjectsChanged();
+        await refreshTrash();
+        setTrashNote(`「${project.name}」已恢复`);
+        window.setTimeout(() => setTrashNote(null), 3000);
+      } catch (err) {
+        setActionError(`恢复工程失败：${err instanceof Error ? err.message : String(err)}`);
+      }
+    },
+    [onProjectsChanged, refreshTrash],
+  );
+
+  const purgeFromTrash = useCallback(
+    async (project: ProjectEntry) => {
+      try {
+        await purgeTrashProject(project.id);
+        setConfirmPurge(null);
+        await refreshTrash();
+        setTrashNote(`「${project.name}」已彻底删除`);
+        window.setTimeout(() => setTrashNote(null), 3000);
+      } catch (err) {
+        setActionError(`彻底删除失败：${err instanceof Error ? err.message : String(err)}`);
+      }
+    },
+    [refreshTrash],
+  );
 
   const createCurrent = useCallback(() => {
     const width = clampSize(widthText, 1440);
@@ -464,16 +537,48 @@ export function Welcome({
           <section className="home-shelf">
             <div className="shelf-head">
               <div>
-                <h2>最近工程</h2>
-                <p>接着上次的地方继续。</p>
+                <h2>{trashOpen ? '回收站' : '最近工程'}</h2>
+                <p>{trashOpen ? '删除的工程先放这里，随时可以恢复。' : '接着上次的地方继续。'}</p>
               </div>
-              {projects.length > 0 && (
-                <span className="home-count">
-                  {normalizedQuery ? `${filteredProjects.length} / ${projects.length} 个` : `${projects.length} 个`} · {formatBytes(totalBytes)}
-                </span>
-              )}
+              <div className="shelf-actions">
+                {!trashOpen && projects.length > 0 && (
+                  <span className="home-count">
+                    {normalizedQuery ? `${filteredProjects.length} / ${projects.length} 个` : `${projects.length} 个`} · {formatBytes(totalBytes)}
+                  </span>
+                )}
+                {trashOpen ? (
+                  <button
+                    type="button"
+                    className="home-trash-toggle"
+                    onClick={() => {
+                      setTrashOpen(false);
+                      setConfirmPurge(null);
+                    }}
+                  >
+                    返回工程
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="home-trash-toggle"
+                    onClick={() => {
+                      setTrashOpen(true);
+                      setTrashNote(null);
+                      void refreshTrash();
+                    }}
+                  >
+                    <IconTrash size={13} />
+                    回收站
+                  </button>
+                )}
+              </div>
             </div>
 
+            {trashNote && <div className="home-trash-note" role="status">{trashNote}</div>}
+            {trashOpen && actionError && <div className="home-trash-note is-error" role="alert">{actionError}</div>}
+
+            {!trashOpen && (
+              <>
             {projects.length > 0 && (
               <div className="home-search">
                 <IconSearch size={14} />
@@ -613,6 +718,71 @@ export function Welcome({
               </div>
             )}
 
+              </>
+            )}
+
+            {trashOpen && (
+              <div className="trash-list" id="trash">
+                {trashLoading ? (
+                  <div className="shelf-loading">正在读取回收站…</div>
+                ) : trash.length === 0 ? (
+                  <div className="shelf-empty">
+                    <div className="shelf-empty-mark" aria-hidden="true">
+                      <span className="shelf-empty-frame" />
+                      <span className="shelf-empty-line" />
+                    </div>
+                    <strong>回收站是空的</strong>
+                    <p>最近工程右键「移到回收站」，工程会先出现在这里。</p>
+                  </div>
+                ) : (
+                  trash.map((project) => (
+                    <div className="trash-row" key={project.id}>
+                      <span className="trash-mark" aria-hidden="true"><IconTrash size={15} /></span>
+                      <span className="trash-meta">
+                        <span className="trash-name" title={project.name}>{project.name}</span>
+                        <span className="trash-sub">{formatTime(project.updatedAt)} · {formatBytes(project.bytes)}</span>
+                      </span>
+                      <span className="trash-actions">
+                        <button
+                          type="button"
+                          className="trash-restore"
+                          onClick={() => void restoreFromTrash(project)}
+                        >
+                          恢复
+                        </button>
+                        {confirmPurge === project.id ? (
+                          <>
+                            <button
+                              type="button"
+                              className="trash-purge is-armed"
+                              onClick={() => void purgeFromTrash(project)}
+                            >
+                              确认彻底删除
+                            </button>
+                            <button
+                              type="button"
+                              className="trash-cancel"
+                              onClick={() => setConfirmPurge(null)}
+                            >
+                              取消
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            className="trash-purge"
+                            onClick={() => setConfirmPurge(project.id)}
+                          >
+                            彻底删除
+                          </button>
+                        )}
+                      </span>
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+
             <div className="shelf-stats">
               <div className="shelf-stat">
                 <strong>{projects.length}</strong>
@@ -655,7 +825,7 @@ export function Welcome({
           aria-label={menu.project ? '最近工程右键菜单' : '欢迎页右键菜单'}
           style={{
             left: Math.max(8, Math.min(menu.x, window.innerWidth - 244)),
-            top: Math.max(8, Math.min(menu.y, window.innerHeight - (menu.project ? 242 : 196))),
+            top: Math.max(8, Math.min(menu.y, window.innerHeight - (menu.project ? 276 : 196))),
           }}
           onContextMenu={(e) => {
             e.preventDefault();
@@ -701,6 +871,13 @@ export function Welcome({
                 }}
               >
                 <span>在文件夹中打开</span>
+              </button>
+              <button
+                type="button"
+                className="canvas-context-item is-danger"
+                onClick={() => void moveToTrash(menu.project!)}
+              >
+                <span>移到回收站</span>
               </button>
               <div className="canvas-context-sep" />
               <button

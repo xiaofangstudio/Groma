@@ -260,6 +260,7 @@ export default function App() {
         onRestoreRecent={onRestoreRecent}
         onRevealProject={revealProject}
         onDuplicateProject={onDuplicateProject}
+        onProjectsChanged={refreshProjects}
         projects={projects}
         loading={loading}
         error={error}
