@@ -78,6 +78,8 @@ export interface DrawOptions {
   selection?: boolean;
   /** 轮廓视图：只画 1px 轮廓，不铺填充/图片/效果，只看结构与边界。 */
   outline?: boolean;
+  /** 画布内联编辑时暂时隐藏的节点，避免与编辑框文字重影。 */
+  hideNodeId?: string | null;
 }
 
 export interface DrawStats {
@@ -2353,6 +2355,7 @@ export function drawEditor(
     overviewBuild: overviewChrome ? { remaining: budgetCount } : undefined,
     frameBitmap: overviewChrome,
     outline: options?.outline === true,
+    hiddenIds: options?.hideNodeId ? new Set([options.hideNodeId]) : undefined,
   };
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.fillStyle = page.background;

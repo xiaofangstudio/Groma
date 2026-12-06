@@ -519,6 +519,7 @@ export function CanvasView() {
   const [rotateHover, setRotateHover] = useState(false);
   const [rotationOriginOpen, setRotationOriginOpen] = useState(false);
   const [boardRename, setBoardRename] = useState<{ id: string; left: number; top: number; width: number; value: string } | null>(null);
+  const [inlineText, setInlineText] = useState<{ id: string; value: string; original: string } | null>(null);
   const [assetTick, setAssetTick] = useState(0);
   const [scalePreview, setScalePreview] = useState<{ bounds: { x: number; y: number; w: number; h: number }; factor: number; anchor: { x: number; y: number } } | null>(null);
   const [measureHoverId, setMeasureHoverId] = useState<string | null>(null);
@@ -960,6 +961,7 @@ export function CanvasView() {
         cropPreviewId: s.cropId,
         selection: false,
         outline: s.outlineMode,
+        hideNodeId: inlineText?.id ?? null,
         overviewBudget: idle ? 24 : undefined,
         overviewDeadlineMs: idle ? 26 : undefined,
         idleOverview: idle,
@@ -991,7 +993,7 @@ export function CanvasView() {
       const win = window as Window & { cancelIdleCallback?: (handle: number) => void };
       if (warmIdle && win.cancelIdleCallback) win.cancelIdleCallback(warmIdle);
     };
-  }, [doc, page, viewport, viewSize.w, viewSize.h, interacting, assetTick, s.cropId, s.outlineMode]);
+  }, [doc, page, viewport, viewSize.w, viewSize.h, interacting, assetTick, s.cropId, s.outlineMode, inlineText?.id]);
 
   useEffect(() => {
     const canvas = selectionCanvasRef.current;
@@ -3218,11 +3220,17 @@ export function CanvasView() {
       return;
     }
     if (hit.type === 'text') {
-      window.setTimeout(() => {
-        const el = document.getElementById('text-editor') as HTMLTextAreaElement | null;
-        el?.focus();
-        el?.select();
-      }, 0);
+      const node = current.doc.nodes[hit.id];
+      if (!node) return;
+      if (getState().tool !== 'move') {
+        editor.select(hit.id);
+        return;
+      }
+      editor.select(hit.id);
+      editor.beginTransaction(hit.id);
+      setInlineText({ id: hit.id, value: node.text ?? '', original: node.text ?? '' });
+      e.preventDefault();
+      return;
     }
   }
 
@@ -3295,6 +3303,38 @@ export function CanvasView() {
       })()
     : null;
 
+  const inlineNode = inlineText ? doc.nodes[inlineText.id] : undefined;
+  const inlineBox = inlineNode && inlineText
+    ? (() => {
+        const abs = absoluteRect(doc, inlineNode.id);
+        const v = viewport;
+        const fill = inlineNode.fills?.find((paint) => paint.visible !== false) ?? inlineNode.fills?.[0];
+        const color = fill
+          ? fill.type === 'linear' || fill.type === 'radial'
+            ? (fill.stops[0]?.color ?? fill.color)
+            : fill.color
+          : '#000000';
+        const scale = v.scale;
+        return {
+          left: RULER + abs.x * scale + v.x,
+          top: RULER + abs.y * scale + v.y,
+          width: Math.max(24, abs.w * scale),
+          height: Math.max(20, abs.h * scale),
+          fontSize: Math.max(1, (inlineNode.fontSize ?? 24) * scale),
+          lineHeight: inlineNode.lineHeight ?? 1.3,
+          fontFamily: inlineNode.fontFamily ?? 'Inter, sans-serif',
+          fontWeight: inlineNode.fontWeight ?? 400,
+          fontStyle: inlineNode.italic ? 'italic' : 'normal',
+          letterSpacing: (inlineNode.letterSpacing ?? 0) * scale,
+          textAlign: inlineNode.align ?? 'left',
+          color,
+          opacity: inlineNode.opacity ?? 1,
+          transform: inlineNode.rotation ? `rotate(${inlineNode.rotation}deg)` : undefined,
+          transformOrigin: '0 0',
+        };
+      })()
+    : null;
+
   return (
     <div className="canvas-host" ref={hostRef}>
       <canvas
@@ -3321,8 +3361,62 @@ export function CanvasView() {
         ref={selectionCanvasRef}
         className="canvas-selection"
         aria-hidden="true"
-        style={{ display: s.pixelGrid || selectedIds.length > 0 ? 'block' : 'none' }}
+        style={{ display: !inlineText && (s.pixelGrid || selectedIds.length > 0) ? 'block' : 'none' }}
       />
+      {inlineText && inlineBox && (
+        <textarea
+          className="canvas-text-edit"
+          aria-label="画布文本编辑"
+          spellCheck={false}
+          value={inlineText.value}
+          ref={(el) => {
+            if (el && document.activeElement !== el) {
+              el.focus();
+              el.select();
+            }
+          }}
+          style={{
+            left: inlineBox.left,
+            top: inlineBox.top,
+            width: inlineBox.width,
+            height: inlineBox.height,
+            fontSize: inlineBox.fontSize,
+            lineHeight: inlineBox.lineHeight,
+            fontFamily: inlineBox.fontFamily,
+            fontWeight: inlineBox.fontWeight,
+            fontStyle: inlineBox.fontStyle,
+            letterSpacing: inlineBox.letterSpacing,
+            textAlign: inlineBox.textAlign,
+            color: inlineBox.color,
+            opacity: inlineBox.opacity,
+            transform: inlineBox.transform,
+            transformOrigin: inlineBox.transformOrigin,
+          }}
+          onPointerDown={(e) => e.stopPropagation()}
+          onChange={(e) => {
+            const value = e.target.value;
+            setInlineText((current) => (current ? { ...current, value } : current));
+            editor.updateSilent(inlineText.id, { text: value });
+          }}
+          onBlur={() => {
+            editor.endTransaction();
+            setInlineText(null);
+          }}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              editor.updateSilent(inlineText.id, { text: inlineText.original });
+              editor.endTransaction();
+              setInlineText(null);
+            } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+              e.preventDefault();
+              editor.endTransaction();
+              setInlineText(null);
+            }
+          }}
+        />
+      )}
       <CommentLayer viewport={viewport} width={viewSize.w} height={viewSize.h} />
       {scaleBox && (
         <div className="scale-overlay" style={scaleBox} aria-hidden="true">

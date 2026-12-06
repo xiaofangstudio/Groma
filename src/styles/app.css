@@ -7461,6 +7461,34 @@ textarea:focus-visible,
   outline: none;
 }
 
+/* 画布内联编辑文本：直接盖在文字原位，边框只作编辑提示，不改排版 */
+.canvas-text-edit {
+  position: absolute;
+  z-index: 17;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 1px;
+  background: transparent;
+  outline: 1.5px solid #0d99ff;
+  outline-offset: 1px;
+  overflow: hidden;
+  resize: none;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  caret-color: #0d99ff;
+  scrollbar-width: none;
+}
+.canvas-text-edit::-webkit-scrollbar {
+  display: none;
+}
+.canvas-text-edit:focus,
+.canvas-text-edit:focus-visible {
+  outline: 1.5px solid #0d99ff;
+  outline-offset: 1px;
+}
+
 /* 微调步长弹窗 */
 .nudge-card {
   width: 420px;
