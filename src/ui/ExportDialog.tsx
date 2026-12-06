@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useEditor } from '../state/editor';
 import { exportFile, exportZip, type ExportFormat } from '../io/project';
 import { preloadDocImages } from '../io/images';
-import { renderFrameJpg, renderFramePng, renderNodePng, renderSliceJpg, renderSlicePng } from '../render/draw';
+import { renderFrameJpg, renderFramePng, renderNodeJpg, renderNodePng, renderSliceJpg, renderSlicePng } from '../render/draw';
 import { renderFrameSvg, renderNodeSvg, renderSliceSvg } from '../render/svg';
 import { renderFrameHtml, renderNodeHtml } from '../render/html';
 import { renderNodePdf } from '../render/pdf';
@@ -108,6 +108,7 @@ export function ExportDialog({ onClose, onDone }: Props) {
   const [scope, setScope] = useState<'single' | 'page'>('single');
   const [scale, setScale] = useState(2);
   const [transparent, setTransparent] = useState(false);
+  const [quality, setQuality] = useState(82);
   const [zip, setZip] = useState(false);
   const [device, setDevice] = useState<DeviceFrameId>('none');
   const [busy, setBusy] = useState(false);
@@ -152,11 +153,12 @@ export function ExportDialog({ onClose, onDone }: Props) {
   const recommended = single ? pickRecommendedFrame(single.w, single.h) : 'none';
   const frameLabel = device === 'none' ? '' : deviceFrames().find((spec) => spec.id === device)?.label ?? '';
   const frameSuffix = frameLabel ? ` · ${frameLabel}边框` : '';
+  const qualitySuffix = format === 'jpg' ? ` · 质量 ${quality}%` : '';
   const outputSummary =
     targets.length > 1
-      ? `${format.toUpperCase()} · ${outputScale}× · ${targets.length} 个文件${frameSuffix}`
+      ? `${format.toUpperCase()} · ${outputScale}× · ${targets.length} 个文件${frameSuffix}${qualitySuffix}`
       : single
-        ? `${format.toUpperCase()} · ${outputScale}× · ${Math.round(single.w * outputScale)} × ${Math.round(single.h * outputScale)}${frameSuffix}`
+        ? `${format.toUpperCase()} · ${outputScale}× · ${Math.round(single.w * outputScale)} × ${Math.round(single.h * outputScale)}${frameSuffix}${qualitySuffix}`
         : '当前没有可导出的画板、区块或切片';
 
   async function run() {
@@ -198,7 +200,7 @@ export function ExportDialog({ onClose, onDone }: Props) {
           if (!rendered) throw new Error(`${target.name} 渲染失败`);
           entries.push({ name: target.name, extension: 'svg', payload: rendered.svg });
         } else if (device !== 'none' && frameLike) {
-          const framed = await renderFramedImage(s.doc, target.id, device, scale, format === 'jpg' ? 'jpg' : 'png');
+          const framed = await renderFramedImage(s.doc, target.id, device, scale, format === 'jpg' ? 'jpg' : 'png', quality / 100);
           if (!framed) throw new Error(`${target.name} 渲染失败`);
           entries.push({
             name: `${target.name}-${deviceLabel(device)}边框@${scale}x`,
@@ -208,13 +210,15 @@ export function ExportDialog({ onClose, onDone }: Props) {
         } else {
           const rendered = sliced
             ? format === 'jpg'
-              ? renderSliceJpg(s.doc, target.id, scale, false)
+              ? renderSliceJpg(s.doc, target.id, scale, false, quality / 100)
               : renderSlicePng(s.doc, target.id, scale, transparent)
             : frameLike
               ? format === 'jpg'
-                ? renderFrameJpg(s.doc, target.id, scale, false)
+                ? renderFrameJpg(s.doc, target.id, scale, false, quality / 100)
                 : renderFramePng(s.doc, target.id, scale, transparent)
-              : renderNodePng(s.doc, target.id, scale, transparent);
+              : format === 'jpg'
+                ? renderNodeJpg(s.doc, target.id, scale, quality / 100)
+                : renderNodePng(s.doc, target.id, scale, transparent);
           if (!rendered) throw new Error(`${target.name} 渲染失败`);
           const suffix = format === 'jpg' ? '' : transparent ? '-透明' : '';
           entries.push({
@@ -389,6 +393,27 @@ export function ExportDialog({ onClose, onDone }: Props) {
                   {single ? `${Math.round(single.w * scale)} × ${Math.round(single.h * scale)}` : '逐块输出'}
                 </span>
               </div>
+            </div>
+          )}
+
+          {format === 'jpg' && (
+            <div className="export-section">
+              <div className="export-label export-label-row">
+                <span>JPG 质量</span>
+                <span className="export-quality-value">{quality}%</span>
+              </div>
+              <input
+                className="export-quality"
+                type="range"
+                min={40}
+                max={100}
+                step={1}
+                value={quality}
+                onChange={(e) => setQuality(Number(e.target.value))}
+                disabled={busy}
+                aria-label="JPG 导出质量"
+              />
+              <div className="export-note">40% 体积最小，82% 适合网页，100% 压缩痕迹最少</div>
             </div>
           )}
 

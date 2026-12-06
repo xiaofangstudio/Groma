@@ -42,12 +42,13 @@ export async function renderFramedImage(
   device: Exclude<DeviceFrameId, 'none'>,
   scale: number,
   format: 'png' | 'jpg',
+  quality = 0.92,
 ): Promise<FramedImage | null> {
   const spec = frameSpec(device);
   if (!spec) return null;
   const content =
     format === 'jpg'
-      ? renderFrameJpg(doc, frameId, scale, false)
+      ? renderFrameJpg(doc, frameId, scale, false, quality)
       : renderFramePng(doc, frameId, scale, false);
   if (!content) return null;
 
@@ -93,7 +94,7 @@ export async function renderFramedImage(
   ctx.drawImage(frameImage, 0, 0, width, height);
 
   return {
-    dataUrl: canvas.toDataURL(format === 'jpg' ? 'image/jpeg' : 'image/png', 0.92),
+    dataUrl: canvas.toDataURL(format === 'jpg' ? 'image/jpeg' : 'image/png', format === 'jpg' ? quality : 0.92),
     width,
     height,
   };

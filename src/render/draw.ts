@@ -2481,8 +2481,9 @@ export function renderSliceJpg(
   sliceId: string,
   scale: number,
   transparent: boolean,
+  quality = 0.92,
 ): FrameExport | null {
-  return renderSliceRaster(doc, sliceId, scale, transparent, 'image/jpeg');
+  return renderSliceRaster(doc, sliceId, scale, transparent, 'image/jpeg', quality);
 }
 
 export function renderFramePng(
@@ -2500,8 +2501,9 @@ export function renderFrameJpg(
   frameId: string,
   scale: number,
   transparent: boolean,
+  quality = 0.92,
 ): FrameExport | null {
-  return renderFrameRaster(doc, frameId, scale, transparent, 'image/jpeg');
+  return renderFrameRaster(doc, frameId, scale, transparent, 'image/jpeg', quality);
 }
 
 /**
@@ -2571,6 +2573,8 @@ function renderNodeRaster(
   nodeId: string,
   scale: number,
   transparent: boolean,
+  mime: 'image/png' | 'image/jpeg' = 'image/png',
+  quality = 0.92,
 ): FrameExport | null {
   const node = doc.nodes[nodeId];
   if (!node || node.type === 'page' || node.type === 'slice' || node.type === 'frame' || node.type === 'section') return null;
@@ -2585,7 +2589,7 @@ function renderNodeRaster(
   if (!ctx) return null;
 
   ctx.setTransform(safeScale, 0, 0, safeScale, 0, 0);
-  if (!transparent) {
+  if (!transparent || mime === 'image/jpeg') {
     ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(0, 0, region.w, region.h);
   }
@@ -2597,7 +2601,7 @@ function renderNodeRaster(
   drawNode(ctx, doc, node, -region.x, -region.y, { x: 0, y: 0, scale: 1 }, exportOpts);
   ctx.restore();
   return {
-    dataUrl: canvas.toDataURL('image/png'),
+    dataUrl: mime === 'image/jpeg' ? canvas.toDataURL('image/jpeg', quality) : canvas.toDataURL('image/png'),
     width: region.w,
     height: region.h,
     scale: safeScale,
@@ -2611,6 +2615,15 @@ export function renderNodePng(
   transparent: boolean,
 ): FrameExport | null {
   return renderNodeRaster(doc, nodeId, scale, transparent);
+}
+
+export function renderNodeJpg(
+  doc: GromaDoc,
+  nodeId: string,
+  scale: number,
+  quality = 0.92,
+): FrameExport | null {
+  return renderNodeRaster(doc, nodeId, scale, false, 'image/jpeg', quality);
 }
 
 /**
