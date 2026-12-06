@@ -28,6 +28,18 @@ function rectNode(id: string, parentId: string): SceneNode {
 }
 
 describe('HTML 导出', () => {
+  it('背景模糊输出 backdrop-filter，同时保留 webkit 前缀', () => {
+    const doc = createDoc('HTML 背景模糊', 400, 300);
+    const page = doc.pages[0];
+    const frameId = doc.nodes[page.rootId].children[0];
+    const node = rectNode('rect-backdrop', frameId);
+    node.effects = [{ type: 'background-blur', blur: 14, visible: true }];
+    doc.nodes[node.id] = node;
+    doc.nodes[frameId].children = [node.id];
+    const result = renderFrameHtml(doc, frameId);
+    expect(result?.html).toContain('backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)');
+  });
+
   it('内阴影输出 inset box-shadow，保留扩散半径', () => {
     const doc = createDoc('HTML 内阴影', 400, 300);
     const page = doc.pages[0];

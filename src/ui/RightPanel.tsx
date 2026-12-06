@@ -17,7 +17,7 @@ import { evalEquation } from '../core/numeric';
 import { collectSelectionColors } from '../core/selectionColors';
 import { copyText } from './clipboard';
 import { ColorPopover } from './ColorPicker';
-import { DEFAULT_BACKGROUND_BLUR, DEFAULT_DROP_SHADOW, DEFAULT_INNER_SHADOW, DEFAULT_LAYER_BLUR } from '../core/effects';
+import { DEFAULT_BACKGROUND_BLUR, DEFAULT_DROP_SHADOW, DEFAULT_INNER_SHADOW, DEFAULT_LAYER_BLUR, activeEffects } from '../core/effects';
 import {
   addGradientStop,
   isGradientPaint,
@@ -5304,8 +5304,67 @@ function ScaleInspector({ ids }: { ids: string[] }) {
   );
 }
 
+function InspectPanel({ node }: { node: SceneNode }) {
+  const s = useEditor();
+  const [copied, setCopied] = useState('');
+  const css = nodeCss(s.doc, node.id) ?? '';
+  const fill = node.fills?.[0];
+  const stroke = node.strokes?.[0];
+  const radii = cornerRadiiOf(node);
+  const effects = activeEffects(node);
+  const rows: Array<{ label: string; value: string }> = [
+    { label: '尺寸', value: `${fmt(node.w)} × ${fmt(node.h)}` },
+    { label: '位置', value: `X ${fmt(node.x)} · Y ${fmt(node.y)}` },
+    ...(node.rotation ? [{ label: '旋转', value: `${fmt(node.rotation)}°` }] : []),
+    { label: '透明度', value: `${fmt(node.opacity * 100)}%` },
+    { label: '圆角', value: radii.map((radius) => fmt(radius)).join(' / ') },
+    ...(fill
+      ? [{ label: '填充', value: fill.type === 'solid' ? fill.color.toUpperCase() : `${fill.type} 渐变` }]
+      : []),
+    ...(stroke
+      ? [{ label: '描边', value: `${fmt(stroke.width)}px · ${stroke.color?.toUpperCase() ?? '无颜色'}` }]
+      : []),
+    ...(effects.length > 0
+      ? [{
+          label: '效果',
+          value: effects.map((effect) => effect.type === 'drop-shadow' ? '投影' : effect.type === 'inner-shadow' ? '内阴影' : effect.type === 'layer-blur' ? '整层模糊' : '背景模糊').join(' / '),
+        }]
+      : []),
+    ...(node.type === 'text'
+      ? [{ label: '文字', value: `${node.fontFamily ?? 'Inter'} · ${fmt(node.fontSize ?? 16)}px · ${node.fontWeight ?? 400}` }]
+      : []),
+  ];
+  const copy = (label: string, value: string) => {
+    copyText(value).then((ok) => {
+      setCopied(ok ? label : '复制失败');
+      window.setTimeout(() => setCopied(''), 1600);
+    });
+  };
+  return (
+    <section className="ins-section inspect-readonly">
+      <div className="ins-title-row">
+        <h3 className="ins-title">只读检查</h3>
+        <button type="button" className="mini-action" disabled={!css} onClick={() => copy('全部 CSS', css)}>
+          {copied === '全部 CSS' ? '已复制' : '复制 CSS'}
+        </button>
+      </div>
+      <div className="inspect-spec">
+        {rows.map((row) => (
+          <button type="button" className="inspect-spec-row" key={row.label} title={`复制${row.label}`} onClick={() => copy(row.label, row.value)}>
+            <span>{row.label}</span>
+            <code>{copied === row.label ? '已复制' : row.value}</code>
+          </button>
+        ))}
+      </div>
+      {css && <pre className="inspect-css-code">{css}</pre>}
+      <p className="ins-note">只读模式不改文档；点任一行复制该条属性，或复制整段 CSS。</p>
+    </section>
+  );
+}
+
 export function RightPanel() {
   const s = useEditor();
+  const [inspectOnly, setInspectOnly] = useState(false);
   const node = s.selectedId ? (s.doc.nodes[s.selectedId] ?? null) : null;
   const multiple = s.selectedIds.length > 1;
 
@@ -5325,6 +5384,14 @@ export function RightPanel() {
     <aside className="right-panel">
       <div className="panel-head">
         <span className="panel-title">设计</span>
+        <button
+          type="button"
+          className={`inspect-toggle${inspectOnly ? ' is-on' : ''}`}
+          title="只读检查：隐藏编辑控件，逐条复制尺寸、颜色、字体与 CSS"
+          onClick={() => setInspectOnly((value) => !value)}
+        >
+          {inspectOnly ? '退出检查' : '只读检查'}
+        </button>
         <button className="icon-btn" title="收起设计面板" aria-label="收起设计面板" onClick={() => editor.toggleRight()}>
           <IconChevronRight size={14} />
         </button>
@@ -5332,6 +5399,10 @@ export function RightPanel() {
       <LayerOrderBar />
       <div className="inspector-scroll">
         {s.tool === 'scale' && s.selectedIds.length > 0 ? <ScaleInspector ids={s.selectedIds} /> : null}
+        {inspectOnly && !multiple && node && node.type !== 'page' ? (
+          <InspectPanel node={node} />
+        ) : (
+          <>
         {!multiple && node && node.type !== 'page' && <InstanceOverrideSection node={node} />}
         {multiple ? (
           <MultiInspector ids={s.selectedIds} />
@@ -5347,6 +5418,8 @@ export function RightPanel() {
           <SliceInspector node={node} />
         ) : (
           <ShapeInspector node={node} />
+        )}
+          </>
         )}
       </div>
     </aside>

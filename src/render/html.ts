@@ -96,6 +96,13 @@ function effectFilter(node: SceneNode): string {
   return parts.length > 0 ? `filter:${parts.join(' ')};` : '';
 }
 
+function effectBackdrop(node: SceneNode): string {
+  const blur = activeEffects(node).find((effect) => effect.type === 'background-blur');
+  if (!blur || blur.type !== 'background-blur' || blur.blur <= 0) return '';
+  const value = `blur(${num(blur.blur)}px)`;
+  return `backdrop-filter:${value};-webkit-backdrop-filter:${value};`;
+}
+
 function effectBoxShadow(node: SceneNode): string {
   const shadows = activeEffects(node)
     .filter((effect) => effect.type === 'inner-shadow')
@@ -168,7 +175,7 @@ function nodeMarkup(doc: GromaDoc, node: SceneNode, rootX: number, rootY: number
   const transforms = [node.rotation ? `rotate(${num(node.rotation)}deg)` : '', flipX === 1 && flipY === 1 ? '' : `scale(${flipX},${flipY})`].filter(Boolean).join(' ');
   const pivot = rotationPivot(node);
   const origin = `${num(pivot.x * 100)}% ${num(pivot.y * 100)}%`;
-  const common = `position:absolute;left:${num(left)}px;top:${num(top)}px;width:${num(node.w)}px;height:${num(node.h)}px;opacity:${num(node.opacity)};${radiusStyle(node)}${effectBoxShadow(node)}${effectFilter(node)}${transforms ? `transform:${transforms};transform-origin:${origin};` : ''}`;
+  const common = `position:absolute;left:${num(left)}px;top:${num(top)}px;width:${num(node.w)}px;height:${num(node.h)}px;opacity:${num(node.opacity)};${radiusStyle(node)}${effectBoxShadow(node)}${effectBackdrop(node)}${effectFilter(node)}${transforms ? `transform:${transforms};transform-origin:${origin};` : ''}`;
   if (node.type === 'text') {
     return textMarkup(node, common);
   }
