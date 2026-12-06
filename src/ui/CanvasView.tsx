@@ -2164,7 +2164,7 @@ export function CanvasView() {
               startScreen: { x: p.x, y: p.y },
               moved: false,
             };
-            editor.beginTransaction(node.id);
+            editor.beginLayoutReorder(node.id);
             e.currentTarget.setPointerCapture(e.pointerId);
             setInteracting(true);
           }
@@ -2887,7 +2887,7 @@ export function CanvasView() {
     const reorder = layoutReorderRef.current;
     if (reorder?.pointerId === e.pointerId) {
       layoutReorderRef.current = null;
-      editor.endTransaction();
+      editor.endLayoutReorder();
       setInteracting(false);
       if (e.currentTarget.hasPointerCapture(e.pointerId)) {
         e.currentTarget.releasePointerCapture(e.pointerId);

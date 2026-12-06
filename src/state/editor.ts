@@ -128,6 +128,8 @@ interface Transaction {
 
 let state: EditorState;
 let transaction: Transaction | null = null;
+/** 画布拖拽自动布局重排：拖动中静默换位，松手后按整页前后差异记一步结构历史。 */
+let layoutReorderStart: { docBefore: GromaDoc; id: string } | null = null;
 /** 数值框横向拖拽：拖动期间连续补丁不进历史，松手后合并成一步撤销。 */
 let scrub: { docBefore: GromaDoc } | null = null;
 let idSeq = 0;
@@ -3716,7 +3718,7 @@ export const editor = {
     });
   },
 
-  /** 画布拖拽自动布局子层时静默重排；调用方用 beginTransaction/endTransaction 合并成一步撤销。 */
+  /** 画布拖拽自动布局子层时静默重排；松手后由 endLayoutReorder 合并成一步撤销。 */
   reorderLayoutChild(id: string, toIndex: number) {
     set((s) => {
       const node = s.doc.nodes[id];
@@ -3733,6 +3735,45 @@ export const editor = {
         return s;
       }
     });
+  },
+
+  beginLayoutReorder(id: string) {
+    layoutReorderStart = { docBefore: state.doc, id };
+  },
+
+  endLayoutReorder() {
+    const start = layoutReorderStart;
+    layoutReorderStart = null;
+    if (!start || start.docBefore === state.doc) return;
+    const beforeNodes: Record<string, SceneNode> = {};
+    const afterNodes: Record<string, SceneNode> = {};
+    const ids = new Set([...Object.keys(start.docBefore.nodes), ...Object.keys(state.doc.nodes)]);
+    for (const id of ids) {
+      const before = start.docBefore.nodes[id];
+      const after = state.doc.nodes[id];
+      if (!before || !after) continue;
+      if (JSON.stringify(before) !== JSON.stringify(after)) {
+        beforeNodes[id] = before;
+        afterNodes[id] = after;
+      }
+    }
+    if (Object.keys(beforeNodes).length === 0) return;
+    set((s) => ({
+      ...s,
+      past: [
+        ...s.past,
+        {
+          kind: 'structure',
+          beforeNodes,
+          afterNodes,
+          undoRemove: [],
+          redoRemove: [],
+          selectionBefore: [start.id],
+          selectionAfter: [start.id],
+        } as HistoryEntry,
+      ].slice(-200),
+      future: [],
+    }));
   },
 
   /** 图层树拖拽换父级；世界位置保持不变，整棵子树跟着移动。 */
