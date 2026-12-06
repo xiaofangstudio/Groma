@@ -1618,6 +1618,8 @@ function StylesSection({ node }: { node: SceneNode }) {
   const s = useEditor();
   const [copied, setCopied] = useState('');
   const [exporting, setExporting] = useState(false);
+  const [renaming, setRenaming] = useState('');
+  const [renameDraft, setRenameDraft] = useState('');
   const styles = Object.values(s.doc.styles ?? {});
   const kinds: StyleKind[] = [];
   if (node.type === 'rect' || node.type === 'ellipse' || node.type === 'text' || node.type === 'path' || node.type === 'boolean' || node.type === 'frame' || node.type === 'section') {
@@ -1676,12 +1678,44 @@ function StylesSection({ node }: { node: SceneNode }) {
             </div>
             {current && (
               <div className="style-status-row">
-                <span className={`style-status ${dirty ? 'is-dirty' : ''}`}>
-                  {dirty ? '已偏离样式' : '已绑定'} · {linked} 个图层
-                </span>
+                {renaming === current.id ? (
+                  <input
+                    className="style-rename-input"
+                    autoFocus
+                    value={renameDraft}
+                    aria-label="样式名称"
+                    onChange={(event) => setRenameDraft(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') {
+                        editor.renameStyle(current.id, renameDraft);
+                        setRenaming('');
+                      }
+                    }}
+                    onBlur={() => {
+                      editor.renameStyle(current.id, renameDraft);
+                      setRenaming('');
+                    }}
+                  />
+                ) : (
+                  <span className={`style-status ${dirty ? 'is-dirty' : ''}`}>
+                    {dirty ? '已偏离样式' : '已绑定'} · {linked} 个图层
+                  </span>
+                )}
                 {dirty && (
                   <button type="button" className="link-btn" disabled={node.locked} onClick={() => editor.updateStyle(current.id, node.id)}>
                     同步到样式
+                  </button>
+                )}
+                {renaming !== current.id && (
+                  <button
+                    type="button"
+                    className="link-btn"
+                    onClick={() => {
+                      setRenaming(current.id);
+                      setRenameDraft(current.name);
+                    }}
+                  >
+                    重命名
                   </button>
                 )}
                 <button type="button" className="link-btn" disabled={node.locked} onClick={() => editor.detachStyle(kind, node.id)}>

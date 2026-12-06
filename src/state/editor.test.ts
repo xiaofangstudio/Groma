@@ -1268,6 +1268,20 @@ describe('editor 命令与历史', () => {
     expect(getState().doc.nodes[target].styleRefs).toBeUndefined();
   });
 
+  it('命名样式可重命名，引用关系不变且可撤销', () => {
+    const frameId = getState().doc.nodes[rootId()].children[0];
+    const source = editor.addNode({ type: 'rect', parentId: frameId, x: 0, y: 0, w: 100, h: 100 });
+    const styleId = editor.createStyle('fill', source);
+    expect(styleId).toBeTruthy();
+    const before = getState().doc.styles?.[styleId!].name;
+    expect(editor.renameStyle(styleId!, '  品牌主色  ')).toBe(true);
+    expect(getState().doc.styles?.[styleId!].name).toBe('品牌主色');
+    expect(getState().doc.nodes[source].styleRefs?.fill).toBe(styleId);
+    expect(editor.renameStyle(styleId!, '   ')).toBe(false);
+    editor.undo();
+    expect(getState().doc.styles?.[styleId!].name).toBe(before);
+  });
+
   it('loadDoc 恢复上次当前页与页级视口，非法页回退第一页', () => {
     editor.setCanvasSize(1000, 800);
     const page1 = getState().pageId;
