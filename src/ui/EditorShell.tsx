@@ -65,9 +65,9 @@ export function EditorShell() {
     let unlisten: (() => void) | undefined;
 
     const placeTextDrops = (paths: string[], clientX: number, clientY: number) => {
-      const svgPath = dropSvgPaths(paths)[0];
-      const textPath = dropTextPaths(paths)[0];
-      if (!svgPath && !textPath) return;
+      const svgPaths = dropSvgPaths(paths);
+      const textPaths = dropTextPaths(paths);
+      if (svgPaths.length === 0 && textPaths.length === 0) return;
       const state = getState();
       const rect = document.querySelector('.canvas-area canvas')?.getBoundingClientRect();
       const inside = rect && clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom;
@@ -77,23 +77,40 @@ export function EditorShell() {
       setDropBusy(true);
       void (async () => {
         try {
-          if (svgPath) {
-            const source = await invoke<string>('groma_read_text_file', { path: svgPath });
-            const parsed = parseSvgDrawing(source, svgPath.split(/[\\/]/).pop()?.replace(/\.svg$/i, '') || '拖入图形');
-            if (parsed.frames.every((frame) => frame.children.length === 0)) {
-              throw new Error('SVG 里没有可导入的图形');
+          let svgCount = 0;
+          let textCount = 0;
+          const total = svgPaths.length + textPaths.length;
+          let index = 0;
+          const slot = () => ({ x: point.x + (index % 4) * 24, y: point.y + (index % 4) * 24 });
+          for (const svgPath of svgPaths) {
+            const at = slot();
+            index += 1;
+            try {
+              const source = await invoke<string>('groma_read_text_file', { path: svgPath });
+              const parsed = parseSvgDrawing(source, svgPath.split(/[\\/]/).pop()?.replace(/\.svg$/i, '') || '拖入图形');
+              if (parsed.frames.every((frame) => frame.children.length === 0)) throw new Error('SVG 里没有可导入的图形');
+              const result = await applySvgImport(parsed, state.projectId, at);
+              svgCount += result.count;
+            } catch (error) {
+              const message = error instanceof Error ? error.message : String(error);
+              window.dispatchEvent(new CustomEvent('groma:toast', { detail: `拖入 SVG 失败：${message}` }));
             }
-            const result = await applySvgImport(parsed, state.projectId, point);
-            window.dispatchEvent(new CustomEvent('groma:toast', { detail: `已拖入 SVG · ${result.count} 个图层` }));
-          } else if (textPath) {
-            const source = await invoke<string>('groma_read_text_file', { path: textPath });
-            const id = editor.pasteText(source, point);
-            if (!id) throw new Error('文本为空');
-            window.dispatchEvent(new CustomEvent('groma:toast', { detail: `已拖入文本 · ${getState().doc.nodes[id]?.name ?? '文本'}` }));
           }
-        } catch (error) {
-          const message = error instanceof Error ? error.message : String(error);
-          window.dispatchEvent(new CustomEvent('groma:toast', { detail: `拖入失败：${message}` }));
+          for (const textPath of textPaths) {
+            const at = slot();
+            index += 1;
+            try {
+              const source = await invoke<string>('groma_read_text_file', { path: textPath });
+              if (editor.pasteText(source, at)) textCount += 1;
+            } catch (error) {
+              const message = error instanceof Error ? error.message : String(error);
+              window.dispatchEvent(new CustomEvent('groma:toast', { detail: `拖入文本失败：${message}` }));
+            }
+          }
+          if (svgCount > 0 || textCount > 0) {
+            const parts = [svgCount > 0 ? `${svgCount} 个 SVG 图层` : '', textCount > 0 ? `${textCount} 个文本` : ''].filter(Boolean);
+            window.dispatchEvent(new CustomEvent('groma:toast', { detail: `已拖入 ${parts.join(' · ')}（共 ${total} 个文件）` }));
+          }
         } finally {
           if (!disposed) setDropBusy(false);
         }
