@@ -1665,6 +1665,7 @@ function StylesSection({ node }: { node: SceneNode }) {
   if (node.type === 'rect' || node.type === 'ellipse' || node.type === 'text' || node.type === 'path' || node.type === 'boolean') kinds.push('stroke');
   if (node.type !== 'slice') kinds.push('effect');
   if (node.type === 'text') kinds.push('text');
+  if (node.type === 'frame' || node.type === 'section') kinds.push('grid');
   if (kinds.length === 0) return null;
 
   return (

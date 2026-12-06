@@ -61,6 +61,16 @@ function styleValue(style: Style): string {
     }
     return parts.length > 0 ? parts.join(', ') : 'none';
   }
+  if (style.kind === 'grid') {
+    return style.layoutGrids
+      .filter((grid) => grid.visible)
+      .map((grid) =>
+        grid.type === 'grid'
+          ? `grid ${Math.round(grid.sectionSize * 100) / 100}px`
+          : `${grid.type === 'columns' ? 'columns' : 'rows'} ${grid.count} · gap ${Math.round(grid.gutter * 100) / 100}px · margin ${Math.round(grid.margin * 100) / 100}px`,
+      )
+      .join('; ') || 'none';
+  }
   const text = style.textStyle;
   return `${text.fontWeight} ${text.fontSize}px/${text.lineHeight} ${text.fontFamily}`;
 }

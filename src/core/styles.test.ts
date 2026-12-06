@@ -45,6 +45,30 @@ describe('命名样式', () => {
     expect(detachedStyleKinds({ fills: [] }).sort()).toEqual(['fill']);
     expect(detachedStyleKinds({ strokes: [] }).sort()).toEqual(['stroke']);
     expect(detachedStyleKinds({ effects: [] }).sort()).toEqual(['effect']);
+    expect(detachedStyleKinds({ layoutGrids: [] }).sort()).toEqual(['grid']);
     expect(detachedStyleKinds({ fontSize: 18, text: '不改内容' }).sort()).toEqual(['text']);
+  });
+
+  it('布局网格可存为样式并整组套用', () => {
+    const source = {
+      ...node(),
+      id: 'frame-grid',
+      type: 'frame' as const,
+      layoutGrids: [
+        { id: 'g1', type: 'columns' as const, visible: true, color: '#FF0000', opacity: 0.2, count: 12, gutter: 16, margin: 24, sectionSize: 8 },
+        { id: 'g2', type: 'rows' as const, visible: true, color: '#00FF00', opacity: 0.2, count: 6, gutter: 8, margin: 24, sectionSize: 8 },
+      ],
+    };
+    expect(canCreateStyle('grid', source)).toBe(true);
+    expect(canCreateStyle('grid', node())).toBe(false);
+    const style = styleFromNode('grid', 'style-grid', '12 列栅格', source);
+    expect(style).not.toBeNull();
+    const target = { ...source, id: 'target', layoutGrids: [] };
+    const patch = styleApplyPatch(style!, target);
+    expect(patch.layoutGrids).toHaveLength(2);
+    expect(patch.layoutGrids?.[0]).not.toBe(source.layoutGrids[0]);
+    expect(patch.styleRefs).toEqual({ grid: 'style-grid' });
+    expect(styleMatchesNode(style!, source)).toBe(true);
+    expect(styleMatchesNode(style!, target)).toBe(false);
   });
 });

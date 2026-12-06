@@ -49,6 +49,25 @@ describe('设计令牌导出', () => {
     expect(parsed.tokens[0].value).toBe('700 32px/1.2 Segoe UI, sans-serif');
   });
 
+  it('布局网格样式导出为 CSS 变量摘要', () => {
+    const doc = createDoc('网格令牌', 400, 300);
+    doc.styles = {
+      'style-grid': {
+        id: 'style-grid',
+        name: '12 列',
+        kind: 'grid',
+        layoutGrids: [
+          { id: 'g1', type: 'columns', visible: true, color: '#FF0000', opacity: 0.15, count: 12, gutter: 16, margin: 24, sectionSize: 8 },
+          { id: 'g2', type: 'grid', visible: false, color: '#00FF00', opacity: 0.15, count: 1, gutter: 0, margin: 0, sectionSize: 8 },
+        ],
+      },
+    };
+    const css = styleTokensCss(doc);
+    expect(css).toContain('--groma-grid-1-12-列');
+    expect(css).toContain('columns 12 · gap 16px · margin 24px');
+    expect(css).not.toContain('grid 8px');
+  });
+
   it('变量按当前 Mode 导出为 CSS/JSON 令牌', () => {
     const doc = createDoc('变量令牌', 400, 300);
     doc.variables = {

@@ -142,7 +142,7 @@ function validateEffect(value: unknown): boolean {
   );
 }
 
-const STYLE_KINDS = new Set<StyleKind>(['fill', 'stroke', 'effect', 'text']);
+const STYLE_KINDS = new Set<StyleKind>(['fill', 'stroke', 'effect', 'text', 'grid']);
 const PROTOTYPE_ACTIONS = new Set(['navigate', 'back', 'open-overlay', 'swap-overlay', 'close-overlay', 'change-variant', 'scroll-to', 'set-variable', 'set-variable-mode']);
 const OVERLAY_POSITIONS = new Set(['top-left', 'top-center', 'top-right', 'center', 'bottom-left', 'bottom-center', 'bottom-right', 'manual']);
 
@@ -173,6 +173,9 @@ function validateStyle(value: unknown): value is Style {
   }
   if (value.kind === 'effect') {
     return Array.isArray(value.effects) && value.effects.length <= 12 && value.effects.every(validateEffect);
+  }
+  if (value.kind === 'grid') {
+    return Array.isArray(value.layoutGrids) && value.layoutGrids.length > 0 && value.layoutGrids.length <= 8 && value.layoutGrids.every(validateLayoutGrid);
   }
   return validateTextStyle(value.textStyle);
 }

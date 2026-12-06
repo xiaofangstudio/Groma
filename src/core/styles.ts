@@ -1,13 +1,14 @@
-import type { Effect, Paint, SceneNode, Stroke, Style, StyleKind, TextStyle } from './types';
+import type { Effect, LayoutGrid, Paint, SceneNode, Stroke, Style, StyleKind, TextStyle } from './types';
 import type { NodePatch } from './commands';
 
-export const STYLE_KINDS: StyleKind[] = ['fill', 'stroke', 'effect', 'text'];
+export const STYLE_KINDS: StyleKind[] = ['fill', 'stroke', 'effect', 'text', 'grid'];
 
 export const STYLE_KIND_LABEL: Record<StyleKind, string> = {
   fill: '填充',
   stroke: '描边',
   effect: '效果',
   text: '文本',
+  grid: '布局网格',
 };
 
 const TEXT_STYLE_KEYS: Array<keyof SceneNode> = [
@@ -35,6 +36,10 @@ function cloneEffect(effect: Effect): Effect {
   return { ...effect } as Effect;
 }
 
+function cloneGrid(grid: LayoutGrid): LayoutGrid {
+  return { ...grid };
+}
+
 export function textStyleOf(node: SceneNode): TextStyle {
   return {
     fontSize: node.fontSize ?? 24,
@@ -53,6 +58,7 @@ export function canCreateStyle(kind: StyleKind, node: SceneNode): boolean {
   if (kind === 'fill') return node.fills.length > 0;
   if (kind === 'stroke') return Boolean(node.strokes?.length);
   if (kind === 'effect') return Boolean(node.effects?.length);
+  if (kind === 'grid') return Boolean(node.layoutGrids?.length);
   return node.type === 'text';
 }
 
@@ -61,6 +67,7 @@ export function styleFromNode(kind: StyleKind, id: string, name: string, node: S
   if (kind === 'fill') return { id, name, kind, fills: node.fills.map(clonePaint) };
   if (kind === 'stroke') return { id, name, kind, strokes: (node.strokes ?? []).map(cloneStroke) };
   if (kind === 'effect') return { id, name, kind, effects: (node.effects ?? []).map(cloneEffect) };
+  if (kind === 'grid') return { id, name, kind, layoutGrids: (node.layoutGrids ?? []).map(cloneGrid) };
   return { id, name, kind, textStyle: textStyleOf(node) };
 }
 
@@ -70,6 +77,7 @@ export function styleApplyPatch(style: Style, node: SceneNode): NodePatch {
   if (style.kind === 'fill') return { fills: style.fills.map(clonePaint), styleRefs: refs };
   if (style.kind === 'stroke') return { strokes: style.strokes.map(cloneStroke), styleRefs: refs };
   if (style.kind === 'effect') return { effects: style.effects.map(cloneEffect), styleRefs: refs };
+  if (style.kind === 'grid') return { layoutGrids: style.layoutGrids.map(cloneGrid), styleRefs: refs };
   return { ...style.textStyle, styleRefs: refs };
 }
 
@@ -78,6 +86,7 @@ export function styleValuesPatch(style: Style, node: SceneNode): NodePatch {
   if (style.kind === 'fill') return { fills: node.fills.map(clonePaint) };
   if (style.kind === 'stroke') return { strokes: (node.strokes ?? []).map(cloneStroke) };
   if (style.kind === 'effect') return { effects: (node.effects ?? []).map(cloneEffect) };
+  if (style.kind === 'grid') return { layoutGrids: (node.layoutGrids ?? []).map(cloneGrid) };
   return { ...textStyleOf(node) };
 }
 
@@ -86,6 +95,7 @@ export function detachedStyleKinds(patch: NodePatch): StyleKind[] {
   if ('fills' in patch) kinds.push('fill');
   if ('strokes' in patch) kinds.push('stroke');
   if ('effects' in patch) kinds.push('effect');
+  if ('layoutGrids' in patch) kinds.push('grid');
   if (TEXT_STYLE_KEYS.some((key) => key in patch)) kinds.push('text');
   return kinds;
 }
@@ -106,6 +116,7 @@ export function styleMatchesNode(style: Style, node: SceneNode): boolean {
   if (style.kind === 'fill') return JSON.stringify(style.fills) === JSON.stringify(node.fills);
   if (style.kind === 'stroke') return JSON.stringify(style.strokes) === JSON.stringify(node.strokes ?? []);
   if (style.kind === 'effect') return JSON.stringify(style.effects) === JSON.stringify(node.effects ?? []);
+  if (style.kind === 'grid') return JSON.stringify(style.layoutGrids) === JSON.stringify(node.layoutGrids ?? []);
   return JSON.stringify(style.textStyle) === JSON.stringify(textStyleOf(node));
 }
 

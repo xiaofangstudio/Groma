@@ -260,7 +260,7 @@ export interface ComponentProperty {
   numericField?: ComponentNumericField;
 }
 
-export type StyleKind = 'fill' | 'stroke' | 'effect' | 'text';
+export type StyleKind = 'fill' | 'stroke' | 'effect' | 'text' | 'grid';
 
 export interface TextStyle {
   fontSize: number;
@@ -290,7 +290,8 @@ export type Style =
   | (StyleBase & { kind: 'fill'; fills: Paint[] })
   | (StyleBase & { kind: 'stroke'; strokes: Stroke[] })
   | (StyleBase & { kind: 'effect'; effects: Effect[] })
-  | (StyleBase & { kind: 'text'; textStyle: TextStyle });
+  | (StyleBase & { kind: 'text'; textStyle: TextStyle })
+  | (StyleBase & { kind: 'grid'; layoutGrids: LayoutGrid[] });
 
 export type StyleRefs = Partial<Record<StyleKind, string>>;
 
