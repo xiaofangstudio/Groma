@@ -26,6 +26,7 @@ export function QuickActions({ onClose, selectedIds }: { onClose: () => void; se
   const selectedText = selectedIds.some((id) => s.doc.nodes[id]?.type === 'text');
   const singleContainer = selected === 1 && (s.doc.nodes[selectedIds[0]]?.children.length ?? 0) > 0;
   const orphanAssets = useMemo(() => orphanAssetIds(s.doc), [s.doc]);
+  const pageGuides = s.doc.pages.find((page) => page.id === s.pageId)?.guides?.length ?? 0;
 
   const actions = useMemo<ActionItem[]>(() => [
     {
@@ -34,6 +35,47 @@ export function QuickActions({ onClose, selectedIds }: { onClose: () => void; se
       hint: '保持复制时的坐标，不产生偏移',
       shortcut: 'Ctrl+Shift+V',
       run: () => editor.pasteClipboard(true),
+    },
+    {
+      id: 'copy-style',
+      label: '复制图层属性',
+      hint: '复制填充、描边、效果、圆角与透明度，再选中其它图层粘贴',
+      shortcut: 'Ctrl+Alt+C',
+      enabled: selected > 0,
+      disabledReason: '先选择一个图层',
+      run: () => {
+        const ok = editor.copyStyle();
+        window.dispatchEvent(new CustomEvent('groma:toast', {
+          detail: ok ? '已复制图层属性' : '这个图层没有可复制的属性',
+        }));
+      },
+    },
+    {
+      id: 'paste-style',
+      label: '粘贴图层属性',
+      hint: '把刚复制的填充、描边、效果、圆角与透明度贴到选中图层',
+      shortcut: 'Ctrl+Alt+V',
+      enabled: selected > 0,
+      disabledReason: '先选择要粘贴到的图层',
+      run: () => {
+        const ok = editor.pasteStyle();
+        window.dispatchEvent(new CustomEvent('groma:toast', {
+          detail: ok ? '已粘贴图层属性' : '剪贴板里还没有图层属性',
+        }));
+      },
+    },
+    {
+      id: 'clear-guides',
+      label: pageGuides ? `清空本页参考线（${pageGuides}）` : '清空本页参考线',
+      hint: '删除当前页所有手动参考线，可整步撤销',
+      enabled: pageGuides > 0,
+      disabledReason: '本页没有手动参考线',
+      run: () => {
+        const ok = editor.clearGuides();
+        window.dispatchEvent(new CustomEvent('groma:toast', {
+          detail: ok ? `已清空 ${pageGuides} 条参考线` : '本页没有手动参考线',
+        }));
+      },
     },
     {
       id: 'rotate-cw',
@@ -330,7 +372,7 @@ export function QuickActions({ onClose, selectedIds }: { onClose: () => void; se
       disabledReason: '只选中一个图层时可用',
       run: () => { void copySelectionPng(); },
     },
-  ], [selected, singleContainer, s.doc, selectedIds, orphanAssets]);
+  ], [selected, singleContainer, s.doc, selectedIds, orphanAssets, pageGuides]);
 
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase();

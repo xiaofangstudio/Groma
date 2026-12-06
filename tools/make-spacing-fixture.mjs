@@ -36,7 +36,15 @@ for (let i = 0; i < 6; i += 1) {
 const doc = {
   version: 1,
   name: '间距验收',
-  pages: [{ id: 'page-1', name: '页面 1', rootId: 'root', background: '#E9E8E4', guides: [] }],
+  pages: [{
+    id: 'page-1', name: '页面 1', rootId: 'root', background: '#E9E8E4',
+    guides: [
+      { axis: 'x', position: 200 },
+      { axis: 'x', position: 700 },
+      { axis: 'y', position: 300 },
+      { axis: 'y', position: 520 },
+    ],
+  }],
   nodes,
   assets: {
     'orphan-a': { id: 'orphan-a', name: '未使用海报.png', mime: 'image/png', file: 'assets/orphan-a.png', w: 640, h: 480, bytes: 2048 },
