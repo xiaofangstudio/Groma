@@ -196,7 +196,7 @@
 
 | ID | 能力 | Figma 基线 | Groma 现状 | 下一缺口 | 优先级 |
 | --- | --- | --- | --- | --- | --- |
-| G01 | 交互连接 | Trigger + Action + Destination；点击/拖拽/悬停/按键/定时/页面加载 | ◐ 原型一期起支持 click / hover / press / mouse-enter / mouse-leave / mouse-down / mouse-up / after-delay / drag-left / drag-right / drag-up / drag-down / key 多种触发与目标画板热区；未做页面加载触发与可视化连线 | 页面加载触发、连线 UI | P2 |
+| G01 | 交互连接 | Trigger + Action + Destination；点击/拖拽/悬停/按键/定时/页面加载 | ◐ 原型一期起支持 click / hover / press / mouse-enter / mouse-leave / mouse-down / mouse-up / after-delay / page-load / drag-left / drag-right / drag-up / drag-down / key 多种触发与目标画板热区；页面加载在进入画板后自动执行一次；未做可视化连线 | 连线 UI | P2 |
 | G02 | Overlay / Swap / Scroll | 浮层、替换、滚动到、返回 | ✅ 导航、返回、打开/交换/关闭浮层、滚动到、切换变体、设置变量、切换变量模式均落地；浮层位置/遮罩/点击外部关闭可用 | 连线可视化 | P2 |
 | G03 | 变量/条件/表达式 | Set variable、if/else、loop | ◐ Set variable 与切换变量模式已落地（只影响本次演示、不改工程）；if/else、loop、表达式未做 | 条件与循环 | P2 |
 | G04 | 转场 | Instant/Dissolve/Move/Slide/Push/Smart Animate、时长/缓动 | ✅ 五类基础转场 + Smart Animate 按图层匹配，方向/时长可调，真实演示通过 | 自定义缓动曲线 | P2 |
@@ -752,3 +752,7 @@ Groma 的对手不是“功能更多的 Figma 皮肤”，而是**能把 Figma �
 
 - 拖动图层时实时计算四侧最近间距：只取投影有重叠、180px 内最近邻，画红色距离线与数字胶囊，`core/spacing.ts` 纯函数 + 单测。
 - 与 Smart Guides 共用清理时机，松开指针立即消失；只在拖动移动时显示，不进入导出与缩略图。
+# 2026-12-06 页面加载触发
+
+- 原型新增 `page-load` 触发：进入画板后自动执行一次连接动作，切换画板/关闭演示时清掉排队任务，不会重复触发。
+- 右栏触发下拉与 schema 白名单同步；真实 EXE 从「首页」开始演示，自动走 `dissolve` 进入第二屏，页脚 2/2。

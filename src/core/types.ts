@@ -326,7 +326,7 @@ export interface PrototypeLink {
   /** 动作；缺省导航到目标画板。 */
   action?: PrototypeAction;
   /** 触发方式；缺省点击。after-delay 用 delayMs，mouse-* 对应指针事件。 */
-  trigger?: 'click' | 'hover' | 'press' | 'mouse-enter' | 'mouse-leave' | 'mouse-down' | 'mouse-up' | 'after-delay' | 'drag-left' | 'drag-right' | 'drag-up' | 'drag-down' | 'key';
+  trigger?: 'click' | 'hover' | 'press' | 'mouse-enter' | 'mouse-leave' | 'mouse-down' | 'mouse-up' | 'after-delay' | 'page-load' | 'drag-left' | 'drag-right' | 'drag-up' | 'drag-down' | 'key';
   /** after-delay 的等待毫秒数；缺省 1000。 */
   delayMs?: number;
   /** key 触发的按键；单个字符、空格或 Enter/ArrowUp 等键名。 */

@@ -85,6 +85,14 @@ describe('原型一期', () => {
     expect(hotspots[1].node.id).toBe('button');
   });
 
+  it('页面加载触发也作为画板热区进入演示', () => {
+    const doc = prototypeDoc();
+    doc.nodes['frame-a'].prototype = { targetId: 'frame-b', trigger: 'page-load' };
+    const hotspots = prototypeHotspots(doc, 'frame-a');
+    expect(hotspots[0].node.id).toBe('frame-a');
+    expect(hotspots[0].node.prototype?.trigger).toBe('page-load');
+  });
+
   it('Smart Animate 按深度、类型和名字配对，家长变化时不重复动子层', () => {
     const doc = prototypeDoc();
     const cardA: SceneNode = {
@@ -166,6 +174,9 @@ describe('原型一期', () => {
     expect(validateDoc(doc).ok).toBe(true);
 
     doc.nodes.button.prototype = { targetId: 'frame-b', trigger: 'after-delay', delayMs: 800 };
+    expect(validateDoc(doc).ok).toBe(true);
+
+    doc.nodes.button.prototype = { targetId: 'frame-b', trigger: 'page-load' };
     expect(validateDoc(doc).ok).toBe(true);
 
     doc.nodes.button.prototype = { targetId: 'frame-b', trigger: 'drag-left' };

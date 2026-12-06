@@ -368,6 +368,23 @@ export function PrototypePlayer() {
     jumpTo(link.targetId, link);
   };
 
+  // Page load 在画板首次进入后触发一次；切屏或关闭后卸载，不会重复排队。
+  useEffect(() => {
+    if (!frame) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      if (cancelled) return;
+      for (const { node } of hotspots) {
+        const link = node.prototype;
+        if (link?.trigger === 'page-load') runAction(link, node);
+      }
+    }, 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [frame?.id]);
+
   // After delay 是“进入画板/热点出现后等 N 毫秒”，卸载或切屏时清掉计时器。
   useEffect(() => {
     if (!frame) return;

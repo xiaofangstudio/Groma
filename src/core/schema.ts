@@ -693,7 +693,7 @@ function validateNode(node: SceneNode, key: string, assets: Record<string, Image
       if (node.prototype.variableModeId !== undefined && typeof node.prototype.variableModeId !== 'string') {
         issues.push(`节点 ${key} 的原型变量 Mode 必须是字符串 id`);
       }
-      if (node.prototype.trigger !== undefined && !['click', 'hover', 'press', 'mouse-enter', 'mouse-leave', 'mouse-down', 'mouse-up', 'after-delay', 'drag-left', 'drag-right', 'drag-up', 'drag-down', 'key'].includes(String(node.prototype.trigger))) {
+      if (node.prototype.trigger !== undefined && !['click', 'hover', 'press', 'mouse-enter', 'mouse-leave', 'mouse-down', 'mouse-up', 'after-delay', 'page-load', 'drag-left', 'drag-right', 'drag-up', 'drag-down', 'key'].includes(String(node.prototype.trigger))) {
         issues.push(`节点 ${key} 的原型触发非法`);
       }
       if (node.prototype.keyName !== undefined && (typeof node.prototype.keyName !== 'string' || node.prototype.keyName.length > 20)) {
