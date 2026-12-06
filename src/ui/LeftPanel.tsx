@@ -1119,6 +1119,7 @@ export function LeftPanel() {
                           ? ` · v${s.doc.nodes[item.id].libraryPublication?.version}`
                           : ' · 未发布'}
                       </span>
+                      {item.description ? <span className="component-library-desc">{item.description}</span> : null}
                     </span>
                     <span className="page-search-page">{item.instanceCount} 实例</span>
                   </button>

@@ -64,7 +64,7 @@ async function main() {
     rows: [...document.querySelectorAll('.component-library-row')].map((row) => ({ title: row.getAttribute('title'), text: row.textContent?.trim() })),
     hint: document.querySelector('.page-search-hint')?.textContent?.trim() ?? '',
   }))()`)));
-  await shot('shots/final-component-desc-search.png');
+  await shot('shots/final-component-desc-visible.png');
   ws.close();
 }
 
