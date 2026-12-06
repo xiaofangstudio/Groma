@@ -71,6 +71,17 @@ describe('本机库发布历史', () => {
     expect(root.libraryVersions?.[0].snapshot.cmp.libraryVersions).toBeUndefined();
   });
 
+  it('发布说明去空格后同时写到当前版本与历史条目', () => {
+    const result = publishVersion(componentDoc(), 'cmp', '2026-12-04T13:00:00.000Z', '  按钮圆角统一为 12  ');
+    const root = result.doc.nodes.cmp;
+    expect(root.libraryPublication?.note).toBe('按钮圆角统一为 12');
+    expect(root.libraryVersions?.[0].note).toBe('按钮圆角统一为 12');
+
+    const blank = publishVersion(result.doc, 'cmp', '2026-12-04T13:01:00.000Z', '   ');
+    expect(blank.doc.nodes.cmp.libraryPublication?.note).toBeUndefined();
+    expect(blank.doc.nodes.cmp.libraryVersions?.[0].note).toBeUndefined();
+  });
+
   it('改一层再发布，摘要点出改动层名，快照与上一版不同', () => {
     let doc = publishVersion(componentDoc(), 'cmp', '2026-12-04T13:00:00.000Z').doc;
     doc = applyCommand(doc, { type: 'patch', id: 'bg', patch: { fills: [{ type: 'solid', color: '#111111', opacity: 1 }] } }).doc;

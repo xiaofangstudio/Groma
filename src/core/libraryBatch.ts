@@ -40,12 +40,13 @@ export function publishCandidates(doc: GromaDoc): PublishCandidate[] {
 export function publishAllToLibrary(
   doc: GromaDoc,
   publishedAt = new Date().toISOString(),
+  note = '',
 ): CommandResult & { published: string[] } {
   const candidates = publishCandidates(doc);
   let next = doc;
   const published: string[] = [];
   for (const item of candidates) {
-    next = publishVersion(next, item.id, publishedAt).doc;
+    next = publishVersion(next, item.id, publishedAt, note).doc;
     published.push(item.id);
   }
   return { doc: next, published };

@@ -3838,6 +3838,11 @@ function ComponentSection({ node }: { node: SceneNode }) {
   const [sourceState, setSourceState] = useState<ComponentSourceState | 'checking'>('checking');
   const [sourceDoc, setSourceDoc] = useState<GromaDoc | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [publishNote, setPublishNote] = useState('');
+  const [descriptionDraft, setDescriptionDraft] = useState(node.componentDescription ?? '');
+  useEffect(() => {
+    setDescriptionDraft(node.componentDescription ?? '');
+  }, [node.id, node.componentDescription]);
   const source = node.librarySource;
   useEffect(() => {
     if (!source) {
@@ -3991,6 +3996,9 @@ function ComponentSection({ node }: { node: SceneNode }) {
           <span className="style-count">实例</span>
         </div>
         <Row label="主组件" value={master ? variantLabel(master) : '已失效'} />
+        {master?.componentDescription ? (
+          <p className="ins-note component-description-read">{master.componentDescription}</p>
+        ) : null}
         {swapOptions.length > 0 ? (
           <SelectField
             label="替换组件"
@@ -4034,6 +4042,21 @@ function ComponentSection({ node }: { node: SceneNode }) {
         <span className="style-count">主组件</span>
       </div>
       <Row label="实例" value={`${instanceCount} 个`} />
+      <label className="component-description-field">
+        <span>组件描述</span>
+        <textarea
+          value={descriptionDraft}
+          maxLength={1000}
+          rows={2}
+          placeholder="说明用途、用法与限制，实例会只读展示"
+          onChange={(event) => setDescriptionDraft(event.target.value)}
+          onBlur={() => {
+            const next = descriptionDraft.trim();
+            if (next === (node.componentDescription ?? '')) return;
+            editor.applyPatch(node.id, { componentDescription: next || undefined });
+          }}
+        />
+      </label>
       {source ? (
         <>
           <Row label="本地库" value={`${source.projectName} / ${source.nodeName}`} />
@@ -4057,6 +4080,15 @@ function ComponentSection({ node }: { node: SceneNode }) {
       ) : null}
       {!source ? (
         <>
+          <div className="component-publish-note-row">
+            <span>发布说明</span>
+            <input
+              value={publishNote}
+              maxLength={200}
+              placeholder="可选，随本次发布写入版本历史"
+              onChange={(event) => setPublishNote(event.target.value)}
+            />
+          </div>
           <div className="component-publish-row">
             <span className="component-publish-state">
               本机库 {node.libraryPublication ? `v${node.libraryPublication.version}` : '未发布'}
@@ -4076,7 +4108,10 @@ function ComponentSection({ node }: { node: SceneNode }) {
                 type="button"
                 className="link-btn component-publish"
                 disabled={node.locked}
-                onClick={() => editor.publishComponent()}
+                onClick={() => {
+                  const ok = editor.publishComponent(publishNote);
+                  if (ok) setPublishNote('');
+                }}
               >
                 {node.libraryPublication ? '发布新版本' : '发布到本机库'}
               </button>
@@ -4091,6 +4126,11 @@ function ComponentSection({ node }: { node: SceneNode }) {
                     <span className="component-history-summary" title={entry.summary}>
                       {entry.summary}
                     </span>
+                    {entry.note ? (
+                      <span className="component-history-note" title={entry.note}>
+                        {entry.note}
+                      </span>
+                    ) : null}
                     <span className="component-history-time">{shortIso(entry.publishedAt)}</span>
                   </div>
                   {entry.version === node.libraryPublication?.version ? (

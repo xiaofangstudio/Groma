@@ -3354,6 +3354,71 @@ body.is-scrubbing-number {
   flex: none;
 }
 
+.component-description-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 8px;
+  color: var(--ink-muted);
+  font-size: var(--fs-11);
+}
+
+.component-description-field textarea,
+.component-publish-note-row input,
+.component-library-note-input {
+  width: 100%;
+  min-width: 0;
+  resize: vertical;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg-field);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-11);
+  line-height: 1.5;
+}
+
+.component-description-field textarea {
+  max-height: 140px;
+}
+
+.component-publish-note-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+  color: var(--ink-muted);
+  font-size: var(--fs-11);
+}
+
+.component-publish-note-row input:focus,
+.component-description-field textarea:focus,
+.component-library-note-input:focus {
+  outline: none;
+  border-color: var(--brand);
+  box-shadow: 0 0 0 2px var(--brand-soft);
+}
+
+.component-library-note-bar {
+  padding: 0 10px 6px;
+}
+
+.component-description-read {
+  margin-top: 4px;
+  padding: 6px 8px;
+  border-left: 2px solid var(--brand);
+  background: var(--brand-soft);
+  line-height: 1.55;
+}
+
+.component-history-note {
+  overflow: hidden;
+  color: var(--ink-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .component-publish-actions {
   display: flex;
   align-items: center;

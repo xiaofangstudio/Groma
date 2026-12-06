@@ -102,12 +102,14 @@ function buildEntry(
   version: number,
   publishedAt: string,
   prev: LibraryVersion | undefined,
+  note?: string,
 ): LibraryVersion {
   const summary = prev ? describeChange(compareSnapshots(prev.snapshot, snapshot, rootId)) : '首次发布';
   return {
     version,
     publishedAt,
     summary,
+    ...(note ? { note } : {}),
     fingerprint: subtreeFingerprint(snapshot, rootId),
     snapshot,
   };
@@ -118,6 +120,7 @@ export function publishVersion(
   doc: GromaDoc,
   id: string,
   publishedAt = new Date().toISOString(),
+  rawNote = '',
 ): CommandResult {
   const node = doc.nodes[id];
   if (!node || node.type !== 'frame' || !node.isComponent) throw new Error('只有主组件能发布到本机库');
@@ -127,10 +130,11 @@ export function publishVersion(
   const version = (node.libraryPublication?.version ?? 0) + 1;
   const snapshot = componentSnapshot(doc, id);
   const history = node.libraryVersions ?? [];
-  const entry = buildEntry(snapshot, id, version, publishedAt, history[0]);
+  const note = rawNote.trim().slice(0, 500);
+  const entry = buildEntry(snapshot, id, version, publishedAt, history[0], note);
   const after: SceneNode = {
     ...node,
-    libraryPublication: { version, publishedAt },
+    libraryPublication: { version, publishedAt, ...(note ? { note } : {}) },
     libraryVersions: [entry, ...history].slice(0, MAX_LIBRARY_VERSIONS),
   };
   return {

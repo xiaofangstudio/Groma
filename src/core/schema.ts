@@ -335,6 +335,12 @@ function validateNode(node: SceneNode, key: string, assets: Record<string, Image
   if (node.annotation !== undefined && (typeof node.annotation !== 'string' || node.annotation.length > 2000)) {
     issues.push(`节点 ${key} 的标注必须是 2000 字符以内的字符串`);
   }
+  if (
+    node.componentDescription !== undefined &&
+    (typeof node.componentDescription !== 'string' || node.componentDescription.length > 2000)
+  ) {
+    issues.push(`节点 ${key} 的组件描述必须是 2000 字符以内的字符串`);
+  }
   if (node.labelColor !== undefined && (typeof node.labelColor !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(node.labelColor))) {
     issues.push(`节点 ${key} 的 labelColor 必须是 #RRGGBB`);
   }
@@ -557,6 +563,9 @@ function validateNode(node: SceneNode, key: string, assets: Record<string, Image
       if (typeof publication.publishedAt !== 'string' || !publication.publishedAt) {
         issues.push(`节点 ${key} 的 libraryPublication.publishedAt 必须是非空字符串`);
       }
+      if (publication.note !== undefined && (typeof publication.note !== 'string' || publication.note.length > 500)) {
+        issues.push(`节点 ${key} 的 libraryPublication.note 必须是 500 字符以内的字符串`);
+      }
       if (!node.isComponent) issues.push(`节点 ${key} 只有主组件能发布到本机库`);
       if (node.isVariantSet || node.variantSetId) issues.push(`节点 ${key} 的变体组件暂不支持发布`);
     }
@@ -575,6 +584,7 @@ function validateNode(node: SceneNode, key: string, assets: Record<string, Image
           typeof entry.publishedAt !== 'string' ||
           !entry.publishedAt ||
           typeof entry.summary !== 'string' ||
+          (entry.note !== undefined && (typeof entry.note !== 'string' || entry.note.length > 500)) ||
           typeof entry.fingerprint !== 'string' ||
           !isRecord(entry.snapshot) ||
           !isRecord(entry.snapshot[key])

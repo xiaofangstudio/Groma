@@ -291,6 +291,7 @@ export function LeftPanel() {
   const [styleItems, setStyleItems] = useState<ExternalStyle[]>([]);
   const [styleStatus, setStyleStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const [libraryNotice, setLibraryNotice] = useState('');
+  const [publishNote, setPublishNote] = useState('');
   const externalDocs = useRef(new Map<string, GromaDoc>());
   const externalCache = useRef(new Map<string, { stamp: number; items: ExternalComponent[] }>());
   const styleCache = useRef(new Map<string, { stamp: number; items: ExternalStyle[] }>());
@@ -1192,6 +1193,17 @@ export function LeftPanel() {
               ))
             )}
           </div>
+          {libraryTab === 'local' && publishQueue.length > 0 ? (
+            <div className="component-library-note-bar">
+              <input
+                className="component-library-note-input"
+                value={publishNote}
+                maxLength={200}
+                placeholder="发布说明（可选），随本次批量发布写入版本历史"
+                onChange={(event) => setPublishNote(event.target.value)}
+              />
+            </div>
+          ) : null}
           <div className="page-search-foot">
             {libraryNotice ? (
               <span className="component-library-notice" title={libraryNotice}>
@@ -1212,8 +1224,9 @@ export function LeftPanel() {
                 className="mini-action component-library-publish"
                 title={`发布 ${publishQueue.map((item) => item.name).join('、')}`}
                 onClick={() => {
-                  const count = editor.publishAllComponents();
+                  const count = editor.publishAllComponents(publishNote);
                   setLibraryNotice(count > 0 ? `已发布 ${count} 个组件到本机库` : '所有组件都已是最新');
+                  if (count > 0) setPublishNote('');
                 }}
               >
                 发布全部 {publishQueue.length}

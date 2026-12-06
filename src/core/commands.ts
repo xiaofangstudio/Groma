@@ -513,8 +513,13 @@ export function refreshComponentFromDoc(
  * 把当前独立主组件发布到本机库，版本号递增。
  * 只写发布记录，不改组件内容；订阅方靠版本号判断有没有新版本。
  */
-export function publishComponent(doc: GromaDoc, id: string, publishedAt = new Date().toISOString()): CommandResult {
-  return publishVersion(doc, id, publishedAt);
+export function publishComponent(
+  doc: GromaDoc,
+  id: string,
+  publishedAt = new Date().toISOString(),
+  note = '',
+): CommandResult {
+  return publishVersion(doc, id, publishedAt, note);
 }
 
 function groupNodes(

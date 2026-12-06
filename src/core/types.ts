@@ -437,6 +437,8 @@ export interface LibrarySource {
 export interface LibraryPublication {
   version: number;
   publishedAt: string;
+  /** 本次发布填写的说明；空说明不落盘。 */
+  note?: string;
 }
 
 /**
@@ -447,6 +449,8 @@ export interface LibraryVersion {
   version: number;
   publishedAt: string;
   summary: string;
+  /** 发布者手写的说明，与自动摘要并存。 */
+  note?: string;
   fingerprint: string;
   snapshot: Record<string, SceneNode>;
 }
@@ -457,6 +461,8 @@ export interface SceneNode {
   name: string;
   /** 本地标注：只给设计/开发看，不进画布导出与演示。 */
   annotation?: string;
+  /** 主组件描述：说明用途、用法与限制；实例只读展示主组件描述。 */
+  componentDescription?: string;
   parentId: string | null;
   children: string[];
   x: number;

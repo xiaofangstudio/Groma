@@ -3058,13 +3058,13 @@ export const editor = {
     return done;
   },
 
-  publishComponent(): boolean {
+  publishComponent(note = ''): boolean {
     let done = false;
     set((s) => {
       const node = s.selectedId ? s.doc.nodes[s.selectedId] : null;
       if (!node) return s;
       try {
-        const result = publishComponentToLibrary(s.doc, node.id);
+        const result = publishComponentToLibrary(s.doc, node.id, undefined, note);
         if (!result.before || !result.after) return s;
         done = true;
         return {
@@ -3081,10 +3081,10 @@ export const editor = {
   },
 
   /** 一次发布本工程里所有新增或有改动的主组件，合并成一笔可撤销的文档历史。 */
-  publishAllComponents(): number {
+  publishAllComponents(note = ''): number {
     let count = 0;
     set((s) => {
-      const result = publishAllToLibrary(s.doc);
+      const result = publishAllToLibrary(s.doc, undefined, note);
       if (result.published.length === 0) return s;
       count = result.published.length;
       return {
