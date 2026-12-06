@@ -561,6 +561,8 @@ export interface SceneNode {
   /** 图片节点或图片填充的曝光/对比/饱和等调整。 */
   imageAdjust?: ImageAdjust;
   text?: string;
+  /** 文本链接：http(s) / mailto，导出 HTML/SVG 时可点击，画布显示下划线。 */
+  link?: string;
   /** 固定框 / 适应宽度 / 适应高度；缺省固定。 */
   textAutoResize?: 'fixed' | 'width' | 'height';
   /** 截断超出高度的文本，并在最后一行补省略号。 */

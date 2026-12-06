@@ -120,11 +120,13 @@ function textMarkup(node: SceneNode, common: string): string {
     .join('');
   const align = node.align === 'justify' ? 'justify' : (node.align ?? 'left');
   const decoration =
-    node.textDecoration === 'underline'
+    node.link
       ? 'text-decoration:underline;'
-      : node.textDecoration === 'strikethrough'
-        ? 'text-decoration:line-through;'
-        : '';
+      : node.textDecoration === 'underline'
+        ? 'text-decoration:underline;'
+        : node.textDecoration === 'strikethrough'
+          ? 'text-decoration:line-through;'
+          : '';
   const letterCase =
     node.letterCase === 'upper'
       ? 'text-transform:uppercase;'
@@ -143,7 +145,7 @@ function textMarkup(node: SceneNode, common: string): string {
         : '';
   const hanging = node.hangingPunctuation ? 'hanging-punctuation:first;' : '';
   const indent = node.paragraphIndent ? `text-indent:${num(node.paragraphIndent)}px;` : '';
-  return `<div class="groma-node groma-text" data-node="${esc(node.id)}" style="${common}${vertical}font-family:${esc(node.fontFamily ?? '"Segoe UI", "Microsoft YaHei UI", sans-serif')};font-size:${num(fs)}px;font-weight:${node.fontWeight ?? 500};line-height:${num(lineHeight)}px;letter-spacing:${num(node.letterSpacing ?? 0)}px;text-align:${align};font-style:${node.italic ? 'italic' : 'normal'};${decoration}${letterCase}${hanging}${indent}${paint}">${content}</div>`;
+  return `<div class="groma-node groma-text" data-node="${esc(node.id)}" style="${common}${vertical}font-family:${esc(node.fontFamily ?? '"Segoe UI", "Microsoft YaHei UI", sans-serif')};font-size:${num(fs)}px;font-weight:${node.fontWeight ?? 500};line-height:${num(lineHeight)}px;letter-spacing:${num(node.letterSpacing ?? 0)}px;text-align:${align};font-style:${node.italic ? 'italic' : 'normal'};${decoration}${letterCase}${hanging}${indent}${paint}">${node.link ? `<a href="${esc(node.link)}" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:inherit;">${content}</a>` : content}</div>`;
 }
 
 function nodeMarkup(doc: GromaDoc, node: SceneNode, rootX: number, rootY: number, isRoot = false): string {

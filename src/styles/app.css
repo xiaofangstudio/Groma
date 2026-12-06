@@ -1117,6 +1117,52 @@ kbd {
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08);
 }
 
+.link-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 2px;
+  position: relative;
+}
+
+.link-field-label {
+  flex: 0 0 auto;
+  font-size: var(--fs-11);
+  color: var(--ink-muted);
+}
+
+.link-field .link-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 26px;
+}
+
+.link-field.is-invalid .link-input {
+  border-color: var(--danger, #DC2626);
+}
+
+.link-clear {
+  flex: 0 0 auto;
+  height: 24px;
+  padding: 0 7px;
+  font-size: var(--fs-11);
+  color: var(--ink-muted);
+  border-radius: 5px;
+}
+
+.link-clear:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.link-field-error {
+  position: absolute;
+  left: 34px;
+  top: 27px;
+  font-size: var(--fs-11);
+  color: var(--danger, #DC2626);
+}
+
 .layer-color-menu {
   padding: 6px 8px 8px;
 }

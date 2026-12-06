@@ -576,6 +576,77 @@ function NameField({ node }: { node: SceneNode }) {
   );
 }
 
+function LinkField({ node }: { node: SceneNode }) {
+  const [draft, setDraft] = useState(node.link ?? '');
+  const [invalid, setInvalid] = useState(false);
+  const skip = useRef(false);
+
+  useEffect(() => {
+    setDraft(node.link ?? '');
+    setInvalid(false);
+  }, [node.link]);
+
+  function commit() {
+    if (skip.current) {
+      skip.current = false;
+      setDraft(node.link ?? '');
+      return;
+    }
+    let next = draft.trim();
+    if (!next) {
+      setInvalid(false);
+      if (node.link) editor.applyPatch(node.id, { link: undefined });
+      return;
+    }
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(next)) next = `mailto:${next}`;
+    if (!/^(https?:\/\/|mailto:)/i.test(next)) next = `https://${next}`;
+    if (/\s/.test(next)) {
+      setInvalid(true);
+      return;
+    }
+    setInvalid(false);
+    if (next !== node.link) editor.applyPatch(node.id, { link: next });
+  }
+
+  return (
+    <div className={`link-field${invalid ? ' is-invalid' : ''}`}>
+      <span className="link-field-label">链接</span>
+      <input
+        className="field-input link-input"
+        value={draft}
+        placeholder="https://example.com"
+        spellCheck={false}
+        aria-label="文本链接"
+        onChange={(e) => {
+          setDraft(e.target.value);
+          setInvalid(false);
+        }}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') e.currentTarget.blur();
+          if (e.key === 'Escape') {
+            skip.current = true;
+            setDraft(node.link ?? '');
+            setInvalid(false);
+            e.currentTarget.blur();
+          }
+        }}
+      />
+      {node.link ? (
+        <button
+          type="button"
+          className="link-clear"
+          title="清除链接"
+          onClick={() => editor.applyPatch(node.id, { link: undefined })}
+        >
+          清除
+        </button>
+      ) : null}
+      {invalid ? <span className="link-field-error">链接不能包含空格</span> : null}
+    </div>
+  );
+}
+
 function GradientStopRow({
   stop,
   index,
@@ -4106,6 +4177,7 @@ function ShapeInspector({ node }: { node: SceneNode }) {
               <IconStrikethrough size={15} />
             </button>
           </div>
+          <LinkField node={node} />
           <div className="field-grid text-meta">
             <NumField
               label="行高"

@@ -735,3 +735,7 @@ Groma 的对手不是“功能更多的 Figma 皮肤”，而是**能把 Figma �
 
 - 图层右键菜单新增「颜色标签」色板：红 / 橙 / 黄 / 绿 / 蓝 / 紫 / 灰 七色与清除，写入 `SceneNode.labelColor`（`#RRGGBB`，schema 校验）。
 - 图层树行首显示 6px 色点，与 Figma 图层色标一致；颜色随工程保存，不进入导出画面。
+# 2026-12-06 文本链接
+
+- 文本图层新增 `link`（http/https/mailto，schema 校验）；右栏文本面板新增「链接」输入，支持裸域名自动补 https://、邮箱自动转 mailto:、一键清除。
+- 画布中带链接文本强制显示下划线；HTML 导出输出 `<a target="_blank" rel="noopener">`，SVG 导出包 `<a href>`，PNG/JPG/PDF 按视觉下划线渲染。

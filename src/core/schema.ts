@@ -335,6 +335,13 @@ function validateNode(node: SceneNode, key: string, assets: Record<string, Image
   if (node.labelColor !== undefined && (typeof node.labelColor !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(node.labelColor))) {
     issues.push(`节点 ${key} 的 labelColor 必须是 #RRGGBB`);
   }
+  if (node.link !== undefined) {
+    if (typeof node.link !== 'string' || node.link.length > 2000) {
+      issues.push(`节点 ${key} 的 link 必须是 2000 字符以内的字符串`);
+    } else if (!/^(https?:\/\/|mailto:)[^\s]+$/i.test(node.link)) {
+      issues.push(`节点 ${key} 的 link 必须以 http(s):// 或 mailto: 开头`);
+    }
+  }
   if (node.parentId !== null && typeof node.parentId !== 'string') {
     issues.push(`节点 ${key} 的 parentId 必须是字符串或 null`);
   }

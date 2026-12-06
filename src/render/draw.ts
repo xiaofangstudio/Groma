@@ -875,7 +875,11 @@ function drawShape(
     const baseY =
       (verticalAlign === 'middle' ? (node.h - total) / 2 : verticalAlign === 'bottom' ? node.h - total : 0) - trimShift;
     const spacingCtx = ctx as CanvasRenderingContext2D & { wordSpacing?: string };
-    const decoration = node.textDecoration === 'underline' || node.textDecoration === 'strikethrough' ? node.textDecoration : null;
+    const decoration = node.link
+      ? 'underline'
+      : node.textDecoration === 'underline' || node.textDecoration === 'strikethrough'
+        ? node.textDecoration
+        : null;
 
     const strokeDecoration = (lineX: number, lineWidth: number, top: number) => {
       if (!decoration) return;

@@ -559,8 +559,9 @@ function emitNode(
       const family = node.fontFamily ?? 'Segoe UI, Microsoft YaHei UI, sans-serif';
       const italic = node.italic ? ' font-style="italic"' : '';
       const spacing = node.letterSpacing !== undefined && node.letterSpacing !== 0 ? ` letter-spacing="${n(node.letterSpacing)}"` : '';
-      const decoration =
-        node.textDecoration === 'underline'
+      const decoration = node.link
+        ? ' text-decoration="underline"'
+        : node.textDecoration === 'underline'
           ? ' text-decoration="underline"'
           : node.textDecoration === 'strikethrough'
             ? ' text-decoration="line-through"'
@@ -592,7 +593,9 @@ function emitNode(
         .join('');
       const textMarkup = (attrs: string) =>
         `<text x="${n(x)}" y="${n(textTop)}" font-family="${esc(family)}" font-size="${n(fs)}" font-weight="${n(node.fontWeight ?? 500)}"${italic}${spacing}${decoration} text-anchor="${anchor}" ${attrs} dominant-baseline="text-before-edge">${spans}</text>`;
-      return `${paintStack(node, defs, textMarkup, false)}${strokeAttrs(node) ? textMarkup(`fill="none"${strokeAttrs(node)}`) : ''}`;
+      const linkWrap = (markup: string) =>
+        node.link ? `<a href="${esc(node.link)}" target="_blank" rel="noopener noreferrer">${markup}</a>` : markup;
+      return `${paintStack(node, defs, (attrs) => linkWrap(textMarkup(attrs)), false)}${strokeAttrs(node) ? linkWrap(textMarkup(`fill="none"${strokeAttrs(node)}`)) : ''}`;
     }
 
     const childSvg = emitChildren(doc, node, originX, originY, clipIndex, defs, hideChrome);

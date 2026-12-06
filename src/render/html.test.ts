@@ -82,6 +82,41 @@ describe('HTML 导出', () => {
     expect(result?.html).toContain('font-weight:700');
   });
 
+  it('带链接的文本导出为可点击锚点', () => {
+    const doc = createDoc('HTML 链接', 400, 300);
+    const page = doc.pages[0];
+    const frameId = doc.nodes[page.rootId].children[0];
+    const text: SceneNode = {
+      id: 'text-link',
+      type: 'text',
+      name: '链接',
+      parentId: frameId,
+      children: [],
+      x: 10,
+      y: 10,
+      w: 200,
+      h: 40,
+      rotation: 0,
+      opacity: 1,
+      visible: true,
+      locked: false,
+      clipContent: false,
+      fills: [{ type: 'solid', color: '#221C00', opacity: 1 }],
+      cornerRadius: 0,
+      text: '去官网',
+      fontSize: 16,
+      fontWeight: 500,
+      align: 'left',
+      link: 'https://groma.design',
+    };
+    doc.nodes['text-link'] = text;
+    doc.nodes[frameId].children = ['text-link'];
+
+    const result = renderNodeHtml(doc, 'text-link');
+    expect(result?.html).toContain('href="https://groma.design"');
+    expect(result?.html).toContain('text-decoration:underline');
+  });
+
   it('隐藏图层不进入 HTML', () => {
     const doc = createDoc('HTML 隐藏', 400, 300);
     const page = doc.pages[0];
