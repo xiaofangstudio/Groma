@@ -3937,6 +3937,17 @@ export const editor = {
   },
 
   /** 复制外观（填充/描边/效果/圆角），粘贴到其它选中层。 */
+  /** 把选中文本图层的内容按图层顺序拼成纯文本。 */
+  selectedTextContent(): string {
+    const s = getState();
+    return topLevelSelection(s.doc, s.selectedIds)
+      .map((id) => s.doc.nodes[id])
+      .filter((node): node is SceneNode => Boolean(node && node.type === 'text'))
+      .map((node) => node.text ?? '')
+      .filter((text) => text.length > 0)
+      .join('\n');
+  },
+
   copyStyle(): boolean {
     const s = getState();
     const ids = topLevelSelection(s.doc, s.selectedIds).filter((id) => s.doc.nodes[id]?.type !== 'page');

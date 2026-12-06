@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { editor, useEditor } from '../state/editor';
 import { IconSearch } from './icons';
 import { copySelectionPng, copySelectionSvg } from './copyExport';
+import { copyText } from './clipboard';
 
 interface ActionItem {
   id: string;
@@ -21,6 +22,7 @@ export function QuickActions({ onClose, selectedIds }: { onClose: () => void; se
   const listRef = useRef<HTMLDivElement>(null);
 
   const selected = selectedIds.length;
+  const selectedText = selectedIds.some((id) => s.doc.nodes[id]?.type === 'text');
   const singleContainer = selected === 1 && (s.doc.nodes[selectedIds[0]]?.children.length ?? 0) > 0;
 
   const actions = useMemo<ActionItem[]>(() => [
@@ -280,6 +282,14 @@ export function QuickActions({ onClose, selectedIds }: { onClose: () => void; se
       enabled: selectedIds.some((id) => Object.keys(s.doc.nodes[id]?.instanceOverrides ?? {}).length > 0),
       disabledReason: '选中的实例没有被覆盖的属性',
       run: () => editor.resetAllOverrides(),
+    },
+    {
+      id: 'copy-text-content',
+      label: '复制文本内容',
+      hint: '把选中文本图层的内容按图层顺序拼成纯文本放进剪贴板',
+      enabled: selectedText,
+      disabledReason: '先选中文本图层',
+      run: () => { const text = editor.selectedTextContent(); if (text) void copyText(text); },
     },
     {
       id: 'copy-as-svg',
