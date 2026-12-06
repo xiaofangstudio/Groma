@@ -208,7 +208,7 @@
 | --- | --- | --- | --- | --- | --- |
 | H01 | Inspect | 尺寸/颜色/字体/间距/圆角/阴影属性 | ○ 右侧检查器只有基础几何/填充 | 完整属性读值 + 复制 | P2 |
 | H02 | 代码生成 | CSS / SwiftUI / Compose | ◐ 2026-12-06 右栏「代码」三页签：CSS 沿用原生成器；SwiftUI 输出 `ZStack` + 圆角矩形/文本/图片、填充、描边、阴影、透明度、旋转翻转与 offset；Compose 输出 `Box + Modifier.offset/size/background/border/alpha/clip` 与 `Text(fontSize/fontWeight/color)`，页签切换与复制按钮同步语言 | 递归子树、渐变/图片填充、Compose 投影 | P2 |
-| H03 | Assets / 标注 / 状态 | 资源下载、Frame 状态、Annotations、Issue 链接 | ◐ 本地标注、画板交接状态（待开发/进行中/待评审/已阻塞，画布徽标、导出不绘制）已落地；资源下载、Issue 链接未做 | 资源下载、Issue 链接 | P2 |
+| H03 | Assets / 标注 / 状态 | 资源下载、Frame 状态、Annotations、Issue 链接 | ◐ 本地标注、画板交接状态（待开发/进行中/待评审/已阻塞，画布徽标、图层树状态点、导出不绘制）已落地；资源下载、Issue 链接未做 | 资源下载、Issue 链接 | P2 |
 | H04 | Code Connect | 组件映射真实代码组件 | ○ | 本地组件映射 | P2 |
 | H05 | VS Code / 外部集成 | 设计查看、代码片段 | ○ 只有 MCP | 本地 MCP/CLI 扩展 | P3 |
 
@@ -735,15 +735,16 @@ Groma 的对手不是“功能更多的 Figma 皮肤”，而是**能把 Figma �
 
 - 图层右键菜单新增「颜色标签」色板：红 / 橙 / 黄 / 绿 / 蓝 / 紫 / 灰 七色与清除，写入 `SceneNode.labelColor`（`#RRGGBB`，schema 校验）。
 - 图层树行首显示 6px 色点，与 Figma 图层色标一致；颜色随工程保存，不进入导出画面。
+- 命令面板新增「选中所有相同颜色标签」，选中任一带色图层即可一次选中同页全部同色图层；配套单测 `src/state/labelColor.test.ts`。
 # 2026-12-06 文本链接
 
-- 文本图层新增 `link`（http/https/mailto，schema 校验）；右栏文本面板新增「链接」输入，支持裸域名自动补 https://、邮箱自动转 mailto:、一键清除。
+- 文本图层新增 `link`（http/https/mailto，schema 校验）；右栏文本面板新增「链接」输入，支持裸域名自动补 https://、邮箱自动转 mailto:、一键清除；锁定图层禁用链接编辑。
 - 画布中带链接文本强制显示下划线；HTML 导出输出 `<a target="_blank" rel="noopener">`，SVG 导出包 `<a href>`，PNG/JPG/PDF 按视觉下划线渲染。
 # 2026-12-06 画板交接状态
 
 - 画板新增 `frameStatus`：无 / 待开发 / 进行中 / 待评审 / 已阻塞，右栏「交接状态」下拉切换并随工程保存。
-- 画布右上角绘制彩色状态徽标；导出、缩略图、演示视图不绘制徽标，保证交付画面干净。
+- 画布右上角绘制彩色状态徽标；图层树同步显示 7px 状态点与中文悬停说明；导出、缩略图、演示视图不绘制徽标，保证交付画面干净。
 # 2026-12-06 自动布局画布拖拽重排
 
 - 画布上直接拖动自动布局子层即可换位：横向按 X 中心、纵向按 Y 中心、网格按最近单元格落点计算目标索引，拖拽过程中实时重排并重算布局。
-- 重排走 `beginTransaction/endTransaction`，一次拖拽只占一步撤销；锁定子层不再参与拖拽重排。
+- 重排走结构历史（`kind:'structure'` 的 `beforeNodes/afterNodes`），一次拖拽只占一步撤销；锁定子层不再参与拖拽重排。

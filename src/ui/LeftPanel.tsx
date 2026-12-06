@@ -1362,6 +1362,13 @@ export function LeftPanel() {
           </button>
           <button
             role="menuitem"
+            disabled={!s.doc.nodes[layerMenu.nodeId].labelColor}
+            onClick={() => { setLayerMenu(null); editor.selectAllWithSameLabelColor(); }}
+          >
+            选择所有相同颜色标签
+          </button>
+          <button
+            role="menuitem"
             disabled={s.doc.nodes[layerMenu.nodeId].type !== 'text'}
             onClick={() => { setLayerMenu(null); editor.selectAllWithSameText(); }}
           >

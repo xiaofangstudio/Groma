@@ -62,24 +62,14 @@ async function main() {
     return Boolean(row);
   })()`));
   await sleep(400);
-  await evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', { key: '/', code: 'Slash', ctrlKey: true, bubbles: true }))`);
-  await sleep(500);
-  const found = await evaluate(`(() => {
-    const input = document.querySelector('.quick-actions-search input');
-    if (!input) return false;
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-    setter.call(input, '颜色标签');
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    return true;
-  })()`);
-  console.log('SEARCH', found);
-  await sleep(300);
-  const clicked = await evaluate(`(() => {
-    const item = [...document.querySelectorAll('.quick-actions button')].find((b) => b.textContent.includes('选中所有相同颜色标签'));
+  console.log('OPEN3B', await openTag('格子 3'));
+  await sleep(400);
+  const menuPick = await evaluate(`(() => {
+    const item = [...document.querySelectorAll('.layer-menu button')].find((b) => b.textContent.includes('相同颜色标签'));
     item?.click();
     return Boolean(item);
   })()`);
-  console.log('RUN', clicked);
+  console.log('MENU', menuPick);
   await sleep(700);
   console.log('STATE', JSON.stringify(await evaluate(`(() => ({
     selected: document.querySelectorAll('.layer-row.is-selected').length,
