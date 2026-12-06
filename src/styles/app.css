@@ -905,6 +905,11 @@ kbd {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.component-library-publish {
+  flex: none;
+  padding: 3px 8px;
+  font-size: 10px;
+}
 
 .page-search-foot {
   display: flex;

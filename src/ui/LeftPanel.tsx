@@ -4,6 +4,7 @@ import { childrenOf, countArtboards } from '../core/doc';
 import { searchPageNodes, type NodeSearchHit } from '../core/search';
 import { libraryComponents } from '../core/variants';
 import { externalComponents, type ExternalComponent } from '../core/library';
+import { publishCandidates } from '../core/libraryBatch';
 import { externalStyles, type ExternalStyle } from '../core/styleLibrary';
 import { STYLE_KIND_LABEL } from '../core/styles';
 import { listProjects, loadProject } from '../io/project';
@@ -333,6 +334,7 @@ export function LeftPanel() {
       [item.name, item.pageName, item.variantLabel ?? ''].some((value) => value.toLowerCase().includes(query)),
     );
   }, [s.doc, libraryQuery]);
+  const publishQueue = useMemo(() => publishCandidates(s.doc), [s.doc]);
   const externalFiltered = useMemo(() => {
     const query = libraryQuery.trim().toLowerCase();
     if (!query) return externalItems;
@@ -1078,6 +1080,9 @@ export function LeftPanel() {
                       </span>
                       <span className="page-search-path">
                         {item.pageName} · {Math.round(item.w)}×{Math.round(item.h)}
+                        {s.doc.nodes[item.id]?.libraryPublication
+                          ? ` · v${s.doc.nodes[item.id].libraryPublication?.version}`
+                          : ' · 未发布'}
                       </span>
                     </span>
                     <span className="page-search-page">{item.instanceCount} 实例</span>
@@ -1156,7 +1161,7 @@ export function LeftPanel() {
             )}
           </div>
           <div className="page-search-foot">
-            {libraryNotice && libraryTab !== 'local' ? (
+            {libraryNotice ? (
               <span className="component-library-notice" title={libraryNotice}>
                 {libraryNotice}
               </span>
@@ -1169,6 +1174,19 @@ export function LeftPanel() {
                     : `${styleItems.length} 个命名样式 · 最近 12 个工程`}
               </span>
             )}
+            {libraryTab === 'local' && publishQueue.length > 0 ? (
+              <button
+                type="button"
+                className="mini-action component-library-publish"
+                title={`发布 ${publishQueue.map((item) => item.name).join('、')}`}
+                onClick={() => {
+                  const count = editor.publishAllComponents();
+                  setLibraryNotice(count > 0 ? `已发布 ${count} 个组件到本机库` : '所有组件都已是最新');
+                }}
+              >
+                发布全部 {publishQueue.length}
+              </button>
+            ) : null}
             <span className="page-search-kbd">
               <kbd>Esc</kbd> 关闭
             </span>

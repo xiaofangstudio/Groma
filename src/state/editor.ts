@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { createDoc } from '../core/doc';
 import { applyCommand, collectSubtree, importComponentFromDoc, masterOfEditedNode, publishComponent as publishComponentToLibrary, refreshComponentFromDoc, syncInstancesOfMaster, type NodePatch, type SceneCommand } from '../core/commands';
 import { rollbackVersion as rollbackComponentVersionInDoc } from '../core/libraryHistory';
+import { publishAllToLibrary } from '../core/libraryBatch';
 import {
   addPage as addPageToDoc,
   duplicatePage as duplicatePageInDoc,
@@ -3051,6 +3052,23 @@ export const editor = {
       }
     });
     return done;
+  },
+
+  /** 一次发布本工程里所有新增或有改动的主组件，合并成一笔可撤销的文档历史。 */
+  publishAllComponents(): number {
+    let count = 0;
+    set((s) => {
+      const result = publishAllToLibrary(s.doc);
+      if (result.published.length === 0) return s;
+      count = result.published.length;
+      return {
+        ...s,
+        doc: result.doc,
+        past: [...s.past, { kind: 'doc', beforeDoc: s.doc, afterDoc: result.doc } as HistoryEntry].slice(-200),
+        future: [],
+      };
+    });
+    return count;
   },
 
   /** 把选中主组件回滚到某个发布过的版本；回滚本身也记一版，可再回滚。 */

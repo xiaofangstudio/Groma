@@ -33,6 +33,24 @@ describe('editor 命令与历史', () => {
     expect(Object.keys(getState().doc.nodes).length).toBe(before);
   });
 
+  it('批量发布所有主组件只占一步撤销', () => {
+    const first = editor.addNode({ type: 'frame', parentId: rootId(), x: 20, y: 20, w: 120, h: 60 });
+    editor.select(first);
+    editor.createComponent();
+    const second = editor.addNode({ type: 'frame', parentId: rootId(), x: 180, y: 20, w: 120, h: 60 });
+    editor.select(second);
+    editor.createComponent();
+
+    expect(editor.publishAllComponents()).toBe(2);
+    expect(getState().doc.nodes[first].libraryPublication?.version).toBe(1);
+    expect(getState().doc.nodes[second].libraryPublication?.version).toBe(1);
+    expect(editor.publishAllComponents()).toBe(0);
+
+    editor.undo();
+    expect(getState().doc.nodes[first].libraryPublication).toBeUndefined();
+    expect(getState().doc.nodes[second].libraryPublication).toBeUndefined();
+  });
+
   it('改主组件子层后实例即时联动，并可一步撤销', () => {
     const master = editor.addNode({ type: 'frame', parentId: rootId(), x: 40, y: 40, w: 160, h: 48 });
     const child = editor.addNode({ type: 'rect', parentId: master, x: 10, y: 10, w: 100, h: 20 });
