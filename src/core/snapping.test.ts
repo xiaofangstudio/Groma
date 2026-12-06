@@ -30,6 +30,17 @@ function makeNode(id: string, parentId: string, x: number, y: number, w: number,
 }
 
 describe('snapping', () => {
+  it('绘制角点可同时吸附目标右边与下边', () => {
+    const result = snapSelectionBounds(
+      { x: 268, y: 148, w: 0, h: 0 },
+      [{ x: 40, y: 40, w: 220, h: 100 }],
+      8,
+    );
+    expect(result.dx).toBe(-8);
+    expect(result.dy).toBe(-8);
+    expect(result.guides.map((guide) => guide.axis).sort()).toEqual(['x', 'y']);
+  });
+
   it('拖动时左边贴目标左边，并给出竖参考线', () => {
     const result = snapSelectionBounds(
       { x: 96, y: 100, w: 50, h: 30 },

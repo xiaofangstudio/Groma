@@ -1321,6 +1321,24 @@ export function CanvasView() {
     return Math.min(100, Math.max(0.01, raw));
   }
 
+  /** 绘制形状时让当前角点吸附到图层边/中心与手动参考线；线段沿用自身角度吸附。 */
+  function snapDrawPoint(tool: DrawDrag['tool'], point: { x: number; y: number }): { x: number; y: number } {
+    if (tool === 'line' || tool === 'arrow') return point;
+    const current = getState();
+    const page = current.doc.pages.find((item) => item.id === current.pageId) ?? current.doc.pages[0];
+    if (!page) return point;
+    const targets = collectSnapTargets(current.doc, page, []);
+    const snapped = snapSelectionBounds(
+      { x: point.x, y: point.y, w: 0, h: 0 },
+      targets,
+      SNAP_PX / Math.max(0.0001, current.viewport.scale),
+      !current.guidesVisible,
+      page.guides ?? [],
+    );
+    showSnapGuides(snapped.guides);
+    return { x: point.x + snapped.dx, y: point.y + snapped.dy };
+  }
+
   /** 用当前指针位置和给定 Shift 状态重画绘制预览；松开 Shift 不必再移动鼠标。 */
   function paintDrawPreview(draft: DrawDrag, shiftKey: boolean) {
     const viewport = getState().viewport;
@@ -2262,19 +2280,20 @@ export function CanvasView() {
     }
 
     if (current.tool === 'frame' || current.tool === 'section' || current.tool === 'rect' || current.tool === 'ellipse' || current.tool === 'line' || current.tool === 'arrow' || current.tool === 'polygon' || current.tool === 'star' || current.tool === 'slice') {
+      const startWorld = snapDrawPoint(current.tool, world);
       const parent =
         current.tool === 'frame'
-          ? deepestFrameOrSection(current.doc, statePage, world.x, world.y) ?? root
+          ? deepestFrameOrSection(current.doc, statePage, startWorld.x, startWorld.y) ?? root
           : current.tool === 'section'
             ? root
-            : deepestFrame(current.doc, statePage, world.x, world.y) ?? root;
+            : deepestFrame(current.doc, statePage, startWorld.x, startWorld.y) ?? root;
       const parentAbs = parent.type === 'page' ? { x: 0, y: 0 } : absolutePosition(current.doc, parent.id);
       drawShiftRef.current = e.shiftKey;
       drawRef.current = {
         pointerId: e.pointerId,
         tool: current.tool,
-        startWorld: world,
-        currentWorld: world,
+        startWorld,
+        currentWorld: startWorld,
         parent,
         parentAbs,
       };
@@ -2801,7 +2820,7 @@ export function CanvasView() {
 
     const draft = drawRef.current;
     if (draft && draft.pointerId === e.pointerId) {
-      draft.currentWorld = world;
+      draft.currentWorld = snapDrawPoint(draft.tool, world);
       drawShiftRef.current = e.shiftKey;
       paintDrawPreview(draft, e.shiftKey);
     }
