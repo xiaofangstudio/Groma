@@ -3003,6 +3003,25 @@ body.is-scrubbing-number {
   gap: 7px;
   margin-top: 4px;
 }
+.code-connect-source {
+  display: grid;
+  grid-template-columns: 1fr;
+  justify-items: start;
+  gap: 5px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+}
+.code-connect-source input {
+  display: none;
+}
+.code-connect-source-note {
+  min-width: 0;
+  max-width: 100%;
+  color: var(--ink-muted);
+  font-size: 10px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
 .code-connect-field {
   display: grid;
   grid-template-columns: 58px minmax(0, 1fr);

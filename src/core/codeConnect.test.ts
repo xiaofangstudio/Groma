@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createDoc } from './doc';
 import { validateDoc } from './schema';
+import { syncInstancesOfMaster } from './commands';
 import { codeConnectForNode, unknownCodeConnectTokens } from './codeConnect';
 import type { GromaDoc, SceneNode } from './types';
 
@@ -88,6 +89,16 @@ describe('Code Connect', () => {
       unknownCodeConnectTokens('<Button label="{{标题}}" icon="{{图标}}" />', [{ name: '标题' }]),
     ).toEqual(['图标']);
     expect(unknownCodeConnectTokens('<Button />', [])).toEqual([]);
+  });
+
+  it('同步实例不会把主组件 Code Connect 拷到实例根上', () => {
+    const doc = setup();
+    let seq = 0;
+    const next = syncInstancesOfMaster(doc, doc.nodes['inst-1'].componentOf!, () => `sync-${++seq}`);
+    expect(next.nodes['inst-1'].codeConnect).toBeUndefined();
+    expect(next.nodes['inst-1'].componentOf).toBe(doc.nodes['inst-1'].componentOf);
+    const report = validateDoc(next);
+    expect(report.ok || !report.errors.some((issue) => issue.includes('Code Connect'))).toBe(true);
   });
 
   it('schema 拒绝把 Code Connect 写到实例或空模板', () => {

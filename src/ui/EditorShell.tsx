@@ -218,7 +218,8 @@ export function EditorShell() {
             editor.setSaveState('saved');
           }
         })
-        .catch(() => {
+        .catch((err) => {
+          console.error('Groma 自动保存失败', err);
           if (alive) editor.setSaveState('error');
         });
     }, 600);
@@ -264,7 +265,10 @@ export function EditorShell() {
           editor.setSaveState('saving');
           saveProject(projectId, doc)
             .then(() => editor.setSaveState('saved'))
-            .catch(() => editor.setSaveState('error'));
+            .catch((err) => {
+              console.error('Groma 保存失败', err);
+              editor.setSaveState('error');
+            });
         }
         return;
       }

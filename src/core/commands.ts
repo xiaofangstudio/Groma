@@ -788,6 +788,7 @@ function createComponentInstance(
     variantSetId: undefined,
     variantProps: undefined,
     componentProperties: undefined,
+    codeConnect: undefined,
     librarySource: undefined,
   };
   let nextDoc = result.doc;
@@ -909,6 +910,7 @@ function syncComponentInstance(
     componentOf: master.id,
     prototype: root.prototype ?? master.prototype,
     componentProperties: undefined,
+    codeConnect: undefined,
     librarySource: undefined,
     instanceOverrides: root.instanceOverrides,
     children: master.children.map((childId) => idMap.get(childId)).filter((childId): childId is string => Boolean(childId)),

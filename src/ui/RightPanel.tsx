@@ -19,6 +19,7 @@ import { copyText } from './clipboard';
 import { ColorPopover } from './ColorPicker';
 import { DEFAULT_BACKGROUND_BLUR, DEFAULT_DROP_SHADOW, DEFAULT_INNER_SHADOW, DEFAULT_LAYER_BLUR, activeEffects } from '../core/effects';
 import { codeConnectForNode, unknownCodeConnectTokens } from '../core/codeConnect';
+import { parseCodeConnectSource } from '../core/codeConnectSource';
 import {
   addGradientStop,
   isGradientPaint,
@@ -2209,6 +2210,8 @@ function CodeConnectSection({ node }: { node: SceneNode }) {
   const configured = master?.codeConnect;
   const [editing, setEditing] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [sourceNote, setSourceNote] = useState('');
+  const sourceInput = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState<CodeConnect>({
     framework: 'react',
     componentName: master?.name ?? 'Button',
@@ -2220,6 +2223,7 @@ function CodeConnectSection({ node }: { node: SceneNode }) {
     const current = master?.codeConnect;
     setEditing(false);
     setCopied(false);
+    setSourceNote('');
     setDraft(
       current
         ? { ...current }
@@ -2246,6 +2250,28 @@ function CodeConnectSection({ node }: { node: SceneNode }) {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1400);
     });
+  };
+
+  const readSourceFile = async (file: File) => {
+    if (file.size > 2_000_000) {
+      setSourceNote('文件超过 2 MB，先精简后再读取');
+      return;
+    }
+    try {
+      const text = await file.text();
+      const parsed = parseCodeConnectSource(file.name, text, master?.componentProperties ?? []);
+      setDraft({
+        framework: parsed.framework,
+        componentName: parsed.componentName,
+        filePath: file.name,
+        template: parsed.template,
+      });
+      setSourceNote(
+        `已解析 ${file.name} · 源属性 ${parsed.props.length} · 匹配 ${parsed.matched.length}${parsed.warning ? ` · ${parsed.warning}` : ''}`,
+      );
+    } catch (err) {
+      setSourceNote(err instanceof Error ? err.message : '读取源文件失败');
+    }
   };
 
   return (
@@ -2298,6 +2324,25 @@ function CodeConnectSection({ node }: { node: SceneNode }) {
       ) : null}
       {editing ? (
         <div className="code-connect-form">
+          <div className="code-connect-source">
+            <button type="button" className="wide-action" onClick={() => sourceInput.current?.click()}>
+              从源文件读取
+            </button>
+            <input
+              ref={sourceInput}
+              type="file"
+              accept=".tsx,.jsx,.ts,.js,.vue,.swift,.html,.htm,.txt"
+              aria-label="选择 Code Connect 源文件"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = '';
+                if (file) void readSourceFile(file);
+              }}
+            />
+            <span className="code-connect-source-note">
+              {sourceNote || '选组件源文件，自动填框架、组件名与属性占位符'}
+            </span>
+          </div>
           <label className="code-connect-field">
             <span>框架</span>
             <select
