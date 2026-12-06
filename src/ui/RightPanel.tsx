@@ -3,7 +3,7 @@ import { editor, useEditor } from '../state/editor';
 import { getAssetDataUrl, getImageProjectId, importImageAsset } from '../io/images';
 import { exportTextFile, loadProject, openUrl } from '../io/project';
 import { styleTokensCss, styleTokensJson } from '../io/tokens';
-import type { AutoLayout, BlendMode, ComponentProperty, Constraints, Effect, GromaDoc, OverlaySettings, LayoutAlign, LayoutGrid, LayoutJustify, Paint, PaintStop, SceneNode, StrokeAlign, StrokeCap, StrokeJoin, StyleKind } from '../core/types';
+import type { AutoLayout, BlendMode, CodeConnect, ComponentProperty, Constraints, Effect, GromaDoc, OverlaySettings, LayoutAlign, LayoutGrid, LayoutJustify, Paint, PaintStop, SceneNode, StrokeAlign, StrokeCap, StrokeJoin, StyleKind } from '../core/types';
 import { defaultAutoLayout, supportsAutoLayout } from '../core/autoLayout';
 import { nextLayoutGrid } from '../core/layoutGrid';
 import { defaultOverlaySettings, overlayBackgrounds, overlayDestinationIds, overlayPositions, prototypeActionLabels } from '../core/overlay';
@@ -18,6 +18,7 @@ import { collectSelectionColors } from '../core/selectionColors';
 import { copyText } from './clipboard';
 import { ColorPopover } from './ColorPicker';
 import { DEFAULT_BACKGROUND_BLUR, DEFAULT_DROP_SHADOW, DEFAULT_INNER_SHADOW, DEFAULT_LAYER_BLUR, activeEffects } from '../core/effects';
+import { codeConnectForNode, unknownCodeConnectTokens } from '../core/codeConnect';
 import {
   addGradientStop,
   isGradientPaint,
@@ -2160,6 +2161,175 @@ function ComponentSwapInput({
   );
 }
 
+function CodeConnectSection({ node }: { node: SceneNode }) {
+  const s = useEditor();
+  const context = codeConnectForNode(s.doc, node.id);
+  const master = context?.master ?? (node.isComponent ? node : null);
+  const configured = master?.codeConnect;
+  const [editing, setEditing] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [draft, setDraft] = useState<CodeConnect>({
+    framework: 'react',
+    componentName: master?.name ?? 'Button',
+    filePath: 'src/components/Button.tsx',
+    template: `<${(master?.name ?? 'Button').replace(/\s+/g, '')} />`,
+  });
+
+  useEffect(() => {
+    const current = master?.codeConnect;
+    setEditing(false);
+    setCopied(false);
+    setDraft(
+      current
+        ? { ...current }
+        : {
+            framework: 'react',
+            componentName: master?.name ?? 'Button',
+            filePath: 'src/components/Button.tsx',
+            template: `<${(master?.name ?? 'Button').replace(/\s+/g, '')} />`,
+          },
+    );
+  }, [master?.id]);
+
+  if (!master) return null;
+  const unknown = configured
+    ? unknownCodeConnectTokens(configured.template, master.componentProperties ?? [])
+    : [];
+  const preview = context?.code ?? configured?.template ?? '';
+  const isMaster = master.id === node.id || Boolean(node.isComponent);
+
+  const copy = () => {
+    if (!preview) return;
+    void copyText(preview).then((ok) => {
+      if (!ok) return;
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1400);
+    });
+  };
+
+  return (
+    <section className="ins-section code-connect-section">
+      <div className="ins-title-row">
+        <h3 className="ins-title">Code Connect</h3>
+        <span className={`code-connect-badge${configured ? ' is-on' : ''}`}>
+          {configured ? configured.framework.toUpperCase() : '未连接'}
+        </span>
+      </div>
+      {!configured && !editing ? (
+        <>
+          <p className="ins-note">把主组件映射到真实代码。实例会按当前属性替换模板里的 {'{{属性名}}'}，复制即可贴进工程。</p>
+          <button type="button" className="wide-action" onClick={() => setEditing(true)}>
+            <span className="component-prop-t">{'</>'}</span>
+            <span>连接代码组件</span>
+          </button>
+        </>
+      ) : null}
+      {configured && !editing ? (
+        <>
+          <div className="code-connect-meta">
+            <span className="code-connect-name">{configured.componentName}</span>
+            <code className="code-connect-path">{configured.filePath || '未填文件路径'}</code>
+          </div>
+          <pre className="code-connect-preview"><code>{preview}</code></pre>
+          {unknown.length ? (
+            <p className="code-connect-warn">模板里有未识别的占位符：{unknown.map((token) => `{{${token}}}`).join('、')}</p>
+          ) : (
+            <p className="ins-note">
+              {context?.instance ? '已按当前实例属性填充；改属性后代码会跟着变。' : '主组件预览使用属性默认值。'}
+            </p>
+          )}
+          <div className="code-connect-actions">
+            <button type="button" className="wide-action" onClick={copy}>
+              <span>{copied ? '已复制' : '复制代码'}</span>
+            </button>
+            {isMaster ? (
+              <>
+                <button type="button" className="auto-layout-icon-btn" title="编辑 Code Connect" aria-label="编辑 Code Connect" onClick={() => { setDraft({ ...configured }); setEditing(true); }}>
+                  <span className="component-prop-t">✎</span>
+                </button>
+                <button type="button" className="auto-layout-icon-btn" title="断开 Code Connect" aria-label="断开 Code Connect" onClick={() => editor.setCodeConnect(master.id, null)}>
+                  <IconClose size={13} />
+                </button>
+              </>
+            ) : null}
+          </div>
+        </>
+      ) : null}
+      {editing ? (
+        <div className="code-connect-form">
+          <label className="code-connect-field">
+            <span>框架</span>
+            <select
+              value={draft.framework}
+              onChange={(event) => setDraft((current) => ({ ...current, framework: event.target.value as CodeConnect['framework'] }))}
+            >
+              <option value="react">React</option>
+              <option value="vue">Vue</option>
+              <option value="swiftui">SwiftUI</option>
+              <option value="html">HTML</option>
+            </select>
+          </label>
+          <label className="code-connect-field">
+            <span>组件名</span>
+            <input
+              value={draft.componentName}
+              onChange={(event) => setDraft((current) => ({ ...current, componentName: event.target.value }))}
+              placeholder="Button"
+            />
+          </label>
+          <label className="code-connect-field">
+            <span>文件路径</span>
+            <input
+              value={draft.filePath}
+              onChange={(event) => setDraft((current) => ({ ...current, filePath: event.target.value }))}
+              placeholder="src/components/Button.tsx"
+            />
+          </label>
+          <label className="code-connect-field is-block">
+            <span>代码模板</span>
+            <textarea
+              value={draft.template}
+              onChange={(event) => setDraft((current) => ({ ...current, template: event.target.value }))}
+              rows={4}
+              spellCheck={false}
+              placeholder={`<${(draft.componentName || 'Button').replace(/\s+/g, '')} label="{{文本}}" />`}
+            />
+          </label>
+          {(master.componentProperties ?? []).length ? (
+            <div className="code-connect-tokens">
+              <span>插入属性</span>
+              {(master.componentProperties ?? []).map((property) => (
+                <button
+                  key={property.id}
+                  type="button"
+                  onClick={() => setDraft((current) => ({ ...current, template: `${current.template}{{${property.name}}}` }))}
+                >
+                  {property.name}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          <div className="code-connect-actions">
+            <button
+              type="button"
+              className="wide-action is-primary"
+              disabled={!draft.componentName.trim() || !draft.template.trim()}
+              onClick={() => {
+                if (!draft.componentName.trim() || !draft.template.trim()) return;
+                editor.setCodeConnect(master.id, draft);
+                setEditing(false);
+              }}
+            >
+              保存映射
+            </button>
+            <button type="button" className="wide-action" onClick={() => setEditing(false)}>取消</button>
+          </div>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
 function ComponentPropertySection({ node }: { node: SceneNode }) {
   const s = useEditor();
   const owner = componentPropertyOwner(s.doc, node.id);
@@ -2170,8 +2340,9 @@ function ComponentPropertySection({ node }: { node: SceneNode }) {
     : [];
 
   if (node.componentOf) {
-    if (instanceProperties.length === 0) return null;
+    if (instanceProperties.length === 0) return <CodeConnectSection node={node} />;
     return (
+      <>
       <section className="ins-section component-property-section">
         <div className="ins-title-row">
           <h3 className="ins-title">组件属性</h3>
@@ -2224,10 +2395,14 @@ function ComponentPropertySection({ node }: { node: SceneNode }) {
         })}
         <p className="ins-note">属性只改当前实例，不改主组件；Instance swap 会保留位置并换用目标主组件。</p>
       </section>
+      <CodeConnectSection node={node} />
+      </>
     );
   }
 
-  if (!owner || owner.id === node.id || !path) return null;
+  if (!owner || owner.id === node.id || !path) {
+    return node.isComponent ? <CodeConnectSection node={node} /> : null;
+  }
   const hasBoolean = localProperties.some((property) => property.type === 'boolean');
   const hasText = localProperties.some((property) => property.type === 'text');
   const hasSwap = localProperties.some((property) => property.type === 'swap');
@@ -2240,6 +2415,7 @@ function ComponentPropertySection({ node }: { node: SceneNode }) {
   };
 
   return (
+    <>
     <section className="ins-section component-property-section">
       <div className="ins-title-row">
         <h3 className="ins-title">组件属性</h3>
@@ -2305,6 +2481,8 @@ function ComponentPropertySection({ node }: { node: SceneNode }) {
       </div>
       <p className="ins-note">在主组件里暴露后，所有实例右侧会出现同名开关、输入框、下拉或数值框。</p>
     </section>
+    <CodeConnectSection node={node} />
+    </>
   );
 }
 

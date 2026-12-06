@@ -10,7 +10,7 @@ import {
   removePage as removePageFromDoc,
   renamePage as renamePageInDoc,
 } from '../core/pages';
-import type { CommentThread, ComponentNumericField, ComponentProperty, GromaDoc, Guide, ImageAsset, InstanceOverride, LibrarySource, NodeType, OverlaySettings, Paint, PathAnchor, PrototypeLink, Rect, SceneNode, Stroke, Style, StyleKind, VariableType } from '../core/types';
+import type { CodeConnect, CommentThread, ComponentNumericField, ComponentProperty, GromaDoc, Guide, ImageAsset, InstanceOverride, LibrarySource, NodeType, OverlaySettings, Paint, PathAnchor, PrototypeLink, Rect, SceneNode, Stroke, Style, StyleKind, VariableType } from '../core/types';
 import { canCreateStyle, styleApplyPatch, styleFromNode, styleName, styleValuesPatch } from '../core/styles';
 import { clampScale, fitRect, zoomAt, type Viewport } from '../core/viewport';
 import type { ProjectUiState } from './project-ui';
@@ -3115,6 +3115,23 @@ export const editor = {
     this.applyPatch(ownerId, {
       componentProperties: owner.componentProperties.filter((property) => property.id !== propertyId),
     });
+  },
+
+  /** 主组件写入/清除本地 Code Connect；模板占位符由实例属性填充。 */
+  setCodeConnect(nodeId: string, input: CodeConnect | null) {
+    const node = state.doc.nodes[nodeId];
+    if (!node?.isComponent || node.componentOf) return false;
+    this.applyPatch(nodeId, {
+      codeConnect: input
+        ? {
+            framework: input.framework,
+            componentName: input.componentName.trim(),
+            filePath: input.filePath.trim(),
+            template: input.template.trim(),
+          }
+        : undefined,
+    });
+    return true;
   },
 
   /** 实例属性写入 instanceOverrides，保持主组件非破坏性。 */

@@ -1,3 +1,5 @@
+> P0 补充（2026-12-06 13:47）：补 H04/K05「本地 Code Connect」。主组件新增 `codeConnect` 数据：框架（React / Vue / SwiftUI / HTML）、组件名、文件路径、代码模板；模板用 `{{属性名}}` 引用组件属性，实例按当前覆盖值实时填充，子层与嵌套实例从最近主组件继承。右栏新增 Code Connect 段：主组件可连接、编辑、断开、复制；实例与实例子层只读显示当前代码，标注「已按当前实例属性填充」，模板里出现未知占位符会给出警告。schema 只允许主组件保存，组件名 ≤80、路径 ≤300、模板 1–4000 字。真实 EXE `CodeConnect验收.groma`：主组件 PrimaryButton 映射 `src/components/PrimaryButton.tsx`，模板 `<PrimaryButton label="{{标签}}" tone="primary" />`；选中实例时右栏显示 REACT、组件名与代码 `<PrimaryButton label="去支付" tone="primary" />`，点复制后按钮变「已复制」，系统剪贴板读回同一串代码；主组件编辑表单四个字段与「标签」属性胶囊正常，保存后预览回到默认值 `<PrimaryButton label="立即开始" ... />`，截图 `shots/final-code-connect.png`。`npx tsc --noEmit` 通过；`npx vitest run --exclude src/bench/foundation.bench.test.ts --maxWorkers=2` **78 文件 / 552 tests 全绿**（codeConnect.test 4 例：实例填充、子层继承、未知占位符、schema 拒绝）。EXE 3,919,872 B（13:49:20）；安装包 1,619,073 B；JS `index-Dqilr7gS.js` 1,042,392 B、CSS `index-Cb8Zp9Qr.css` 156,565 B。边界：只做本地模板替换，不解析真实源文件、不读 Storybook、不校验代码能否编译；模板替换是纯文本，不做转义或类型检查；文件路径仅展示与复制，不检查文件是否存在；断开映射只删主组件字段，已复制出去的代码不受影响。
+>
 > P0 补充（2026-12-06 13:36）：补 E02/C07「画布内双击文本编辑」。文本工具之外，移动工具双击任意文本节点直接在原位弹出编辑框：编辑框按节点绝对位置、旋转、字号、行高、字距、对齐与填充色还原，原文字在画布层临时隐藏避免重影；输入走 `beginTransaction` + `updateSilent`，自动布局逐帧重排、画板 Hug 实时变化；Esc 还原全文并结束事务，Ctrl+Enter 或失焦提交，整段输入合并成一步撤销。真实 EXE `画布文本编辑验收.groma`：双击 220 宽正文，编辑框中现有全文即全选；一次性换成 86 字新文案，**焦点仍在画布编辑框内**正文 H 从 232.4 实时变为 181.2、画板底边同步上移，右栏 H 同步显示 181.2，选择框与缩放手柄隐藏，截图 `shots/final-inline-text.png`。`npx tsc --noEmit` 通过；`npx vitest run --exclude src/bench/foundation.bench.test.ts --maxWorkers=2` **77 文件 / 548 tests 全绿**。EXE 3,918,336 B（13:35:39）；安装包 1,617,023 B；JS `index-DvSKzj-c.js` 1,035,628 B、CSS `index-CSr3ngfG.css` 154,043 B。边界：编辑框按轴对齐包围盒定位，旋转文本的编辑框会整体旋转但光标命中仍按未旋转框；暂不支持选区内多个文本同时编辑、画布内富文本片段、拼写检查或输入法候选窗跟随；实例内文本仍走既有覆盖链路，未单独做属性面板提示。
 >
 > P0 补充（2026-12-06 13:24）：补 B05「绘制时吸附」。矩形 / 椭圆 / 多边形 / 星形 / 画板等拖拽绘制时，起点按下与拖动角点都参与 Smart Guides：以 0×0 包围盒调用 `snapSelectionBounds`，阈值随缩放换算，吸附到其它图层边/中心时同步画参考线；起点参与吸附意味着新图层能直接贴住已有图层的边开始画，角点吸附则让宽高落在整数对齐位置上。直线 / 箭头不做角点吸附，避免方向被拉歪。真实 EXE `绘制吸附验收.groma`：矩形工具从世界 `(120,210)` 拖到 `(268,148)`，起点 y 吸到格子 4 上边 204、终点 x/y 吸到格子 1 右边 260 / 下边 140，新矩形 X=120 Y=140 W=140 H=64，正好填满两行之间 64px 空档并右对齐；截图 `shots/final-draw-snap.png`。`npx tsc --noEmit` 通过；`npx vitest run --exclude src/bench/foundation.bench.test.ts --maxWorkers=2` **77 文件 / 548 tests 全绿**（snapping.test +1 绘制角点双轴吸附）。EXE 3,917,824 B（13:22:37）；安装包 1,616,256 B；JS `index-D55LdEon.js` 1,033,835 B、CSS `index-BXMVm4Fs.css` 153,590 B。边界：绘制中只吸附当前角点，未吸附整条边/等宽等高；旋转图层仍按未旋转包围盒吸附；绘制时按住 Shift 的等比约束与吸附同时触发时以吸附为先，暂不做二次修正。
@@ -239,7 +241,7 @@
 | H01 | Inspect | 尺寸/颜色/字体/间距/圆角/阴影属性 | ◐ 右栏检查器完整读出几何、填充、描边、效果、文本、布局与自动布局；`Ctrl+Alt+C/V` 或命令面板复制/粘贴整层外观（填充/描边/效果/圆角/透明度）；代码页签输出 CSS/SwiftUI/Compose；2026-12-06 数值字段右键复制当前值、色值右键复制 HEX，并新增「只读检查」模式（隐藏编辑控件、逐条复制规格与整段 CSS）；缺文本/枚举字段逐条复制 | 文本/枚举逐条复制 | P2 |
 | H02 | 代码生成 | CSS / SwiftUI / Compose | ◐ 2026-12-06 右栏「代码」三页签：CSS 沿用原生成器；SwiftUI 输出 `ZStack` + 圆角矩形/文本/图片、填充、描边、阴影、透明度、旋转翻转与 offset；Compose 输出 `Box + Modifier.offset/size/background/border/alpha/clip` 与 `Text(fontSize/fontWeight/color)`，页签切换与复制按钮同步语言 | 递归子树、渐变/图片填充、Compose 投影 | P2 |
 | H03 | Assets / 标注 / 状态 | 资源下载、Frame 状态、Annotations、Issue 链接 | ● 本地标注、画板交接状态（待开发/进行中/待评审/已阻塞，画布徽标、图层树状态点、导出不绘制）已落地；2026-12-06 补「导出全部图片资产」与画板「Issue 链接」：复用 `node.link`，右栏可填 URL、打开系统浏览器、清除，随工程保存 | — | P2 |
-| H04 | Code Connect | 组件映射真实代码组件 | ○ | 本地组件映射 | P2 |
+| H04 | Code Connect | 组件映射真实代码组件 | ◐ 2026-12-06 本地 Code Connect：主组件可存框架 / 组件名 / 文件路径 / 代码模板，模板用 `{{属性名}}` 绑定组件属性；实例右侧按当前实例属性实时填充并支持一键复制，子层与嵌套实例继承同一映射；schema 限制只有主组件可存、模板 1–4000 字 | 真实源文件解析、Storybook 导入、自动同步 | P2 |
 | H05 | VS Code / 外部集成 | 设计查看、代码片段 | ○ 只有 MCP | 本地 MCP/CLI 扩展 | P3 |
 
 ### 1.9 协作与生态
@@ -272,7 +274,7 @@
 | K02 | MCP / 外部自动化 | 小方工作室全线要求 | 外部客户端不开界面读写工程 | ◐ 0.3.1 / 19 个 stdio 工具；新增 `groma_capabilities`、单节点精确读、2×3/百块画板网格、最多 200 节点批量改、页面改名/背景、`cornerRadii` 四角补丁；布尔与分组写入仍未注册 | 独立服务，不进主界面 | P1 |
 | K03 | 可读 JSON / Git 友好 | Penpot / 开源工具 | diff、回滚、脚本、CI | ◐ scene.json 可读；无 diff/合并 | 文件格式，不加 UI | P2 |
 | K04 | 本地插件沙箱 | Figma Plugin API | 扩展能力但不依赖社区市场 | ○ | 命令面板 + 独立插件窗口 | P2 |
-| K05 | 代码组件映射 | Figma Code Connect / Storybook | 设计组件直接对应真实代码 | ○ | 右栏 Code 分组，仅选中组件时出现 | P2 |
+| K05 | 代码组件映射 | Figma Code Connect / Storybook | 设计组件直接对应真实代码 | ◐ 2026-12-06 与 H04 同一套本地映射：选中主组件可编辑映射与模板，选中实例或实例子层显示按当前属性填充的代码并复制；模板占位符可点属性胶囊插入 | 真实源文件解析、Storybook 导入 | P2 |
 | K06 | 局域网无账号协作 | tldraw / Penpot 自托管 | 小团队不想上云 | ○ | 顶栏在线状态；不新增协作面板 | 远期 |
 | K07 | 高级原型逻辑 | ProtoPie / Framer | 条件、变量、真实数据 | ○ | Prototype 页签内渐进披露 | P3 |
 | K08 | 矢量动效时间线 | Rive / AE | 图标、加载、交互动效 | ○ | 独立 Motion 模式，不塞 Design 右栏 | P3 |

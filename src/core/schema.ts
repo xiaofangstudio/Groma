@@ -637,6 +637,29 @@ function validateNode(node: SceneNode, key: string, assets: Record<string, Image
       }
     }
   }
+  if (node.codeConnect !== undefined) {
+    const connect = node.codeConnect;
+    if (!node.isComponent || node.componentOf) {
+      issues.push(`节点 ${key} 只有主组件能保存 Code Connect`);
+    }
+    if (
+      !connect ||
+      (connect.framework !== 'react' &&
+        connect.framework !== 'vue' &&
+        connect.framework !== 'swiftui' &&
+        connect.framework !== 'html') ||
+      typeof connect.componentName !== 'string' ||
+      !connect.componentName.trim() ||
+      connect.componentName.length > 80 ||
+      typeof connect.filePath !== 'string' ||
+      connect.filePath.length > 300 ||
+      typeof connect.template !== 'string' ||
+      !connect.template.trim() ||
+      connect.template.length > 4000
+    ) {
+      issues.push(`节点 ${key} 的 Code Connect 结构不合法`);
+    }
+  }
   if (node.isVariantSet !== undefined) {
     if (typeof node.isVariantSet !== 'boolean') issues.push(`节点 ${key} 的 isVariantSet 必须是布尔值`);
     if (node.type !== 'frame') issues.push(`节点 ${key} 只有画板能作为变体集`);

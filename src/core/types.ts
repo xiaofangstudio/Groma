@@ -248,9 +248,16 @@ export type ComponentPropertyType = 'boolean' | 'text' | 'swap' | 'numeric';
 /** 数值属性可驱动的字段，对应 Figma 数值变量落在图层上的常见手动手柄。 */
 export type ComponentNumericField = 'opacity' | 'cornerRadius' | 'fontSize' | 'rotation';
 
+/** 组件到真实代码的本地映射；模板里用 {{属性名}} 插入实例当前属性。 */
+export interface CodeConnect {
+  framework: 'react' | 'vue' | 'swiftui' | 'html';
+  componentName: string;
+  filePath: string;
+  template: string;
+}
+
 /** Figma 式组件属性：挂在主组件上，按图层路径驱动实例中的显隐、文本、嵌套实例或数值。 */
-export interface ComponentProperty {
-  id: string;
+export interface ComponentProperty {  id: string;
   name: string;
   type: ComponentPropertyType;
   /** 相对主组件根的子索引路径，和 instanceOverrides 使用同一套路径。 */
@@ -505,6 +512,8 @@ export interface SceneNode {
   instanceOverrides?: Record<string, InstanceOverride>;
   /** 主组件暴露给实例的属性；仅主组件/变体主组件使用。 */
   componentProperties?: ComponentProperty[];
+  /** 主组件的本地 Code Connect 映射；实例只读继承。 */
+  codeConnect?: CodeConnect;
   /** 点击热区：触发后跳到同一文档里的目标画板。 */
   prototype?: PrototypeLink;
   /** 图层颜色标签，仅用于图层树辨识。 */
