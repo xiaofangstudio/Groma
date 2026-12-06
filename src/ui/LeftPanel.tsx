@@ -513,6 +513,15 @@ export function LeftPanel() {
     }
   }
 
+  function importAllExternalStyles() {
+    try {
+      const count = editor.importStyles(styleFiltered.map((item) => item.style)).length;
+      setLibraryNotice(count > 0 ? `已导入 ${count} 个本机样式` : '没有可导入的样式');
+    } catch (err) {
+      setLibraryNotice(err instanceof Error ? err.message : '批量导入样式失败');
+    }
+  }
+
   function closeLibrary(restoreFocus = true) {
     setLibraryOpen(false);
     setLibraryQuery('');
@@ -1231,6 +1240,16 @@ export function LeftPanel() {
                 onClick={() => void updateAllExternalComponents()}
               >
                 更新全部 {sourceUpdates.length}
+              </button>
+            ) : null}
+            {libraryTab === 'styles' && styleFiltered.length > 1 ? (
+              <button
+                type="button"
+                className="mini-action component-library-publish"
+                title={`导入当前筛选里的 ${styleFiltered.length} 个样式`}
+                onClick={importAllExternalStyles}
+              >
+                导入全部 {styleFiltered.length}
               </button>
             ) : null}
             <span className="page-search-kbd">

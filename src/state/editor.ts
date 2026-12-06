@@ -1281,6 +1281,32 @@ export const editor = {
     return styleId;
   },
 
+  /** 批量导入本机样式：逐个换新 id、同名自动加副本，整批只占一步撤销。 */
+  importStyles(styles: Style[]): string[] {
+    if (styles.length === 0) return [];
+    let next = state.doc;
+    const ids: string[] = [];
+    for (const style of styles) {
+      styleSeq += 1;
+      const styleId = `style-${Date.now().toString(36)}-${styleSeq}`;
+      const copy: Style = { ...style, id: styleId, name: importedStyleName(next, style) };
+      next = {
+        ...next,
+        styles: { ...(next.styles ?? {}), [styleId]: copy },
+        styleOrder: [...orderedStyleIds(next), styleId],
+      };
+      ids.push(styleId);
+    }
+    const after = next;
+    set((s) => ({
+      ...s,
+      doc: after,
+      past: [...s.past, { kind: 'doc', beforeDoc: s.doc, afterDoc: after } as HistoryEntry].slice(-200),
+      future: [],
+    }));
+    return ids;
+  },
+
   applyStyle(styleId: string, nodeId?: string): boolean {
     const id = nodeId ?? state.selectedId;
     const node = id ? state.doc.nodes[id] : undefined;
