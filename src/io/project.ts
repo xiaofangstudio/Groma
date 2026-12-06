@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { GromaDoc } from '../core/types';
 import { serializeDoc, deserializeDoc } from '../core/serialize';
+import { reflowPageFrom } from '../core/autoLayout';
 
 export interface ProjectEntry {
   id: string;
@@ -79,7 +80,10 @@ export async function saveProject(id: string, doc: GromaDoc, snapshotBefore = tr
 export async function loadProject(id: string): Promise<GromaDoc> {
   if (!isDesktop()) throw new Error('当前不在桌面端，无法读取工程');
   const text = await invoke<string>('groma_load_project', { id });
-  return deserializeDoc(text);
+  let doc = deserializeDoc(text);
+  // 打开即按自动布局收口：老工程里 Auto width / Auto height 文本也能立刻撑开 Hug 容器。
+  for (const page of doc.pages) doc = reflowPageFrom(doc, page.rootId);
+  return doc;
 }
 
 export interface AssetFileInfo {

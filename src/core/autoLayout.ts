@@ -1,4 +1,5 @@
 import type { AutoLayout, GromaDoc, SceneNode } from './types';
+import { laidOutTextHeight, laidOutTextWidth, layoutText } from './textLayout';
 
 export const AUTO_LAYOUT_TYPES = new Set<SceneNode['type']>(['frame', 'section', 'group']);
 
@@ -56,10 +57,26 @@ export function layoutSubtree(nodes: Record<string, SceneNode>, rootId: string):
 function layoutChildren(nodes: Record<string, SceneNode>, parent: SceneNode): boolean {
   const layout = parent.layout;
   if (!layout) return false;
+  let changed = false;
+
+  // 文本自身先按 Auto width / Auto height 收口，容器 Hug 才能吃到真实文字尺寸。
+  const candidates = parent.children
+    .map((id) => nodes[id])
+    .filter((child): child is SceneNode => Boolean(child && child.visible && child.layoutPositioning !== 'absolute'));
+  for (const child of candidates) {
+    if (child.type !== 'text' || !child.textAutoResize) continue;
+    const laid = layoutText(child);
+    const nextW = child.textAutoResize === 'width' ? laidOutTextWidth(child, laid.lines) : child.w;
+    const nextH = laidOutTextHeight(child, laid.lines);
+    if (nextW !== child.w || nextH !== child.h) {
+      nodes[child.id] = { ...child, w: Math.max(1, nextW), h: Math.max(1, nextH) };
+      changed = true;
+    }
+  }
   const children = parent.children
     .map((id) => nodes[id])
     .filter((child): child is SceneNode => Boolean(child && child.visible && child.layoutPositioning !== 'absolute'));
-  if (children.length === 0) return false;
+  if (children.length === 0) return changed;
 
   const horizontal = layout.mode === 'horizontal';
   const gap = Math.max(0, round(layout.gap));
@@ -77,7 +94,6 @@ function layoutChildren(nodes: Record<string, SceneNode>, parent: SceneNode): bo
     Math.max(minWidth ?? 1, Math.min(maxWidth ?? Number.POSITIVE_INFINITY, value));
   const clampHeight = (value: number) =>
     Math.max(minHeight ?? 1, Math.min(maxHeight ?? Number.POSITIVE_INFINITY, value));
-  let changed = false;
 
   const mainSizeOf = (child: SceneNode) => {
     const base = horizontal ? child.layoutBaseW : child.layoutBaseH;

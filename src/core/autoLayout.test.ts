@@ -56,6 +56,58 @@ describe('自动布局', () => {
     expect(childHitIndices(frame)).toEqual([0, 1]);
   });
 
+  it('自动布局内文本按 Auto width / Auto height 撑开容器', () => {
+    const doc = docWithFrame();
+    const frame = frameOf(doc);
+    frame.layout = { ...defaultAutoLayout(), hugWidth: true, hugHeight: true, gap: 0 };
+    doc.nodes.t1 = {
+      id: 't1',
+      type: 'text',
+      name: '标题',
+      parentId: frame.id,
+      children: [],
+      x: 0,
+      y: 0,
+      w: 40,
+      h: 20,
+      rotation: 0,
+      opacity: 1,
+      visible: true,
+      locked: false,
+      clipContent: false,
+      fills: [],
+      cornerRadius: 0,
+      text: '自动宽度标题',
+      fontSize: 24,
+      lineHeight: 1.4,
+      textAutoResize: 'width',
+    };
+    frame.children.push('t1');
+    const wide = reflowPageFrom(doc, 't1');
+    expect(wide.nodes.t1.w).toBeGreaterThan(40);
+    expect(wide.nodes.t1.h).toBeGreaterThan(20);
+    expect(wide.nodes[frame.id].w).toBe(Math.round(wide.nodes.t1.w + 32));
+
+    const doc2 = docWithFrame();
+    const frame2 = frameOf(doc2);
+    frame2.layout = { ...defaultAutoLayout(), hugWidth: true, hugHeight: true, gap: 0 };
+    doc2.nodes.t2 = {
+      ...doc.nodes.t1,
+      id: 't2',
+      name: '正文',
+      parentId: frame2.id,
+      w: 120,
+      h: 24,
+      text: '这是一段会在固定宽度里自动换行并撑高容器的正文文本',
+      textAutoResize: 'height',
+    };
+    frame2.children.push('t2');
+    const tall = reflowPageFrom(doc2, 't2');
+    expect(tall.nodes.t2.w).toBe(120);
+    expect(tall.nodes.t2.h).toBeGreaterThan(24);
+    expect(tall.nodes[frame2.id].h).toBe(Math.round(tall.nodes.t2.h + 32));
+  });
+
   it('横向：内边距、间距与居中交叉轴', () => {
     const doc = docWithFrame();
     box(doc, 'a', 100, 40);
