@@ -6,8 +6,7 @@ import { libraryComponents } from '../core/variants';
 import { externalComponents, type ExternalComponent } from '../core/library';
 import { listProjects, loadProject } from '../io/project';
 import type { GromaDoc, NodeType, Page, SceneNode } from '../core/types';
-import { PageThumbnail } from './PageThumbnail';
-import { copySelectionPng, copySelectionSvg } from './copyExport';
+import { PageThumbnail } from './PageThumbnail';import { copySelectionPng, copySelectionSvg } from './copyExport';
 import {
   IconChevronLeft,
   IconChevronRight,
@@ -32,6 +31,13 @@ import {
   IconText,
   IconUnlock,
 } from './icons';
+
+const FRAME_STATUS_LABEL: Record<NonNullable<SceneNode['frameStatus']>, string> = {
+  ready: '待开发',
+  progress: '进行中',
+  review: '待评审',
+  blocked: '已阻塞',
+};
 
 function NodeIcon({ node, type }: { node?: SceneNode; type?: NodeType }) {
   const kind = node?.type ?? type;
@@ -188,6 +194,13 @@ const LayerNode = memo(function LayerNode({
                 document.querySelector<HTMLTextAreaElement>('textarea.annotation-field')?.focus();
               }, 60);
             }}
+          />
+        )}
+        {node.frameStatus && (
+          <span
+            className={`layer-status-dot is-${node.frameStatus}`}
+            title={`交接状态：${FRAME_STATUS_LABEL[node.frameStatus]}`}
+            aria-hidden="true"
           />
         )}
         {node.isVariantSet && <span className="mask-chip">变体集</span>}
