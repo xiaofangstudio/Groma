@@ -4082,7 +4082,10 @@ function ComponentSection({ node }: { node: SceneNode }) {
       </div>
       <Row label="实例" value={`${instanceCount} 个`} />
       <label className="component-description-field">
-        <span>组件描述</span>
+        <span className="component-description-label">
+          <span>组件描述</span>
+          <em>{descriptionDraft.length}/1000</em>
+        </span>
         <textarea
           value={descriptionDraft}
           maxLength={1000}
@@ -4120,7 +4123,10 @@ function ComponentSection({ node }: { node: SceneNode }) {
       {!source ? (
         <>
           <div className="component-publish-note-row">
-            <span>发布说明</span>
+            <span className="component-description-label">
+              <span>发布说明</span>
+              <em>{publishNote.length}/200</em>
+            </span>
             <input
               value={publishNote}
               maxLength={200}

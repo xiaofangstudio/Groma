@@ -3383,6 +3383,19 @@ body.is-scrubbing-number {
   font-size: var(--fs-11);
 }
 
+.component-description-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.component-description-label em {
+  color: var(--ink-dim);
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+
 .component-description-field textarea,
 .component-publish-note-row input,
 .component-library-note-input {
