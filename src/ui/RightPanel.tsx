@@ -576,7 +576,7 @@ function NameField({ node }: { node: SceneNode }) {
   );
 }
 
-function LinkField({ node }: { node: SceneNode }) {
+function LinkField({ node, disabled }: { node: SceneNode; disabled?: boolean }) {
   const [draft, setDraft] = useState(node.link ?? '');
   const [invalid, setInvalid] = useState(false);
   const skip = useRef(false);
@@ -587,6 +587,7 @@ function LinkField({ node }: { node: SceneNode }) {
   }, [node.link]);
 
   function commit() {
+    if (disabled) return;
     if (skip.current) {
       skip.current = false;
       setDraft(node.link ?? '');
@@ -616,6 +617,7 @@ function LinkField({ node }: { node: SceneNode }) {
         value={draft}
         placeholder="https://example.com"
         spellCheck={false}
+        disabled={disabled}
         aria-label="文本链接"
         onChange={(e) => {
           setDraft(e.target.value);
@@ -637,6 +639,7 @@ function LinkField({ node }: { node: SceneNode }) {
           type="button"
           className="link-clear"
           title="清除链接"
+          disabled={disabled}
           onClick={() => editor.applyPatch(node.id, { link: undefined })}
         >
           清除
@@ -4199,7 +4202,7 @@ function ShapeInspector({ node }: { node: SceneNode }) {
               <IconStrikethrough size={15} />
             </button>
           </div>
-          <LinkField node={node} />
+          <LinkField node={node} disabled={node.locked} />
           <div className="field-grid text-meta">
             <NumField
               label="行高"
