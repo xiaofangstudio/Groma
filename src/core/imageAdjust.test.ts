@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_IMAGE_ADJUST,
+  IMAGE_ADJUST_PRESETS,
   applyImageAdjustPixels,
   hasImageAdjust,
   imageAdjustCss,
@@ -57,6 +58,13 @@ describe('imageAdjust', () => {
     expect(lut).toHaveLength(256);
     expect(lut[0]).toBe(0);
     expect(lut[255]).toBe(255);
+  });
+
+  it('内置预设：原图全零，黑白饱和 -100，六档齐全', () => {
+    expect(IMAGE_ADJUST_PRESETS).toHaveLength(6);
+    expect(IMAGE_ADJUST_PRESETS[0].adjust).toEqual(DEFAULT_IMAGE_ADJUST);
+    expect(IMAGE_ADJUST_PRESETS.find((preset) => preset.id === 'mono')?.adjust.saturation).toBe(-100);
+    expect(IMAGE_ADJUST_PRESETS.every((preset) => preset.label.length > 0)).toBe(true);
   });
 });
 

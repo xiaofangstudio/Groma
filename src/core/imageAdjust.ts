@@ -31,6 +31,31 @@ export const DEFAULT_IMAGE_ADJUST: ImageAdjust = {
   shadows: 0,
 };
 
+export const IMAGE_ADJUST_PRESETS: { id: string; label: string; adjust: ImageAdjust }[] = [
+  { id: 'original', label: '原图', adjust: { ...DEFAULT_IMAGE_ADJUST } },
+  { id: 'mono', label: '黑白', adjust: { ...DEFAULT_IMAGE_ADJUST, contrast: 8, saturation: -100 } },
+  {
+    id: 'cinema',
+    label: '电影',
+    adjust: { ...DEFAULT_IMAGE_ADJUST, contrast: 18, saturation: -15, temperature: 8, highlights: -20, shadows: 20 },
+  },
+  {
+    id: 'warm',
+    label: '暖阳',
+    adjust: { ...DEFAULT_IMAGE_ADJUST, exposure: 8, temperature: 35, tint: 10, shadows: 15 },
+  },
+  {
+    id: 'cool',
+    label: '冷调',
+    adjust: { ...DEFAULT_IMAGE_ADJUST, contrast: 10, temperature: -35, tint: -8 },
+  },
+  {
+    id: 'punch',
+    label: '高对比',
+    adjust: { ...DEFAULT_IMAGE_ADJUST, contrast: 35, saturation: 12, highlights: -25, shadows: -10 },
+  },
+];
+
 export function clampAdjust(value: unknown): number {
   const n = typeof value === 'number' ? value : Number(value);
   if (!Number.isFinite(n)) return 0;

@@ -7,7 +7,7 @@ import type { AutoLayout, BlendMode, ComponentProperty, Constraints, Effect, Gro
 import { defaultAutoLayout, supportsAutoLayout } from '../core/autoLayout';
 import { nextLayoutGrid } from '../core/layoutGrid';
 import { defaultOverlaySettings, overlayBackgrounds, overlayDestinationIds, overlayPositions, prototypeActionLabels } from '../core/overlay';
-import { hasImageAdjust, imageAdjustOf, type ImageAdjust, type ImageAdjustKey } from '../core/imageAdjust';
+import { IMAGE_ADJUST_PRESETS, hasImageAdjust, imageAdjustOf, type ImageAdjust, type ImageAdjustKey } from '../core/imageAdjust';
 import { STYLE_KIND_LABEL, canCreateStyle, styleMatchesNode } from '../core/styles';
 import type { StyleKey } from '../core/style';
 import { nodeCss } from '../core/css';
@@ -1271,6 +1271,19 @@ function ImageAdjustEditor({ node }: { node: SceneNode }) {
           重置
         </button>
       </div>
+      <div className="image-adjust-presets" role="group" aria-label="图片调整预设">
+        {IMAGE_ADJUST_PRESETS.map((preset) => (
+          <button
+            key={preset.id}
+            type="button"
+            className={`image-adjust-preset${JSON.stringify(adjust) === JSON.stringify(preset.adjust) ? ' is-on' : ''}`}
+            disabled={disabled}
+            onClick={() => editor.applyPatch(node.id, { imageAdjust: preset.id === 'original' ? undefined : preset.adjust })}
+          >
+            {preset.label}
+          </button>
+        ))}
+      </div>
       {IMAGE_ADJUST_ROWS.map((row) => (
         <div className="image-adjust-row" key={row.key}>
           <span className="image-adjust-label">{row.label}</span>
@@ -2164,6 +2177,16 @@ function AutoLayoutSection({ node }: { node: SceneNode }) {
           </div>
           <div className="field-grid auto-layout-numbers">
             <NumField label="间距" value={layout.gap} min={0} max={10000} disabled={disabled} onCommit={(n) => update({ gap: n })} />
+            {(layout.mode === 'grid' || (layout.mode === 'horizontal' && layout.wrap)) && (
+              <NumField
+                label="行距"
+                value={layout.rowGap ?? layout.gap}
+                min={0}
+                max={10000}
+                disabled={disabled}
+                onCommit={(n) => update({ rowGap: n })}
+              />
+            )}
             {layout.mode === 'grid' ? (
               <NumField
                 label="列数"

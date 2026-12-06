@@ -63,6 +63,7 @@ function layoutChildren(nodes: Record<string, SceneNode>, parent: SceneNode): bo
 
   const horizontal = layout.mode === 'horizontal';
   const gap = Math.max(0, round(layout.gap));
+  const rowGap = Math.max(0, round(layout.rowGap ?? layout.gap));
   const gaps = gap * Math.max(0, children.length - 1);
   const hugWidth = layout.hugWidth ?? (horizontal ? layout.hug : false);
   const hugHeight = layout.hugHeight ?? (!horizontal ? layout.hug : false);
@@ -157,7 +158,7 @@ function layoutChildren(nodes: Record<string, SceneNode>, parent: SceneNode): bo
     for (const placement of placements) {
       rowHeights[placement.row] = Math.max(rowHeights[placement.row], Math.max(1, round(placement.child.h)));
     }
-    const contentH = rowHeights.reduce((sum, value) => sum + value, 0) + gap * Math.max(0, rows - 1);
+    const contentH = rowHeights.reduce((sum, value) => sum + value, 0) + rowGap * Math.max(0, rows - 1);
     const height = round(
       clampHeight(hugHeight ? Math.max(1, contentH + layout.padding.top + layout.padding.bottom) : parent.h),
     );
@@ -184,7 +185,7 @@ function layoutChildren(nodes: Record<string, SceneNode>, parent: SceneNode): bo
           changed = true;
         }
       }
-      yCursor += rowH + gap;
+      yCursor += rowH + rowGap;
     }
     if (width !== parent.w || height !== parent.h) {
       nodes[parent.id] = { ...(nodes[parent.id] ?? parent), w: Math.max(1, round(width)), h: Math.max(1, round(height)) };
@@ -213,7 +214,7 @@ function layoutChildren(nodes: Record<string, SceneNode>, parent: SceneNode): bo
     if (line.length > 0) lines.push(line);
 
     const lineHeights = lines.map((items) => Math.max(1, round(Math.max(...items.map((child) => child.h)))));
-    const contentHeight = lineHeights.reduce((sum, value) => sum + value, 0) + gap * Math.max(0, lines.length - 1);
+    const contentHeight = lineHeights.reduce((sum, value) => sum + value, 0) + rowGap * Math.max(0, lines.length - 1);
     const wrappedHeight = round(
       clampHeight(
         hugHeight || !parent.h
@@ -253,7 +254,7 @@ function layoutChildren(nodes: Record<string, SceneNode>, parent: SceneNode): bo
         }
         cursor += childW + gapStep;
       }
-      yCursor += lineHeight + gap;
+      yCursor += lineHeight + rowGap;
     });
     if (wrappedHeight !== parent.h || wrappedInnerH < 0) {
       nodes[parent.id] = { ...(nodes[parent.id] ?? parent), h: Math.max(1, round(wrappedHeight)) };

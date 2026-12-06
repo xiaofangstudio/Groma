@@ -233,6 +233,7 @@ function validateAutoLayout(value: unknown): boolean {  if (!isRecord(value)) re
   if (!['start', 'center', 'end', 'space-between'].includes(String(value.justify))) return false;
   if (typeof value.hug !== 'boolean') return false;
   if (value.wrap !== undefined && typeof value.wrap !== 'boolean') return false;
+  if (value.rowGap !== undefined && (!isFiniteNumber(value.rowGap) || value.rowGap < 0 || value.rowGap > 10000)) return false;
   if (value.gridColumns !== undefined && (!isFiniteNumber(value.gridColumns) || value.gridColumns < 1 || value.gridColumns > 32)) return false;
   if (value.gridColumnWidths !== undefined) {
     if (!Array.isArray(value.gridColumnWidths) || value.gridColumnWidths.length > 32) return false;

@@ -2045,6 +2045,39 @@ body.is-scrubbing-number {
   color: var(--ink-body);
 }
 
+.image-adjust-presets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.image-adjust-preset {
+  height: 24px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--bg-panel);
+  color: var(--ink-body);
+  font-size: var(--fs-11);
+  cursor: pointer;
+}
+
+.image-adjust-preset:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+
+.image-adjust-preset.is-on {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.image-adjust-preset:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
 .image-adjust-row {
   display: grid;
   grid-template-columns: 34px minmax(0, 1fr) 32px;

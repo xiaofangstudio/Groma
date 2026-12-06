@@ -219,6 +219,8 @@ export interface AutoLayout {
   justify: LayoutJustify;
   /** 横向布局在固定宽度下自动换行；缺省关闭。 */
   wrap?: boolean;
+  /** 换行/网格模式的行间距；缺省沿用 gap。 */
+  rowGap?: number;
   /** grid 模式的列数。 */
   gridColumns?: number;
   /** grid 模式的逐列宽；缺省列均分剩余宽度，0 或未填表示弹性列。 */

@@ -101,6 +101,29 @@ describe('自动布局', () => {
     expect(next.nodes[next.nodes.a.parentId as string].h).toBe(152);
   });
 
+  it('网格行距独立于列间距', () => {
+    const doc = docWithFrame();
+    box(doc, 'a', 80, 40);
+    box(doc, 'b', 90, 60);
+    box(doc, 'c', 70, 50);
+    box(doc, 'd', 60, 30);
+    frameOf(doc).layout = {
+      ...defaultAutoLayout(),
+      mode: 'grid',
+      gap: 10,
+      rowGap: 30,
+      gridColumns: 2,
+      hugWidth: false,
+      hugHeight: true,
+      align: 'start',
+    };
+    const next = reflowPageFrom(doc, 'a');
+    expect(next.nodes.b.x).toBe(205);
+    expect(next.nodes.c.y).toBe(16 + 60 + 30);
+    expect(next.nodes.d.y).toBe(16 + 60 + 30);
+    expect(next.nodes[next.nodes.a.parentId as string].h).toBe(16 + 60 + 30 + 50 + 16);
+  });
+
   it('网格支持逐列宽与子层跨列', () => {
     const doc = docWithFrame();
     box(doc, 'a', 80, 60);
