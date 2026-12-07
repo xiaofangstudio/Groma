@@ -469,7 +469,9 @@ function strokeRoundedBox(
   const stroke = applyScaledStroke(ctx, node, scale);
   if (!stroke) return;
   const box = alignedStrokeBox(node, x, y, w, h, scale, stroke);
-  roundRectRadii(ctx, box.x, box.y, box.w, box.h, box.radii);
+  const smoothing = cornerSmoothingOf(node);
+  if (smoothing > 0) smoothedRoundRectPath(ctx, box.x, box.y, box.w, box.h, box.radii, smoothing);
+  else roundRectRadii(ctx, box.x, box.y, box.w, box.h, box.radii);
   ctx.stroke();
   ctx.setLineDash([]);
 }
