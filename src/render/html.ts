@@ -272,8 +272,8 @@ export function renderFrameHtml(
   const root = absolutePosition(doc, frame.id);
   const width = Math.max(1, frame.w);
   const height = Math.max(1, frame.h);
-  const children = frame.children.map((id) => (doc.nodes[id] ? nodeMarkup(doc, doc.nodes[id], root.x, root.y) : '')).join('');
-  const body = `<div class="groma-node" data-node="${esc(frame.id)}" style="left:0;top:0;width:${num(width)}px;height:${num(height)}px;opacity:${num(frame.opacity)};${fillBackground(frame)}">${imageFillMarkup(doc, frame, width, height)}${children}</div>`;
+  // 根画板也走统一节点输出，保留圆角/超椭圆裁剪、描边、效果、混合与可见性，而不是只铺一层背景。
+  const body = nodeMarkup(doc, frame, root.x, root.y, true);
   const html =
     device === 'none'
       ? shell(frame.name, width, height, body, transparent)

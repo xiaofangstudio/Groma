@@ -103,6 +103,21 @@ describe('HTML 导出', () => {
     expect(result?.html).not.toContain('<script');
   });
 
+  it('根画板保留超椭圆圆角、描边与裁剪', () => {
+    const doc = createDoc('HTML 画板外观', 480, 320);
+    const page = doc.pages[0];
+    const frameId = doc.nodes[page.rootId].children[0];
+    const frame = doc.nodes[frameId];
+    frame.cornerRadius = 36;
+    frame.cornerSmoothing = 60;
+    frame.strokes = [{ color: '#F2B705', opacity: 1, width: 4, dash: [], cap: 'butt', join: 'miter', align: 'center' }];
+    frame.clipContent = true;
+    const result = renderFrameHtml(doc, frameId);
+    expect(result?.html).toContain("clip-path:path('M");
+    expect(result?.html).toContain('border:4px solid rgba(242, 183, 5, 1)');
+    expect(result?.html).toContain('overflow:hidden');
+  });
+
   it('文字保持为可编辑 HTML，并转义内容', () => {
     const doc = createDoc('HTML 文本', 400, 300);
     const page = doc.pages[0];
