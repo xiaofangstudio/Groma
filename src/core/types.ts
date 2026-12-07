@@ -665,6 +665,13 @@ export interface CommentThread extends CommentMessage {
   replies: CommentMessage[];
 }
 
+/** 用户保存的图片调整预设；只存调整值，不绑定具体图片。 */
+export interface ImageAdjustPreset {
+  id: string;
+  name: string;
+  adjust: ImageAdjust;
+}
+
 export interface GromaDoc {
   version: number;
   name: string;
@@ -682,6 +689,8 @@ export interface GromaDoc {
   variables?: Record<string, VariableCollection>;
   /** 每个集合当前生效 Mode；缺省用集合 defaultModeId。 */
   variableModes?: Record<string, string>;
+  /** 用户保存的图片调整预设；旧工程没有这个字段时视为空。 */
+  imagePresets?: ImageAdjustPreset[];
   /** 参考线显示色；缺省琥珀黄，仅影响画布查看。 */
   guideColor?: string;
 }

@@ -8,6 +8,7 @@ import {
   imageAdjustLut,
   imageAdjustOf,
   imageAdjustTableValues,
+  uniqueImagePresetName,
 } from './imageAdjust';
 
 describe('imageAdjust', () => {
@@ -65,6 +66,13 @@ describe('imageAdjust', () => {
     expect(IMAGE_ADJUST_PRESETS[0].adjust).toEqual(DEFAULT_IMAGE_ADJUST);
     expect(IMAGE_ADJUST_PRESETS.find((preset) => preset.id === 'mono')?.adjust.saturation).toBe(-100);
     expect(IMAGE_ADJUST_PRESETS.every((preset) => preset.label.length > 0)).toBe(true);
+  });
+
+  it('自定义预设重名自动追加序号，空名回落为「我的预设」', () => {
+    expect(uniqueImagePresetName([], '暖调胶片')).toBe('暖调胶片');
+    expect(uniqueImagePresetName([{ name: '暖调胶片' }], '暖调胶片')).toBe('暖调胶片 2');
+    expect(uniqueImagePresetName([{ name: '暖调胶片' }, { name: '暖调胶片 2' }], '暖调胶片')).toBe('暖调胶片 3');
+    expect(uniqueImagePresetName([], '   ')).toBe('我的预设');
   });
 });
 

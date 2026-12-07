@@ -1306,6 +1306,48 @@ export function validateDoc(value: unknown): DocValidation {
     issues.push('场景 guideColor 必须是 #RRGGBB');
   }
 
+  if (value.imagePresets !== undefined) {
+    if (!Array.isArray(value.imagePresets)) {
+      issues.push('场景 imagePresets 必须是数组');
+    } else if (value.imagePresets.length > 50) {
+      issues.push('场景 imagePresets 最多 50 条');
+    } else {
+      const seen = new Set<string>();
+      const allowed = new Set<string>(IMAGE_ADJUST_KEYS);
+      for (const raw of value.imagePresets) {
+        if (!isRecord(raw)) {
+          issues.push('imagePresets 的每一项必须是对象');
+          break;
+        }
+        const id = raw.id;
+        const name = raw.name;
+        const adjust = raw.adjust;
+        if (typeof id !== 'string' || !id || id.length > 80 || seen.has(id)) {
+          issues.push('imagePresets 含非法或重复 id');
+          break;
+        }
+        seen.add(id);
+        if (typeof name !== 'string' || !name.trim() || name.trim().length > 40) {
+          issues.push(`图片预设 ${id} 的名称必须为 1–40 字`);
+          break;
+        }
+        if (!isRecord(adjust)) {
+          issues.push(`图片预设 ${id} 的 adjust 必须是对象`);
+          break;
+        }
+        let bad = false;
+        for (const [key, rawValue] of Object.entries(adjust)) {
+          if (!allowed.has(key) || typeof rawValue !== 'number' || !Number.isFinite(rawValue) || rawValue < -100 || rawValue > 100) {
+            issues.push(`图片预设 ${id} 的调整项 ${key} 非法`);
+            bad = true;
+            break;
+          }
+        }
+        if (bad) break;
+      }
+    }
+  }
+
   for (const key of nodeIds) {
     if (RESERVED_KEYS.has(key)) {
       issues.push(`节点 id ${key} 是保留键`);

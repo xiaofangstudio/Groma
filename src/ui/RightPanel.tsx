@@ -1447,12 +1447,23 @@ const IMAGE_ADJUST_ROWS: { key: ImageAdjustKey; label: string }[] = [
 ];
 
 function ImageAdjustEditor({ node }: { node: SceneNode }) {
+  const s = useEditor();
   const adjust = imageAdjustOf(node.imageAdjust);
   const active = hasImageAdjust(adjust);
   const disabled = node.locked;
+  const presets = s.doc.imagePresets ?? [];
+  const [naming, setNaming] = useState(false);
+  const [presetName, setPresetName] = useState('');
 
   function patch(key: ImageAdjustKey, value: number) {
     editor.applyPatch(node.id, { imageAdjust: { ...adjust, [key]: Math.max(-100, Math.min(100, value)) } as ImageAdjust });
+  }
+
+  function commitPreset() {
+    if (editor.saveImagePreset(presetName, adjust)) {
+      setNaming(false);
+      setPresetName('');
+    }
   }
 
   return (
@@ -1481,6 +1492,81 @@ function ImageAdjustEditor({ node }: { node: SceneNode }) {
           </button>
         ))}
       </div>
+      {presets.length > 0 ? (
+        <div className="image-adjust-custom" role="group" aria-label="自定义图片预设">
+          {presets.map((preset) => (
+            <span className="custom-preset-chip" key={preset.id}>
+              <button
+                type="button"
+                className={`image-adjust-preset custom${JSON.stringify(adjust) === JSON.stringify(imageAdjustOf(preset.adjust)) ? ' is-on' : ''}`}
+                disabled={disabled}
+                title={`应用自定义预设「${preset.name}」`}
+                onClick={() => editor.applyPatch(node.id, { imageAdjust: preset.adjust })}
+              >
+                {preset.name}
+              </button>
+              <button
+                type="button"
+                className="custom-preset-delete"
+                disabled={disabled}
+                title={`删除预设「${preset.name}」`}
+                aria-label={`删除预设 ${preset.name}`}
+                onClick={() => editor.deleteImagePreset(preset.id)}
+              >
+                ×
+              </button>
+            </span>
+          ))}
+        </div>
+      ) : null}
+      {naming ? (
+        <div className="image-adjust-save-row">
+          <input
+            className="image-adjust-name"
+            autoFocus
+            value={presetName}
+            maxLength={40}
+            placeholder={`我的预设 ${presets.length + 1}`}
+            aria-label="自定义图片预设名称"
+            onChange={(event) => setPresetName(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') commitPreset();
+              if (event.key === 'Escape') {
+                setNaming(false);
+                setPresetName('');
+              }
+            }}
+          />
+          <button type="button" className="mini-action" onClick={commitPreset}>
+            保存
+          </button>
+          <button
+            type="button"
+            className="mini-action"
+            onClick={() => {
+              setNaming(false);
+              setPresetName('');
+            }}
+          >
+            取消
+          </button>
+        </div>
+      ) : (
+        <div className="image-adjust-save-row">
+          <button
+            type="button"
+            className="mini-action"
+            disabled={disabled || !active || presets.length >= 50}
+            onClick={() => {
+              setPresetName(`我的预设 ${presets.length + 1}`);
+              setNaming(true);
+            }}
+          >
+            存为预设
+          </button>
+          <span className="image-adjust-save-note">{presets.length}/50 · 只存调整值，不绑图片</span>
+        </div>
+      )}
       {IMAGE_ADJUST_ROWS.map((row) => (
         <div className="image-adjust-row" key={row.key}>
           <span className="image-adjust-label">{row.label}</span>
@@ -1501,7 +1587,7 @@ function ImageAdjustEditor({ node }: { node: SceneNode }) {
           <span className={`image-adjust-value${adjust[row.key] !== 0 ? ' is-set' : ''}`}>{adjust[row.key]}</span>
         </div>
       ))}
-      <p className="ins-note">曝光/对比/饱和/色温/色调/高光/阴影；双击滑杆归零，整段拖动只占一步撤销。</p>
+      <p className="ins-note">曝光/对比/饱和/色温/色调/高光/阴影；双击滑杆归零，整段拖动只占一步撤销。自定义预设随工程保存，可在任意图片上复用。</p>
     </div>
   );
 }

@@ -33,6 +33,25 @@ describe('editor 命令与历史', () => {
     expect(Object.keys(getState().doc.nodes).length).toBe(before);
   });
 
+  it('图片调整预设可保存、重名避让、删除并逐步撤销', () => {
+    const adjust = { exposure: 12, contrast: 8, saturation: -6, temperature: 24, tint: 4, highlights: -10, shadows: 14 };
+    const first = editor.saveImagePreset('暖调胶片', adjust);
+    const second = editor.saveImagePreset('暖调胶片', adjust);
+    expect(first).toBeTruthy();
+    expect(getState().doc.imagePresets?.map((preset) => preset.name)).toEqual(['暖调胶片', '暖调胶片 2']);
+    expect(validateDoc(getState().doc).ok).toBe(true);
+
+    expect(editor.deleteImagePreset(first as string)).toBe(true);
+    expect(getState().doc.imagePresets).toHaveLength(1);
+    editor.undo();
+    expect(getState().doc.imagePresets).toHaveLength(2);
+    editor.undo();
+    expect(getState().doc.imagePresets).toHaveLength(1);
+    editor.undo();
+    expect(getState().doc.imagePresets).toBeUndefined();
+    expect(second).toBeTruthy();
+  });
+
   it('批量发布所有主组件只占一步撤销', () => {
     const first = editor.addNode({ type: 'frame', parentId: rootId(), x: 20, y: 20, w: 120, h: 60 });
     editor.select(first);

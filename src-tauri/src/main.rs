@@ -47,9 +47,12 @@ struct SnapshotLabel {
 #[serde(rename_all = "camelCase")]
 struct ProjectMeta {
     format: String,
+    #[serde(alias = "format_version")]
     format_version: u32,
     name: String,
+    #[serde(alias = "created_at")]
     created_at: u64,
+    #[serde(alias = "updated_at")]
     updated_at: u64,
 }
 
@@ -460,16 +463,17 @@ fn groma_save_project(id: String, scene_json: String, snapshot_before: Option<bo
     write_atomic(&dir.join("scene.json"), &scene_json)?;
 
     let meta_path = dir.join("project.json");
-    let mut meta: ProjectMeta = match fs::read_to_string(&meta_path) {
-        Ok(text) => serde_json::from_str(&text).map_err(|e| format!("工程元数据损坏：{e}"))?,
-        Err(_) => ProjectMeta {
+    // 元数据损坏不应该连累场景落盘：能解析就沿用原名，解析不了就按目录名重建。
+    let mut meta = fs::read_to_string(&meta_path)
+        .ok()
+        .and_then(|text| serde_json::from_str::<ProjectMeta>(&text).ok())
+        .unwrap_or_else(|| ProjectMeta {
             format: "groma".to_string(),
             format_version: 1,
             name: id.clone(),
             created_at: now_ms(),
             updated_at: now_ms(),
-        },
-    };
+        });
     meta.updated_at = now_ms();
     let meta_json = serde_json::to_string_pretty(&meta).map_err(|e| e.to_string())?;
     write_atomic(&meta_path, &meta_json)?;
@@ -1413,6 +1417,17 @@ mod tests {
 
     fn a(v: &[&str]) -> Vec<String> {
         v.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn project_meta_accepts_legacy_snake_case() {
+        let meta: ProjectMeta =
+            serde_json::from_str(r#"{"format":"groma","format_version":1,"name":"旧工程","created_at":1,"updated_at":2}"#)
+                .expect("legacy meta should parse");
+        assert_eq!(meta.format_version, 1);
+        assert_eq!(meta.name, "旧工程");
+        assert_eq!(meta.created_at, 1);
+        assert_eq!(meta.updated_at, 2);
     }
 
     #[test]

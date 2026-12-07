@@ -2359,6 +2359,87 @@ body.is-scrubbing-number {
   cursor: default;
 }
 
+.image-adjust-custom {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: -2px 0 8px;
+}
+
+.custom-preset-chip {
+  display: inline-flex;
+  align-items: stretch;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  overflow: hidden;
+  background: var(--bg-panel);
+}
+
+.image-adjust-preset.custom {
+  height: 22px;
+  max-width: 132px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.image-adjust-preset.custom.is-on {
+  background: var(--brand-soft);
+}
+
+.custom-preset-delete {
+  width: 20px;
+  border: 0;
+  border-left: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.custom-preset-delete:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
+
+.image-adjust-save-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.image-adjust-name {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  padding: 0 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--bg-panel);
+  color: var(--ink);
+  font-size: var(--fs-11);
+}
+
+.image-adjust-name:focus {
+  border-color: var(--brand);
+  outline: none;
+}
+
+.image-adjust-save-note {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-muted);
+  font-size: var(--fs-10);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 .image-adjust-row {
   display: grid;
   grid-template-columns: 34px minmax(0, 1fr) 32px;

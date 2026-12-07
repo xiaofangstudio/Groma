@@ -35,6 +35,7 @@ import { ancestorInstance, instancePath, mergeInstanceOverride, nodeAtPath, over
 import { componentPropertyOwner } from '../core/componentProperties';
 import { collectSelectionColors, countLayersWithColor, replaceColorInSubtree } from '../core/selectionColors';
 import { countOccurrences, findText as findTextInDoc, replaceText as replaceTextInDoc } from '../core/findReplace';
+import { hasImageAdjust, imageAdjustOf, uniqueImagePresetName, type ImageAdjust } from '../core/imageAdjust';
 import { activeModeId, canAliasVariable, canBindVariable, defaultValueForType, effectiveVariableModes, materializeNodeVariables, materializeVariables, stripVariableModes, stripVariableRefs, variableById, type VariableProp } from '../core/variables';
 import { applyVariableImport, type VariableImport, type VariableImportResult } from '../core/variablePort';
 
@@ -142,6 +143,7 @@ let commentSeq = 0;
 const COMMENT_AUTHOR = '小方';
 let styleSeq = 0;
 let variableSeq = 0;
+let imagePresetSeq = 0;
 let viewportAnimFrame = 0;
 let pasteSeq = 0;
 let nodeClipboard: NodeClipboard | null = null;
@@ -1684,6 +1686,38 @@ export const editor = {
     };
     const base: GromaDoc = { ...state.doc, nodes: { ...state.doc.nodes, [nodeId]: next } };
     const after = materializeVariables(base).doc;
+    set((s) => ({
+      ...s,
+      doc: after,
+      past: [...s.past, { kind: 'doc', beforeDoc: s.doc, afterDoc: after } as HistoryEntry].slice(-200),
+      future: [],
+    }));
+    return true;
+  },
+
+  saveImagePreset(name: string, adjust: ImageAdjust): string | null {
+    const existing = state.doc.imagePresets ?? [];
+    if (existing.length >= 50 || !hasImageAdjust(adjust)) return null;
+    imagePresetSeq += 1;
+    const preset = {
+      id: `image-preset-${Date.now().toString(36)}-${imagePresetSeq}`,
+      name: uniqueImagePresetName(existing, name),
+      adjust: imageAdjustOf(adjust),
+    };
+    const after: GromaDoc = { ...state.doc, imagePresets: [...existing, preset] };
+    set((s) => ({
+      ...s,
+      doc: after,
+      past: [...s.past, { kind: 'doc', beforeDoc: s.doc, afterDoc: after } as HistoryEntry].slice(-200),
+      future: [],
+    }));
+    return preset.id;
+  },
+
+  deleteImagePreset(presetId: string): boolean {
+    const existing = state.doc.imagePresets ?? [];
+    if (!existing.some((preset) => preset.id === presetId)) return false;
+    const after: GromaDoc = { ...state.doc, imagePresets: existing.filter((preset) => preset.id !== presetId) };
     set((s) => ({
       ...s,
       doc: after,

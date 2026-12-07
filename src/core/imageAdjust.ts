@@ -73,6 +73,16 @@ export function hasImageAdjust(adjust: ImageAdjust | undefined): boolean {
   return IMAGE_ADJUST_KEYS.some((key) => clampAdjust(adjust[key]) !== 0);
 }
 
+/** 自定义预设重名时自动追加 2、3…，保持用户输入的原名可作为前缀。 */
+export function uniqueImagePresetName(existing: { name: string }[], name: string): string {
+  const base = name.trim().slice(0, 40) || '我的预设';
+  const used = new Set(existing.map((preset) => preset.name));
+  if (!used.has(base)) return base;
+  let index = 2;
+  while (used.has(`${base} ${index}`)) index += 1;
+  return `${base} ${index}`;
+}
+
 /** 逐通道查找表：曝光、对比、高光/阴影与色温/色调偏移。 */
 export function imageAdjustLut(adjust: ImageAdjust, channel: 0 | 1 | 2): Uint8Array {
   const a = imageAdjustOf(adjust);

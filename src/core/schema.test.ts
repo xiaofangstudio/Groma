@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createDoc } from './doc';
+import { DEFAULT_IMAGE_ADJUST } from './imageAdjust';
 import { validateDoc } from './schema';
 import type { GromaDoc, Paint, SceneNode } from './types';
 
@@ -820,6 +821,26 @@ describe('流程起点', () => {
     const id2 = desc.nodes[desc.pages[0].rootId].children[0];
     desc.nodes[id2].flowDescription = '孤立描述';
     expect(firstError(desc)).toContain('flowDescription');
+  });
+
+  it('接受合法图片调整预设并拒绝重复 id、超长名与越界值', () => {
+    const doc = brokenDoc();
+    doc.imagePresets = [
+      { id: 'warm', name: '暖调胶片', adjust: { ...DEFAULT_IMAGE_ADJUST, temperature: 24, saturation: -8 } },
+    ];
+    expect(validateDoc(doc).ok).toBe(true);
+
+    const duplicate = structuredClone(doc);
+    duplicate.imagePresets = [...(doc.imagePresets ?? []), ...(doc.imagePresets ?? [])];
+    expect(firstError(duplicate)).toContain('重复');
+
+    const tooLong = structuredClone(doc);
+    tooLong.imagePresets = [{ id: 'x', name: 'x'.repeat(41), adjust: DEFAULT_IMAGE_ADJUST }];
+    expect(firstError(tooLong)).toContain('1–40');
+
+    const outOfRange = structuredClone(doc);
+    outOfRange.imagePresets = [{ id: 'x', name: '过曝', adjust: { ...DEFAULT_IMAGE_ADJUST, exposure: 180 } }];
+    expect(firstError(outOfRange)).toContain('exposure');
   });
 });
 
