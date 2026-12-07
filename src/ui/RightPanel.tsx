@@ -1454,6 +1454,8 @@ function ImageAdjustEditor({ node }: { node: SceneNode }) {
   const presets = s.doc.imagePresets ?? [];
   const [naming, setNaming] = useState(false);
   const [presetName, setPresetName] = useState('');
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameName, setRenameName] = useState('');
 
   function patch(key: ImageAdjustKey, value: number) {
     editor.applyPatch(node.id, { imageAdjust: { ...adjust, [key]: Math.max(-100, Math.min(100, value)) } as ImageAdjust });
@@ -1463,6 +1465,14 @@ function ImageAdjustEditor({ node }: { node: SceneNode }) {
     if (editor.saveImagePreset(presetName, adjust)) {
       setNaming(false);
       setPresetName('');
+    }
+  }
+
+  function commitRename() {
+    if (!renamingId) return;
+    if (editor.renameImagePreset(renamingId, renameName)) {
+      setRenamingId(null);
+      setRenameName('');
     }
   }
 
@@ -1500,8 +1510,13 @@ function ImageAdjustEditor({ node }: { node: SceneNode }) {
                 type="button"
                 className={`image-adjust-preset custom${JSON.stringify(adjust) === JSON.stringify(imageAdjustOf(preset.adjust)) ? ' is-on' : ''}`}
                 disabled={disabled}
-                title={`应用自定义预设「${preset.name}」`}
+                title={`应用自定义预设「${preset.name}」，双击重命名`}
                 onClick={() => editor.applyPatch(node.id, { imageAdjust: preset.adjust })}
+                onDoubleClick={() => {
+                  if (disabled) return;
+                  setRenamingId(preset.id);
+                  setRenameName(preset.name);
+                }}
               >
                 {preset.name}
               </button>
@@ -1517,6 +1532,39 @@ function ImageAdjustEditor({ node }: { node: SceneNode }) {
               </button>
             </span>
           ))}
+        </div>
+      ) : null}
+      {renamingId ? (
+        <div className="image-adjust-save-row">
+          <input
+            className="image-adjust-name"
+            autoFocus
+            value={renameName}
+            maxLength={40}
+            placeholder="预设名称"
+            aria-label="重命名图片预设"
+            onChange={(event) => setRenameName(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') commitRename();
+              if (event.key === 'Escape') {
+                setRenamingId(null);
+                setRenameName('');
+              }
+            }}
+          />
+          <button type="button" className="mini-action" onClick={commitRename}>
+            重命名
+          </button>
+          <button
+            type="button"
+            className="mini-action"
+            onClick={() => {
+              setRenamingId(null);
+              setRenameName('');
+            }}
+          >
+            取消
+          </button>
         </div>
       ) : null}
       {naming ? (

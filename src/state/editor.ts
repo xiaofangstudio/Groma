@@ -1714,6 +1714,26 @@ export const editor = {
     return preset.id;
   },
 
+  renameImagePreset(presetId: string, name: string): boolean {
+    const existing = state.doc.imagePresets ?? [];
+    const preset = existing.find((item) => item.id === presetId);
+    if (!preset) return false;
+    const others = existing.filter((item) => item.id !== presetId);
+    const nextName = uniqueImagePresetName(others, name);
+    if (nextName === preset.name) return true;
+    const after: GromaDoc = {
+      ...state.doc,
+      imagePresets: existing.map((item) => (item.id === presetId ? { ...item, name: nextName } : item)),
+    };
+    set((s) => ({
+      ...s,
+      doc: after,
+      past: [...s.past, { kind: 'doc', beforeDoc: s.doc, afterDoc: after } as HistoryEntry].slice(-200),
+      future: [],
+    }));
+    return true;
+  },
+
   deleteImagePreset(presetId: string): boolean {
     const existing = state.doc.imagePresets ?? [];
     if (!existing.some((preset) => preset.id === presetId)) return false;

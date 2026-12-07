@@ -52,6 +52,19 @@ describe('editor 命令与历史', () => {
     expect(second).toBeTruthy();
   });
 
+  it('自定义图片预设可重命名、重名避让并一步撤销', () => {
+    const adjust = { exposure: 10, contrast: 4, saturation: 0, temperature: 0, tint: 0, highlights: 0, shadows: 0 };
+    editor.saveImagePreset('暖调', adjust);
+    const second = editor.saveImagePreset('冷调', adjust) as string;
+    expect(editor.renameImagePreset(second, '暖调')).toBe(true);
+    expect(getState().doc.imagePresets?.map((preset) => preset.name)).toEqual(['暖调', '暖调 2']);
+    expect(validateDoc(getState().doc).ok).toBe(true);
+    editor.undo();
+    expect(getState().doc.imagePresets?.map((preset) => preset.name)).toEqual(['暖调', '冷调']);
+    expect(editor.renameImagePreset('missing', '任意')).toBe(false);
+    expect(second).toBeTruthy();
+  });
+
   it('批量发布所有主组件只占一步撤销', () => {
     const first = editor.addNode({ type: 'frame', parentId: rootId(), x: 20, y: 20, w: 120, h: 60 });
     editor.select(first);
