@@ -20,14 +20,34 @@ interface Props {
   onClose: () => void;
 }
 
+function customSizeKey(frameId: string) {
+  return `groma.responsive.custom.${frameId}`;
+}
+
+function loadCustomSize(frameId: string): { width: number; height: number } | null {
+  try {
+    const raw = window.localStorage.getItem(customSizeKey(frameId));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { width?: unknown; height?: number };
+    const width = Math.round(Number(parsed?.width));
+    const height = Math.round(Number(parsed?.height));
+    if (!Number.isFinite(width) || !Number.isFinite(height)) return null;
+    if (width < 240 || width > 4096 || height < 240 || height > 4096) return null;
+    return { width, height };
+  } catch {
+    return null;
+  }
+}
+
 export function ResponsivePreview({ frameId, onClose }: Props) {
   const s = useEditor();
   const [items, setItems] = useState<Preview[]>([]);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [draftWidth, setDraftWidth] = useState('');
-  const [draftHeight, setDraftHeight] = useState('');
-  const [custom, setCustom] = useState<{ width: number; height: number } | null>(null);
+  const [storedCustom] = useState(() => loadCustomSize(frameId));
+  const [draftWidth, setDraftWidth] = useState(() => (storedCustom ? String(storedCustom.width) : ''));
+  const [draftHeight, setDraftHeight] = useState(() => (storedCustom ? String(storedCustom.height) : ''));
+  const [custom, setCustom] = useState<{ width: number; height: number } | null>(storedCustom);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const customWidth = Math.round(Number(draftWidth));
   const customHeight = Math.round(Number(draftHeight));
@@ -89,6 +109,15 @@ export function ResponsivePreview({ frameId, onClose }: Props) {
       alive = false;
     };
   }, [frameId, s.doc, custom]);
+
+  useEffect(() => {
+    try {
+      if (custom) window.localStorage.setItem(customSizeKey(frameId), JSON.stringify(custom));
+      else window.localStorage.removeItem(customSizeKey(frameId));
+    } catch {
+      // 本地存储被禁用时只保留当前会话，不影响预览本身。
+    }
+  }, [frameId, custom]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -206,7 +235,7 @@ export function ResponsivePreview({ frameId, onClose }: Props) {
           </div>
         )}
         <footer className="responsive-foot">
-          <span>预览只在内存里生成，关闭即丢弃 · 复制 PNG 按 1× 原尺寸</span>
+          <span>预览图只在内存里生成，关闭即丢弃；自定义尺寸会按画板记住 · 复制 PNG 按 1× 原尺寸</span>
           <span>Esc 关闭</span>
         </footer>
       </div>
