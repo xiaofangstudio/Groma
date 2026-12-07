@@ -35,7 +35,7 @@ import { ancestorInstance, instancePath, mergeInstanceOverride, nodeAtPath, over
 import { componentPropertyOwner } from '../core/componentProperties';
 import { collectSelectionColors, countLayersWithColor, replaceColorInSubtree } from '../core/selectionColors';
 import { countOccurrences, findText as findTextInDoc, replaceText as replaceTextInDoc } from '../core/findReplace';
-import { activeModeId, canAliasVariable, canBindVariable, defaultValueForType, materializeNodeVariables, materializeVariables, stripVariableRefs, variableById, type VariableProp } from '../core/variables';
+import { activeModeId, canAliasVariable, canBindVariable, defaultValueForType, effectiveVariableModes, materializeNodeVariables, materializeVariables, stripVariableModes, stripVariableRefs, variableById, type VariableProp } from '../core/variables';
 import { applyVariableImport, type VariableImport, type VariableImportResult } from '../core/variablePort';
 
 export type Tool = 'move' | 'hand' | 'scale' | 'eyedropper' | 'frame' | 'section' | 'rect' | 'ellipse' | 'text' | 'line' | 'arrow' | 'polygon' | 'star' | 'slice' | 'pen';
@@ -1556,7 +1556,7 @@ export const editor = {
     delete variables[collectionId];
     const variableModes = { ...(state.doc.variableModes ?? {}) };
     delete variableModes[collectionId];
-    const after = stripVariableRefs({ ...state.doc, variables, variableModes }, removedIds);
+    const after = stripVariableModes(stripVariableRefs({ ...state.doc, variables, variableModes }, removedIds), new Set([collectionId]));
     set((s) => ({
       ...s,
       doc: after,
@@ -1670,13 +1670,36 @@ export const editor = {
     return true;
   },
 
+  setNodeVariableMode(nodeId: string, collectionId: string, modeId: string | null): boolean {
+    const node = state.doc.nodes[nodeId];
+    const collection = state.doc.variables?.[collectionId];
+    if (!node || node.type === 'page' || !collection) return false;
+    if (modeId && !collection.modes.some((mode) => mode.id === modeId)) return false;
+    const variableModes = { ...(node.variableModes ?? {}) };
+    if (modeId) variableModes[collectionId] = modeId;
+    else delete variableModes[collectionId];
+    const next: SceneNode = {
+      ...node,
+      variableModes: Object.keys(variableModes).length ? variableModes : undefined,
+    };
+    const base: GromaDoc = { ...state.doc, nodes: { ...state.doc.nodes, [nodeId]: next } };
+    const after = materializeVariables(base).doc;
+    set((s) => ({
+      ...s,
+      doc: after,
+      past: [...s.past, { kind: 'doc', beforeDoc: s.doc, afterDoc: after } as HistoryEntry].slice(-200),
+      future: [],
+    }));
+    return true;
+  },
+
   bindVariable(prop: VariableProp, variableId: string, nodeId?: string): boolean {
     const id = nodeId ?? state.selectedId;
     const node = id ? state.doc.nodes[id] : undefined;
     const variable = variableById(state.doc, variableId);
     if (!node || node.locked || !variable || !canBindVariable(variable, prop)) return false;
     const bindings = { ...(node.variableBindings ?? {}), [prop]: variableId };
-    const materialized = materializeNodeVariables(state.doc, { ...node, variableBindings: bindings });
+    const materialized = materializeNodeVariables(state.doc, { ...node, variableBindings: bindings }, effectiveVariableModes(state.doc, node));
     editor.applyPatch(node.id, {
       variableBindings: bindings,
       fills: materialized.fills,

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createDoc } from './doc';
 import { validateDoc } from './schema';
-import { activeModeId, applyVariableMode, applyVariableValue, canAliasVariable, canBindVariable, materializeVariables, stripVariableRefs, variableBindingProps, variableById, variableDependsOnCollection, variableValue } from './variables';
+import { activeModeId, applyVariableMode, applyVariableValue, canAliasVariable, canBindVariable, effectiveVariableModes, materializeVariables, stripVariableModes, stripVariableRefs, variableBindingProps, variableById, variableDependsOnCollection, variableValue } from './variables';
 import type { GromaDoc, SceneNode, VariableCollection } from './types';
 
 function themedDoc(): GromaDoc {
@@ -339,5 +339,66 @@ describe('Variables 与多 Mode 一期', () => {
     expect(validateDoc(next).ok).toBe(true);
     expect(applyVariableMode(doc, 'theme', 'missing')).toBeNull();
     expect(applyVariableMode(doc, 'missing', 'mode-b')).toBeNull();
+  });
+
+  it('画板级 Mode 覆盖互不影响，子层可再覆盖且继承最近一层', () => {
+    const doc = themedDoc();
+    const page = doc.nodes[doc.pages[0].rootId];
+    const frameId = page.children[0];
+    const base = doc.nodes[frameId];
+    const child: SceneNode = {
+      ...base,
+      id: 'child-dark',
+      name: '深色里的浅色子画板',
+      parentId: 'dark-frame',
+      children: [],
+      x: 12,
+      y: 12,
+      w: 120,
+      h: 80,
+      variableBindings: { fill: 'color-primary' },
+      variableModes: { theme: 'mode-a' },
+    };
+    const dark: SceneNode = {
+      ...base,
+      id: 'dark-frame',
+      name: '深色画板',
+      x: 500,
+      children: ['child-dark'],
+      variableBindings: { fill: 'color-primary' },
+      variableModes: { theme: 'mode-b' },
+    };
+    const light: SceneNode = {
+      ...base,
+      id: 'light-frame',
+      name: '浅色画板',
+      x: 1000,
+      children: [],
+      variableBindings: { fill: 'color-primary' },
+    };
+    const nodes = {
+      ...doc.nodes,
+      [frameId]: { ...base, children: [] },
+      'dark-frame': dark,
+      'child-dark': child,
+      'light-frame': light,
+      [page.id]: { ...page, children: [frameId, 'dark-frame', 'light-frame'] },
+    };
+    const next = materializeVariables({ ...doc, nodes }).doc;
+    expect(next.nodes['light-frame'].fills[0]?.color).toBe('#2563EB');
+    expect(next.nodes['dark-frame'].fills[0]?.color).toBe('#F2B705');
+    expect(next.nodes['child-dark'].fills[0]?.color).toBe('#2563EB');
+    expect(effectiveVariableModes(next, next.nodes['child-dark'])).toEqual({ theme: 'mode-a' });
+
+    const withoutChildOverride = materializeVariables({
+      ...next,
+      nodes: { ...next.nodes, 'child-dark': { ...next.nodes['child-dark'], variableModes: undefined } },
+    }).doc;
+    expect(withoutChildOverride.nodes['child-dark'].fills[0]?.color).toBe('#F2B705');
+    expect(effectiveVariableModes(withoutChildOverride, withoutChildOverride.nodes['child-dark'])).toEqual({ theme: 'mode-b' });
+    expect(validateDoc(withoutChildOverride).ok).toBe(true);
+
+    const cleaned = stripVariableModes(withoutChildOverride, new Set(['theme']));
+    expect(cleaned.nodes['dark-frame'].variableModes).toBeUndefined();
   });
 });

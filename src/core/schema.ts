@@ -839,6 +839,18 @@ function validateNode(node: SceneNode, key: string, assets: Record<string, Image
       }
     }
   }
+  if (node.variableModes !== undefined) {
+    if (!isRecord(node.variableModes)) {
+      issues.push(`节点 ${key} 的 variableModes 必须是对象`);
+    } else {
+      for (const [collectionId, modeId] of Object.entries(node.variableModes)) {
+        if (!collectionId || typeof modeId !== 'string' || !modeId) {
+          issues.push(`节点 ${key} 的 variableModes 含非法 Mode 覆盖`);
+          break;
+        }
+      }
+    }
+  }
   if (node.gradientStopBindings !== undefined) {
     if (!isRecord(node.gradientStopBindings)) {
       issues.push(`节点 ${key} 的 gradientStopBindings 必须是对象`);
@@ -1318,6 +1330,17 @@ export function validateDoc(value: unknown): DocValidation {
   for (const id of nodeIds) {
     const bindings = nodes[id]?.variableBindings;
     const stopBindings = nodes[id]?.gradientStopBindings;
+    const modeOverrides = nodes[id]?.variableModes;
+    if (modeOverrides) {
+      for (const [collectionId, modeId] of Object.entries(modeOverrides)) {
+        const collection = variables[collectionId];
+        if (!collection) {
+          issues.push(`节点 ${id} 的变量 Mode 覆盖引用了不存在的集合 ${collectionId}`);
+        } else if (!collection.modes.some((mode) => mode.id === modeId)) {
+          issues.push(`节点 ${id} 的变量 Mode 覆盖指向 ${collectionId} 的无效 Mode`);
+        }
+      }
+    }
     if (bindings) {
       for (const [prop, varId] of Object.entries(bindings)) {
         let variable: Variable | undefined;

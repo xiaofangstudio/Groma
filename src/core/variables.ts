@@ -59,7 +59,12 @@ export function activeModeId(doc: GromaDoc, collection: VariableCollection): str
   return collection.modes.some((item) => item.id === mode) ? (mode as string) : collection.defaultModeId;
 }
 
-export function variableValue(doc: GromaDoc, variableId: string, modeId?: string): string | number | boolean | null {
+export function variableValue(
+  doc: GromaDoc,
+  variableId: string,
+  modeId?: string,
+  modeOverrides?: Record<string, string>,
+): string | number | boolean | null {
   const seen = new Set<string>();
   let currentId = variableId;
   let requestedMode = modeId;
@@ -69,16 +74,37 @@ export function variableValue(doc: GromaDoc, variableId: string, modeId?: string
     if (!variable) return null;
     if (variable.alias) {
       currentId = variable.alias;
-      requestedMode = undefined;
+      if (!modeOverrides) requestedMode = undefined;
       continue;
     }
     const collection = doc.variables?.[variable.collectionId];
     if (!collection) return null;
-    const mode = requestedMode ?? activeModeId(doc, collection);
+    const override = modeOverrides?.[collection.id];
+    const mode =
+      override && collection.modes.some((item) => item.id === override)
+        ? override
+        : requestedMode ?? activeModeId(doc, collection);
     const value = variable.values[mode];
     return value === undefined ? null : value;
   }
   return null;
+}
+
+/** 从节点向上收集画板级 Mode 覆盖；离节点最近的覆盖优先，页面根不参与。 */
+export function effectiveVariableModes(doc: GromaDoc, node: SceneNode): Record<string, string> {
+  const modes: Record<string, string> = {};
+  const seen = new Set<string>();
+  let cursor: SceneNode | undefined = node;
+  while (cursor && cursor.type !== 'page' && !seen.has(cursor.id)) {
+    seen.add(cursor.id);
+    for (const [collectionId, modeId] of Object.entries(cursor.variableModes ?? {})) {
+      if (modes[collectionId]) continue;
+      const collection = doc.variables?.[collectionId];
+      if (collection?.modes.some((mode) => mode.id === modeId)) modes[collectionId] = modeId;
+    }
+    cursor = cursor.parentId ? doc.nodes[cursor.parentId] : undefined;
+  }
+  return modes;
 }
 
 export function canAliasVariable(doc: GromaDoc, sourceId: string, targetId: string): boolean {
@@ -116,13 +142,18 @@ export function canBindVariable(variable: Variable, prop: VariableProp): boolean
 }
 
 /** 返回把变量当前 Mode 值写入字面属性后的节点；不改变绑定本身。 */
-export function materializeNodeVariables(doc: GromaDoc, node: SceneNode): SceneNode {
+export function materializeNodeVariables(
+  doc: GromaDoc,
+  node: SceneNode,
+  modes?: Record<string, string>,
+): SceneNode {
   const bindings = node.variableBindings ?? {};
   if (Object.keys(bindings).length === 0 && !node.gradientStopBindings) return node;
+  const resolve = (id: string) => variableValue(doc, id, undefined, modes);
   let next = node;
   const fillId = bindings.fill;
   if (fillId) {
-    const value = variableValue(doc, fillId);
+    const value = resolve(fillId);
     if (typeof value === 'string') {
       const first = next.fills[0];
       if (first?.type === 'solid') {
@@ -142,7 +173,7 @@ export function materializeNodeVariables(doc: GromaDoc, node: SceneNode): SceneN
       const stops = paint.stops.map((stop) => {
         const variableId = stop.id ? stopBindings[stop.id] : undefined;
         if (!variableId) return stop;
-        const value = variableValue(doc, variableId);
+        const value = resolve(variableId);
         if (typeof value !== 'string' || stop.color.toLowerCase() === value.toLowerCase()) return stop;
         changed = true;
         return { ...stop, color: value };
@@ -155,7 +186,7 @@ export function materializeNodeVariables(doc: GromaDoc, node: SceneNode): SceneN
   }
   const radiusId = bindings.cornerRadius;
   if (radiusId) {
-    const value = variableValue(doc, radiusId);
+    const value = resolve(radiusId);
     if (typeof value === 'number' && Number.isFinite(value) && value >= 0) {
       const rounded = Math.round(value);
       if (next.cornerRadius !== rounded || next.cornerRadii !== undefined) {
@@ -165,7 +196,7 @@ export function materializeNodeVariables(doc: GromaDoc, node: SceneNode): SceneN
   }
   const strokeId = bindings.stroke;
   if (strokeId) {
-    const value = variableValue(doc, strokeId);
+    const value = resolve(strokeId);
     const strokes = next.strokes ?? [];
     const first = strokes[0];
     if (typeof value === 'string' && first && first.color.toLowerCase() !== value.toLowerCase()) {
@@ -174,7 +205,7 @@ export function materializeNodeVariables(doc: GromaDoc, node: SceneNode): SceneN
   }
   const strokeWidthId = bindings.strokeWidth;
   if (strokeWidthId) {
-    const value = variableValue(doc, strokeWidthId);
+    const value = resolve(strokeWidthId);
     const strokes = next.strokes ?? [];
     const first = strokes[0];
     if (typeof value === 'number' && Number.isFinite(value) && value >= 0 && first) {
@@ -184,7 +215,7 @@ export function materializeNodeVariables(doc: GromaDoc, node: SceneNode): SceneN
   }
   const gapId = bindings.gap;
   if (gapId && next.layout) {
-    const value = variableValue(doc, gapId);
+    const value = resolve(gapId);
     if (typeof value === 'number' && Number.isFinite(value) && value >= 0) {
       const gap = Math.round(value);
       if (next.layout.gap !== gap) next = { ...next, layout: { ...next.layout, gap } };
@@ -192,7 +223,7 @@ export function materializeNodeVariables(doc: GromaDoc, node: SceneNode): SceneN
   }
   const paddingId = bindings.padding;
   if (paddingId && next.layout) {
-    const value = variableValue(doc, paddingId);
+    const value = resolve(paddingId);
     if (typeof value === 'number' && Number.isFinite(value) && value >= 0) {
       const padding = Math.round(value);
       const current = next.layout.padding;
@@ -203,7 +234,7 @@ export function materializeNodeVariables(doc: GromaDoc, node: SceneNode): SceneN
   }
   const fontSizeId = bindings.fontSize;
   if (fontSizeId) {
-    const value = variableValue(doc, fontSizeId);
+    const value = resolve(fontSizeId);
     if (typeof value === 'number' && Number.isFinite(value) && value > 0 && next.fontSize !== undefined) {
       const fontSize = Math.round(value);
       if (next.fontSize !== fontSize) next = { ...next, fontSize };
@@ -211,7 +242,7 @@ export function materializeNodeVariables(doc: GromaDoc, node: SceneNode): SceneN
   }
   const opacityId = bindings.opacity;
   if (opacityId) {
-    const value = variableValue(doc, opacityId);
+    const value = resolve(opacityId);
     if (typeof value === 'number' && Number.isFinite(value)) {
       const opacity = Math.round(Math.min(100, Math.max(0, value))) / 100;
       if (next.opacity !== opacity) next = { ...next, opacity };
@@ -219,12 +250,12 @@ export function materializeNodeVariables(doc: GromaDoc, node: SceneNode): SceneN
   }
   const textId = bindings.text;
   if (textId && next.type === 'text') {
-    const value = variableValue(doc, textId);
+    const value = resolve(textId);
     if (typeof value === 'string' && next.text !== value) next = { ...next, text: value };
   }
   const visibleId = bindings.visible;
   if (visibleId) {
-    const value = variableValue(doc, visibleId);
+    const value = resolve(visibleId);
     if (typeof value === 'boolean' && next.visible !== value) next = { ...next, visible: value };
   }
   return next;
@@ -252,7 +283,7 @@ export function materializeVariables(doc: GromaDoc, collectionId?: string): Mate
       ];
       if (!ids.some((id) => variableDependsOnCollection(doc, id, collectionId))) continue;
     }
-    const next = materializeNodeVariables(doc, node);
+    const next = materializeNodeVariables(doc, node, effectiveVariableModes(doc, node));
     if (JSON.stringify(next) !== JSON.stringify(node)) {
       beforeNodes[node.id] = node;
       afterNodes[node.id] = next;
@@ -264,6 +295,24 @@ export function materializeVariables(doc: GromaDoc, collectionId?: string): Mate
     beforeNodes,
     afterNodes,
   };
+}
+
+/** 删除集合后清掉画板级 Mode 覆盖，避免留下悬空集合 id。 */
+export function stripVariableModes(doc: GromaDoc, removedCollectionIds: Set<string>): GromaDoc {
+  if (removedCollectionIds.size === 0) return doc;
+  let changed = false;
+  const nodes = { ...doc.nodes };
+  for (const node of Object.values(doc.nodes)) {
+    if (!node.variableModes) continue;
+    const kept = Object.entries(node.variableModes).filter(([collectionId]) => !removedCollectionIds.has(collectionId));
+    if (kept.length === Object.keys(node.variableModes).length) continue;
+    changed = true;
+    nodes[node.id] = {
+      ...node,
+      variableModes: kept.length ? Object.fromEntries(kept) : undefined,
+    };
+  }
+  return changed ? { ...doc, nodes } : doc;
 }
 
 /** 删除变量/集合前清掉节点绑定与其它变量对它们的引用，避免留下悬空 id。 */

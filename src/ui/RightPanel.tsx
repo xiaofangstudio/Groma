@@ -45,7 +45,7 @@ import { libraryComponents, variantFacets, variantLabel, variantMatchesFacet, va
 import { componentSourceState, componentTransferIssues, type ComponentSourceState } from '../core/library';
 import { ancestorInstance, instancePath, overrideLabels } from '../core/instance';
 import { componentPropertyOwner, instancePropertyValue, propertiesForInstance } from '../core/componentProperties';
-import { activeModeId, canBindVariable, VARIABLE_PROP_LABEL, variableBindingProps, variableById, variableCollections, variableTypeLabel, variableValue, type VariableProp } from '../core/variables';
+import { activeModeId, canBindVariable, effectiveVariableModes, VARIABLE_PROP_LABEL, variableBindingProps, variableById, variableCollections, variableTypeLabel, variableValue, type VariableProp } from '../core/variables';
 import { cornerRadiiOf, type CornerRadii } from '../core/corners';
 import { addFill, fillLabel, moveFill, removeFill, toggleFillVisible, updateFill } from '../core/fills';
 import {
@@ -4335,6 +4335,41 @@ function ConstraintsSection({ node }: { node: SceneNode }) {
   );
 }
 
+function FrameVariableModes({ node }: { node: SceneNode }) {
+  const s = useEditor();
+  const collections = variableCollections(s.doc).filter((collection) => collection.modes.length > 1);
+  if (collections.length === 0) return null;
+  const parent = node.parentId ? s.doc.nodes[node.parentId] : undefined;
+  const inherited = parent ? effectiveVariableModes(s.doc, parent) : {};
+  return (
+    <section className="ins-section">
+      <div className="ins-title-row">
+        <h3 className="ins-title">变量模式</h3>
+        <span className="type-chip">只影响本画板</span>
+      </div>
+      {collections.map((collection) => {
+        const local = node.variableModes?.[collection.id] ?? '';
+        const inheritedMode = inherited[collection.id] ?? activeModeId(s.doc, collection);
+        const inheritedName = collection.modes.find((mode) => mode.id === inheritedMode)?.name ?? '默认';
+        return (
+          <SelectField
+            key={collection.id}
+            label={collection.name}
+            value={local}
+            disabled={node.locked}
+            options={[
+              { value: '', label: `跟随上级 · ${inheritedName}` },
+              ...collection.modes.map((mode) => ({ value: mode.id, label: mode.name })),
+            ]}
+            onChange={(value) => editor.setNodeVariableMode(node.id, collection.id, value || null)}
+          />
+        );
+      })}
+      <p className="ins-note">子层继承最近的画板覆盖；全局切换模式不会改动已覆盖的画板。</p>
+    </section>
+  );
+}
+
 function FrameInspector({ node }: { node: SceneNode }) {
   return (
     <>
@@ -4383,6 +4418,7 @@ function FrameInspector({ node }: { node: SceneNode }) {
       </section>
 
       <ComponentSection key={node.id} node={node} />
+      <FrameVariableModes node={node} />
       <PrototypeSection node={node} />
 
       <section className="ins-section corner-radius-section">

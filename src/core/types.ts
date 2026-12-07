@@ -543,6 +543,8 @@ export interface SceneNode {
   styleRefs?: StyleRefs;
   /** 变量绑定；切换 Mode 时刷新已绑定的字面值。 */
   variableBindings?: VariableBindings;
+  /** 画板级变量 Mode 覆盖：键为集合 id，值为 Mode id；子层继承最近的覆盖。 */
+  variableModes?: Record<string, string>;
   /** 渐变停止点颜色绑定：键是 PaintStop.id，值是颜色变量 id。 */
   gradientStopBindings?: Record<string, string>;
   /** 形状蒙版：该节点定义同父级中位于其上方的兄弟图层裁切区域。 */
