@@ -9081,6 +9081,66 @@ select:focus-visible {
   color: var(--ink);
 }
 
+.responsive-custom {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--fs-11);
+  color: var(--ink-2);
+  background: var(--surface-2);
+}
+
+.responsive-custom input {
+  width: 112px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.responsive-custom input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.responsive-custom button {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.responsive-custom button:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.responsive-custom button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.responsive-custom .responsive-clear {
+  margin-left: auto;
+  color: var(--ink-2);
+}
+
+.responsive-times {
+  color: var(--ink-3, var(--ink-2));
+}
+
 .responsive-grid {
   flex: 1 1 auto;
   min-height: 0;

@@ -24,6 +24,18 @@ export function ResponsivePreview({ frameId, onClose }: Props) {
   const [items, setItems] = useState<Preview[]>([]);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [draftWidth, setDraftWidth] = useState('');
+  const [draftHeight, setDraftHeight] = useState('');
+  const [custom, setCustom] = useState<{ width: number; height: number } | null>(null);
+  const customWidth = Math.round(Number(draftWidth));
+  const customHeight = Math.round(Number(draftHeight));
+  const customValid =
+    Number.isFinite(customWidth) &&
+    Number.isFinite(customHeight) &&
+    customWidth >= 240 &&
+    customWidth <= 4096 &&
+    customHeight >= 240 &&
+    customHeight <= 4096;
 
   useEffect(() => {
     let alive = true;
@@ -33,7 +45,11 @@ export function ResponsivePreview({ frameId, onClose }: Props) {
     const originalWidth = Math.round(frame?.w ?? 390);
     const originalHeight = Math.round(frame?.h ?? 844);
     const seen = new Set<string>();
-    const sizes = [...RESPONSIVE_SIZES, { width: originalWidth, height: originalHeight, label: '原稿' }]
+    const sizes = [
+      ...RESPONSIVE_SIZES,
+      { width: originalWidth, height: originalHeight, label: '原稿' },
+      ...(custom ? [{ width: custom.width, height: custom.height, label: '自定义' }] : []),
+    ]
       .filter((size) => {
         const key = `${size.width}x${size.height}`;
         if (seen.has(key)) return false;
@@ -70,7 +86,7 @@ export function ResponsivePreview({ frameId, onClose }: Props) {
     return () => {
       alive = false;
     };
-  }, [frameId, s.doc]);
+  }, [frameId, s.doc, custom]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -95,12 +111,48 @@ export function ResponsivePreview({ frameId, onClose }: Props) {
         <header className="responsive-head">
           <div>
             <h2>响应式预览</h2>
-            <p>同一画板按 390 × 844、768 × 1024、1024 × 768 与当前宽高重排；宽度和高度上的约束、自动布局都会生效，只读，不改原稿。</p>
+            <p>同一画板按 390 × 844、768 × 1024、1024 × 768、当前宽高和自定义尺寸重排；宽度和高度上的约束、自动布局都会生效，只读，不改原稿。</p>
           </div>
           <button type="button" className="responsive-close" onClick={onClose} aria-label="关闭响应式预览">
             <IconClose size={15} />
           </button>
         </header>
+        <div className="responsive-custom">
+          <span>自定义尺寸</span>
+          <input
+            aria-label="自定义预览宽度"
+            inputMode="numeric"
+            placeholder="宽 240–4096"
+            value={draftWidth}
+            onChange={(event) => setDraftWidth(event.target.value.replace(/[^\d]/g, '').slice(0, 4))}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && customValid) setCustom({ width: customWidth, height: customHeight });
+            }}
+          />
+          <span className="responsive-times">×</span>
+          <input
+            aria-label="自定义预览高度"
+            inputMode="numeric"
+            placeholder="高 240–4096"
+            value={draftHeight}
+            onChange={(event) => setDraftHeight(event.target.value.replace(/[^\d]/g, '').slice(0, 4))}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && customValid) setCustom({ width: customWidth, height: customHeight });
+            }}
+          />
+          <button
+            type="button"
+            disabled={!customValid}
+            onClick={() => setCustom({ width: customWidth, height: customHeight })}
+          >
+            加一档
+          </button>
+          {custom ? (
+            <button type="button" className="responsive-clear" onClick={() => setCustom(null)}>
+              移除自定义
+            </button>
+          ) : null}
+        </div>
         {error ? (
           <div className="responsive-error">{error}</div>
         ) : busy ? (

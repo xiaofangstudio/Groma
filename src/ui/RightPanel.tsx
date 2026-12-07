@@ -4626,17 +4626,18 @@ function ConstraintsSection({ node }: { node: SceneNode }) {
   );
 }
 
-function FrameVariableModes({ node }: { node: SceneNode }) {
+function VariableModeOverrides({ node }: { node: SceneNode }) {
   const s = useEditor();
   const collections = variableCollections(s.doc).filter((collection) => collection.modes.length > 1);
   if (collections.length === 0) return null;
   const parent = node.parentId ? s.doc.nodes[node.parentId] : undefined;
   const inherited = parent ? effectiveVariableModes(s.doc, parent) : {};
+  const scope = node.componentOf ? '只影响本实例' : node.type === 'group' ? '只影响本组' : '只影响本画板';
   return (
     <section className="ins-section">
       <div className="ins-title-row">
         <h3 className="ins-title">变量模式</h3>
-        <span className="type-chip">只影响本画板</span>
+        <span className="type-chip">{scope}</span>
       </div>
       {collections.map((collection) => {
         const local = node.variableModes?.[collection.id] ?? '';
@@ -4656,7 +4657,7 @@ function FrameVariableModes({ node }: { node: SceneNode }) {
           />
         );
       })}
-      <p className="ins-note">子层继承最近的画板覆盖；全局切换模式不会改动已覆盖的画板。</p>
+      <p className="ins-note">子层继承最近的画板、分组或实例覆盖；全局切换模式不会改动已覆盖的层。</p>
     </section>
   );
 }
@@ -4709,7 +4710,7 @@ function FrameInspector({ node }: { node: SceneNode }) {
       </section>
 
       <ComponentSection key={node.id} node={node} />
-      <FrameVariableModes node={node} />
+      <VariableModeOverrides node={node} />
       <PrototypeSection node={node} />
 
       <section className="ins-section corner-radius-section">
@@ -6206,6 +6207,8 @@ function GroupInspector({ node }: { node: SceneNode }) {
       </section>
 
       <PrototypeSection node={node} />
+
+      <VariableModeOverrides node={node} />
 
       <AutoLayoutSection node={node} />
       <LayoutGridSection node={node} />
