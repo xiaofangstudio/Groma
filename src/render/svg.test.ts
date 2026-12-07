@@ -130,6 +130,24 @@ describe('SVG 导出', () => {
     expect(result?.svg).not.toContain('rx="12"');
   });
 
+  it('单边描边在平滑圆角处收口，不铺进曲线', () => {
+    const doc = createDoc('SVG 单边', 400, 300);
+    const page = doc.pages[0];
+    const frameId = doc.nodes[page.rootId].children[0];
+    const node = rectNode('rect-side', frameId);
+    node.cornerRadius = 12;
+    node.cornerSmoothing = 60;
+    node.strokes = [{
+      color: '#FFFFFF', opacity: 1, width: 4, dash: [], cap: 'butt', join: 'miter', align: 'center',
+      sides: { top: true, right: false, bottom: false, left: false },
+    }];
+    doc.nodes[node.id] = node;
+    doc.nodes[frameId].children = [node.id];
+
+    const result = renderFrameSvg(doc, frameId, true, 1);
+    expect(result?.svg).toMatch(/<line x1="39\.2" y1="30" x2="80\.8" y2="30"/);
+  });
+
   it('多填充按底层到顶层输出，隐藏层不进入 SVG', () => {
     const doc = createDoc('SVG 多填充', 400, 300);
     const page = doc.pages[0];

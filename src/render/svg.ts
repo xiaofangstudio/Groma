@@ -12,7 +12,7 @@ import { getAssetDataUrl } from '../io/images';
 import { hasImageAdjust, imageAdjustOf, imageAdjustTableValues } from '../core/imageAdjust';
 import { childStackIndices } from '../core/autoLayout';
 import { ellipseArcOf, ellipseArcPath } from '../core/ellipseArc';
-import { cornerPathData, cornerRadiiOf, cornerSmoothingOf, smoothedCornerPathData, type CornerRadii } from '../core/corners';
+import { cornerPathData, cornerRadiiOf, cornerSmoothingOf, smoothedCornerPathData, squircleRectCommands, type CornerRadii } from '../core/corners';
 import { alignedEllipseBox, alignedStrokeBox, strokeAlignOf } from '../core/strokeGeometry';
 import { canHaveStrokeSides, isPartialStroke, STROKE_SIDES, strokeSideInset, strokeSidesOf, strokeSideSegments, strokeSideWidth } from '../core/strokeSides';
 import { layoutText, renderLines, textFontSize, textMeasure, verticalTrimInset } from '../core/textLayout';
@@ -184,6 +184,38 @@ function hasAlignedStroke(node: SceneNode): boolean {
   return Boolean(stroke && stroke.width > 0 && stroke.opacity > 0 && strokeAlignOf(stroke) !== 'center');
 }
 
+function smoothedSideMarkup(
+  node: SceneNode,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  smoothing: number,
+): Record<string, [number, number, number, number]> {
+  const stroke = node.strokes?.[0];
+  if (!stroke) return {};
+  const box = alignedStrokeBox(node, x, y, w, h, 1, stroke);
+  const commands = squircleRectCommands(box.x, box.y, box.w, box.h, box.radii, smoothing);
+  let last: { x: number; y: number } | null = null;
+  const out: Record<string, [number, number, number, number]> = {};
+  for (const command of commands) {
+    if (command.type === 'M') {
+      last = { x: command.x, y: command.y };
+    } else if (command.type === 'L' && last) {
+      const midX: number = (last.x + command.x) / 2;
+      const midY: number = (last.y + command.y) / 2;
+      const side = Math.abs(last.y - command.y) < 1e-6
+        ? (midY <= box.y + 1 ? 'top' : 'bottom')
+        : (midX <= box.x + 1 ? 'left' : 'right');
+      out[side] = [last.x, last.y, command.x, command.y];
+      last = { x: command.x, y: command.y };
+    } else if (command.type === 'C') {
+      last = { x: command.x, y: command.y };
+    }
+  }
+  return out;
+}
+
 /** 单边描边：按边输出 line，和整圈描边共用颜色/虚线/端点，每边可单独覆盖线宽。 */
 function partialStrokeMarkup(node: SceneNode, x: number, y: number, w: number, h: number): string {
   const stroke = node.strokes?.[0];
@@ -191,12 +223,19 @@ function partialStrokeMarkup(node: SceneNode, x: number, y: number, w: number, h
   const sides = strokeSidesOf(stroke);
   const baseAttrs = strokeAttrs(node);
   const lines: string[] = [];
+  const smoothing = cornerSmoothingOf(node);
+  const smoothed = smoothing > 0 ? smoothedSideMarkup(node, x, y, w, h, smoothing) : {};
   for (const side of STROKE_SIDES) {
     if (!sides[side]) continue;
     const width = strokeSideWidth(stroke, side);
     if (width <= 0) continue;
-    const inset = strokeSideInset(stroke, width);
     const attrs = baseAttrs.replace(/stroke-width="[^"]*"/, `stroke-width="${n(width)}"`);
+    const segment = smoothed[side];
+    if (segment) {
+      lines.push(`<line x1="${n(segment[0])}" y1="${n(segment[1])}" x2="${n(segment[2])}" y2="${n(segment[3])}"${attrs} />`);
+      continue;
+    }
+    const inset = strokeSideInset(stroke, width);
     for (const [x1, y1, x2, y2] of strokeSideSegments(x, y, w, h, { top: false, right: false, bottom: false, left: false, [side]: true }, inset)) {
       lines.push(`<line x1="${n(x1)}" y1="${n(y1)}" x2="${n(x2)}" y2="${n(y2)}"${attrs} />`);
     }
