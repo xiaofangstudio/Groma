@@ -1909,8 +1909,76 @@ function formatCanvasMeasure(value: number): string {
   return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
 }
 
-function roundedBadge(
+function strokeSelectionOutline(
   ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  alpha = 1,
+) {
+  ctx.save();
+  ctx.setLineDash([]);
+  ctx.strokeStyle = 'rgba(255, 252, 242, 0.9)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(x, y, w, h);
+  ctx.strokeStyle = `rgba(242, 183, 5, ${alpha})`;
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(x, y, w, h);
+  ctx.restore();
+}
+
+function selectionHandle(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  width: number,
+  height: number,
+) {
+  ctx.save();
+  ctx.shadowColor = 'rgba(34, 28, 0, 0.16)';
+  ctx.shadowBlur = 2;
+  ctx.shadowOffsetY = 1;
+  ctx.fillStyle = '#FFFFFF';
+  ctx.strokeStyle = '#B78100';
+  ctx.lineWidth = 1.25;
+  if (typeof ctx.roundRect === 'function') {
+    ctx.beginPath();
+    ctx.roundRect(cx - width / 2, cy - height / 2, width, height, 1.5);
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.stroke();
+  } else {
+    ctx.fillRect(cx - width / 2, cy - height / 2, width, height);
+    ctx.shadowColor = 'transparent';
+    ctx.strokeRect(cx - width / 2 + 0.5, cy - height / 2 + 0.5, width - 1, height - 1);
+  }
+  ctx.restore();
+}
+
+function selectionCircleHandle(ctx: CanvasRenderingContext2D, cx: number, cy: number, radius: number) {
+  ctx.save();
+  ctx.shadowColor = 'rgba(34, 28, 0, 0.16)';
+  ctx.shadowBlur = 2;
+  ctx.shadowOffsetY = 1;
+  ctx.fillStyle = '#FFFFFF';
+  ctx.strokeStyle = '#B78100';
+  ctx.lineWidth = 1.25;
+  if (typeof ctx.arc === 'function') {
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.stroke();
+  } else {
+    ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
+    ctx.shadowColor = 'transparent';
+    ctx.strokeRect(cx - radius + 0.5, cy - radius + 0.5, radius * 2 - 1, radius * 2 - 1);
+  }
+  ctx.restore();
+}
+
+function roundedBadge(  ctx: CanvasRenderingContext2D,
   text: string,
   cx: number,
   top: number,
@@ -2079,8 +2147,6 @@ function drawSelection(
   if (nodes.length === 0) return;
 
   ctx.save();
-  ctx.strokeStyle = '#F2B705';
-  ctx.lineWidth = 1.5;
   ctx.setLineDash([]);
   for (const node of nodes) {
     const r = absoluteRect(doc, node.id);
@@ -2092,7 +2158,14 @@ function drawSelection(
     ctx.save();
     ctx.translate(cx, cy);
     if (node.rotation) ctx.rotate((node.rotation * Math.PI) / 180);
-    ctx.strokeRect(-r.w * pivot.x * v.scale - 0.5, -r.h * pivot.y * v.scale - 0.5, w, h);
+    strokeSelectionOutline(
+      ctx,
+      -r.w * pivot.x * v.scale - 0.5,
+      -r.h * pivot.y * v.scale - 0.5,
+      w,
+      h,
+      nodes.length > 1 ? 0.86 : 1,
+    );
     ctx.restore();
   }
 
@@ -2103,51 +2176,36 @@ function drawSelection(
     const w = r.w * v.scale;
     const h = r.h * v.scale;
     const pivot = rotationPivot(nodes[0]);
+    const locked = nodes[0].locked;
     const cx = x + w * pivot.x;
     const cy = y + h * pivot.y;
-    const hs = 8;
     const left = -pivot.x * w;
     const top = -pivot.y * h;
     const right = (1 - pivot.x) * w;
     const bottom = (1 - pivot.y) * h;
-    const corners: Array<[number, number]> = [
-      [left, top],
-      [right, top],
-      [left, bottom],
-      [right, bottom],
-      [0, top],
-      [right, 0],
-      [0, bottom],
-      [left, 0],
+    const handles: Array<{ x: number; y: number; w: number; h: number }> = [
+      { x: left, y: top, w: 7, h: 7 },
+      { x: right, y: top, w: 7, h: 7 },
+      { x: left, y: bottom, w: 7, h: 7 },
+      { x: right, y: bottom, w: 7, h: 7 },
+      { x: 0, y: top, w: 11, h: 4 },
+      { x: right, y: 0, w: 4, h: 11 },
+      { x: 0, y: bottom, w: 11, h: 4 },
+      { x: left, y: 0, w: 4, h: 11 },
     ];
     ctx.save();
     ctx.translate(cx, cy);
     if (nodes[0].rotation) ctx.rotate((nodes[0].rotation * Math.PI) / 180);
-    for (const [hx, hy] of corners) {
-      ctx.fillStyle = '#FFFFFF';
-      ctx.strokeStyle = 'rgba(34, 28, 0, 0.86)';
-      ctx.lineWidth = 1;
-      ctx.fillRect(hx - hs / 2, hy - hs / 2, hs, hs);
-      ctx.strokeRect(hx - hs / 2 + 0.5, hy - hs / 2 + 0.5, hs - 1, hs - 1);
+    if (!locked) {
+      for (const handle of handles) selectionHandle(ctx, handle.x, handle.y, handle.w, handle.h);
     }
     // 左上角圆角手柄：白底墨环小圆点，拖它直接改圆角。
-    if (supportsCornerRadiusHandle(nodes[0])) {
+    if (!locked && supportsCornerRadiusHandle(nodes[0])) {
       const inset = Math.min(11, w / 3, h / 3);
-      ctx.fillStyle = '#FFFFFF';
-      ctx.strokeStyle = 'rgba(34, 28, 0, 0.86)';
-      ctx.lineWidth = 1.2;
-      if (typeof ctx.arc === 'function') {
-        ctx.beginPath();
-        ctx.arc(left + inset, top + inset, 4.5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      } else {
-        ctx.fillRect(left + inset - 4, top + inset - 4, 8, 8);
-        ctx.strokeRect(left + inset - 4, top + inset - 4, 8, 8);
-      }
+      selectionCircleHandle(ctx, left + inset, top + inset, 4.5);
     }
     // 椭圆弧起止点手柄：拖起点改起始角并保持终点，拖终点改扫过角。
-    if (nodes[0].type === 'ellipse') {
+    if (!locked && nodes[0].type === 'ellipse') {
       const arc = ellipseArcOf(nodes[0]);
       if (!isFullEllipse(arc)) {
         const rx = w / 2;
@@ -2158,38 +2216,74 @@ function drawSelection(
           const rad = (degree * Math.PI) / 180;
           const hx = lcx + rx * Math.cos(rad);
           const hy = lcy + ry * Math.sin(rad);
-          ctx.beginPath();
-          ctx.arc(hx, hy, 4.5, 0, Math.PI * 2);
-          ctx.fillStyle = '#FFFFFF';
-          ctx.fill();
-          ctx.strokeStyle = 'rgba(34, 28, 0, 0.86)';
-          ctx.lineWidth = 1.2;
-          ctx.stroke();
+          selectionCircleHandle(ctx, hx, hy, 4.5);
         }
       }
+    }
+    // 顶部旋转手柄：短引线 + 圆钮，拖动与四角外侧环带共用旋转逻辑。
+    if (!locked) {
+      const knobY = top - 21;
+      ctx.strokeStyle = '#F2B705';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(0, top);
+      ctx.lineTo(0, knobY + 6);
+      ctx.stroke();
+      selectionCircleHandle(ctx, 0, knobY, 6);
+      ctx.save();
+      ctx.fillStyle = '#8A6400';
+      ctx.font = '700 8px Inter, "Segoe UI Symbol", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('↻', 0, knobY + 0.5);
+      ctx.restore();
     }
     ctx.restore();
   } else {
     const bounds = selectionBounds(doc, selectedIds);
     if (bounds) {
-      ctx.strokeStyle = 'rgba(242, 183, 5, 0.55)';
-      ctx.lineWidth = 1;
-      ctx.setLineDash([4, 3]);
+      ctx.save();
+      ctx.setLineDash([6, 4]);
+      ctx.strokeStyle = 'rgba(255, 252, 242, 0.9)';
+      ctx.lineWidth = 2.5;
       ctx.strokeRect(
         bounds.x * v.scale + v.x - 0.5,
         bounds.y * v.scale + v.y - 0.5,
         bounds.w * v.scale + 1,
         bounds.h * v.scale + 1,
       );
+      ctx.strokeStyle = 'rgba(242, 183, 5, 0.78)';
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(
+        bounds.x * v.scale + v.x - 0.5,
+        bounds.y * v.scale + v.y - 0.5,
+        bounds.w * v.scale + 1,
+        bounds.h * v.scale + 1,
+      );
+      ctx.restore();
+      roundedBadge(
+        ctx,
+        `${formatCanvasMeasure(bounds.w)} × ${formatCanvasMeasure(bounds.h)}`,
+        (bounds.x + bounds.w / 2) * v.scale + v.x,
+        (bounds.y + bounds.h) * v.scale + v.y + 7,
+        '#FFFCF2',
+        '#221C00',
+        'rgba(34, 28, 0, 0.22)',
+      );
     }
   }
   if (nodes.length === 1) {
     const r = absoluteRect(doc, nodes[0].id);
+    const pivot = rotationPivot(nodes[0]);
+    const angle = ((nodes[0].rotation ?? 0) * Math.PI) / 180;
+    const localBottom = (1 - pivot.y) * r.h;
+    const bottomX = r.x + r.w * pivot.x - localBottom * Math.sin(angle);
+    const bottomY = r.y + r.h * pivot.y + localBottom * Math.cos(angle);
     roundedBadge(
       ctx,
       `${formatCanvasMeasure(r.w)} × ${formatCanvasMeasure(r.h)}`,
-      (r.x + r.w / 2) * v.scale + v.x,
-      (r.y + r.h) * v.scale + v.y + 7,
+      bottomX * v.scale + v.x,
+      bottomY * v.scale + v.y + 7,
       '#FFFCF2',
       '#221C00',
       'rgba(34, 28, 0, 0.22)',

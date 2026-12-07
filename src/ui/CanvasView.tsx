@@ -1414,6 +1414,11 @@ export function CanvasView() {
     const outside =
       lx < -geometry.left - 1 || lx > geometry.right + 1 || ly < -geometry.top - 1 || ly > geometry.bottom + 1;
     if (!outside) return null;
+    const knob = {
+      x: geometry.center.x + (geometry.top + 21) * geometry.sin,
+      y: geometry.center.y - (geometry.top + 21) * geometry.cos,
+    };
+    if (Math.hypot(point.x - knob.x, point.y - knob.y) <= 10) return geometry;
     for (const corner of geometry.corners) {
       const distance = Math.hypot(point.x - corner.x, point.y - corner.y);
       if (distance >= 6 && distance <= 26) return geometry;
