@@ -54,6 +54,7 @@ import { linearGradientOffsetAt, linearGradientPoint, moveLinearGradient, setGra
 import { vectorActionEligibility, type BooleanOp } from '../core/boolean';
 import { copySelectionPng, copySelectionSvg } from './copyExport';
 import { spacingHints, type SpacingHint } from '../core/spacing';
+import { multiResizeEligible, scaleSelectionRects } from '../core/selectionResize';
 
 type Handle = 'tl' | 'tr' | 'bl' | 'br' | 't' | 'r' | 'b' | 'l';
 
@@ -286,6 +287,23 @@ interface ResizeDrag {
   snapTargets: Rect[];
 }
 
+interface MultiResizeItem {
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  parentAbs: { x: number; y: number };
+}
+
+interface MultiResizeDrag {
+  pointerId: number;
+  handle: Handle;
+  bounds: Rect;
+  items: MultiResizeItem[];
+  snapTargets: Rect[];
+}
+
 interface CornerRadiusDrag {
   pointerId: number;
   id: string;
@@ -471,6 +489,7 @@ export function CanvasView() {
   const moveRef = useRef<MoveDrag | null>(null);
   const layoutReorderRef = useRef<LayoutReorderDrag | null>(null);
   const resizeRef = useRef<ResizeDrag | null>(null);
+  const multiResizeRef = useRef<MultiResizeDrag | null>(null);
   const scaleRef = useRef<ScaleDrag | null>(null);
   const cornerRadiusRef = useRef<CornerRadiusDrag | null>(null);
   const arcRef = useRef<ArcHandleDrag | null>(null);
@@ -1264,7 +1283,33 @@ export function CanvasView() {
 
   function handleAt(worldX: number, worldY: number): Handle | null {
     const current = getState();
-    if (current.selectedIds.length !== 1) return null;
+    if (current.selectedIds.length === 0) return null;
+    if (current.selectedIds.length > 1) {
+      if (!multiResizeEligible(current.doc, current.selectedIds)) return null;
+      const bounds = selectionBounds(current.doc, current.selectedIds);
+      if (!bounds) return null;
+      const v = current.viewport;
+      const x = bounds.x * v.scale + v.x;
+      const y = bounds.y * v.scale + v.y;
+      const w = bounds.w * v.scale;
+      const h = bounds.h * v.scale;
+      const handles: Array<[Handle, number, number]> = [
+        ['tl', x, y],
+        ['tr', x + w, y],
+        ['bl', x, y + h],
+        ['br', x + w, y + h],
+        ['t', x + w / 2, y],
+        ['r', x + w, y + h / 2],
+        ['b', x + w / 2, y + h],
+        ['l', x, y + h / 2],
+      ];
+      const sx = worldX * v.scale + v.x;
+      const sy = worldY * v.scale + v.y;
+      for (const [name, hx, hy] of handles) {
+        if (Math.abs(sx - hx) <= 7 && Math.abs(sy - hy) <= 7) return name;
+      }
+      return null;
+    }
     const sel = current.selectedIds[0];
     const node = current.doc.nodes[sel];
     if (!node || node.locked || node.type === 'group') return null;
@@ -2160,6 +2205,36 @@ export function CanvasView() {
         e.currentTarget.setPointerCapture(e.pointerId);
         return;
       }
+      if (handle) {
+        const ids = current.selectedIds;
+        const bounds = selectionBounds(current.doc, ids);
+        if (!bounds) return;
+        const items: MultiResizeItem[] = [];
+        for (const id of ids) {
+          const node = current.doc.nodes[id];
+          if (!node) continue;
+          items.push({
+            id,
+            ...absoluteRect(current.doc, id),
+            parentAbs: absolutePosition(current.doc, node.parentId ?? root.id),
+          });
+        }
+        if (items.length < 2) return;
+        multiResizeRef.current = {
+          pointerId: e.pointerId,
+          handle,
+          bounds,
+          items,
+          snapTargets: collectSnapTargets(current.doc, statePage, ids),
+        };
+        setHoverGuideIndex(null);
+        editor.beginTransaction(ids);
+        setInteracting(true);
+        setDragSnapHint(true);
+        clearSnapGuides();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        return;
+      }
 
       const guide = guideAt(p, current);
       if (guide) {
@@ -2700,6 +2775,90 @@ export function CanvasView() {
       return;
     }
 
+    const multiResize = multiResizeRef.current;
+    if (multiResize && multiResize.pointerId === e.pointerId) {
+      const horizontal = multiResize.handle.includes('l') || multiResize.handle.includes('r');
+      const vertical = multiResize.handle.includes('t') || multiResize.handle.includes('b');
+      let { x, y, w, h } = multiResize.bounds;
+      if (horizontal) {
+        if (multiResize.handle.includes('l')) {
+          const nx = Math.min(world.x, x + w - 1);
+          w = x + w - nx;
+          x = nx;
+        } else {
+          w = Math.max(1, world.x - x);
+        }
+      }
+      if (vertical) {
+        if (multiResize.handle.includes('t')) {
+          const ny = Math.min(world.y, y + h - 1);
+          h = y + h - ny;
+          y = ny;
+        } else {
+          h = Math.max(1, world.y - y);
+        }
+      }
+      if (horizontal && vertical) {
+        const snap = snapResizeRect(
+          { x, y, w, h },
+          multiResize.handle.includes('l') ? 'left' : 'right',
+          multiResize.handle.includes('t') ? 'top' : 'bottom',
+          multiResize.snapTargets,
+          SNAP_PX / current.viewport.scale,
+          e.altKey,
+          pageGuides(current),
+        );
+        x = snap.rect.x;
+        y = snap.rect.y;
+        w = snap.rect.w;
+        h = snap.rect.h;
+        showSnapGuides(snap.guides);
+      } else {
+        const edge = horizontal
+          ? multiResize.handle.includes('l') ? 'left' : 'right'
+          : multiResize.handle.includes('t') ? 'top' : 'bottom';
+        const snap = snapResizeEdge(
+          { x, y, w, h },
+          edge,
+          multiResize.snapTargets,
+          SNAP_PX / current.viewport.scale,
+          e.altKey,
+          pageGuides(current),
+        );
+        x = snap.rect.x;
+        y = snap.rect.y;
+        w = snap.rect.w;
+        h = snap.rect.h;
+        showSnapGuides(snap.guides);
+      }
+      if (e.shiftKey && multiResize.bounds.w > 0 && multiResize.bounds.h > 0) {
+        const ratio = multiResize.bounds.w / multiResize.bounds.h;
+        const widthChange = Math.abs(w / multiResize.bounds.w - 1);
+        const heightChange = Math.abs(h / multiResize.bounds.h - 1);
+        if (widthChange >= heightChange) h = Math.max(1, w / ratio);
+        else w = Math.max(1, h * ratio);
+        if (multiResize.handle.includes('l')) x = multiResize.bounds.x + multiResize.bounds.w - w;
+        if (multiResize.handle.includes('t')) y = multiResize.bounds.y + multiResize.bounds.h - h;
+      }
+      const source = new Map(multiResize.items.map((item) => [item.id, item]));
+      const scaled = scaleSelectionRects(multiResize.items, multiResize.bounds, { x, y, w, h });
+      editor.updateManySilent(
+        scaled.map((item) => {
+          const origin = source.get(item.id);
+          return {
+            id: item.id,
+            patch: {
+              x: Math.round(item.x - (origin?.parentAbs.x ?? 0)),
+              y: Math.round(item.y - (origin?.parentAbs.y ?? 0)),
+              w: Math.max(1, Math.round(item.w)),
+              h: Math.max(1, Math.round(item.h)),
+            },
+          };
+        }),
+      );
+      return;
+    }
+
     const resize = resizeRef.current;
     if (resize && resize.pointerId === e.pointerId) {
       const horizontal = resize.handle.includes('l') || resize.handle.includes('r');
@@ -2977,6 +3136,18 @@ export function CanvasView() {
       return;
     }
 
+    if (multiResizeRef.current?.pointerId === e.pointerId) {
+      multiResizeRef.current = null;
+      editor.endTransaction();
+      setInteracting(false);
+      setDragSnapHint(false);
+      clearSnapGuides();
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+      return;
+    }
+
     if (resizeRef.current?.pointerId === e.pointerId) {
       resizeRef.current = null;
       editor.endTransaction();
@@ -3175,6 +3346,11 @@ export function CanvasView() {
     }
     if (resizeRef.current) {
       resizeRef.current = null;
+      setInteracting(false);
+      editor.cancelTransaction();
+    }
+    if (multiResizeRef.current) {
+      multiResizeRef.current = null;
       setInteracting(false);
       editor.cancelTransaction();
     }

@@ -21,6 +21,7 @@ import { alignedEllipseBox, alignedStrokeBox } from '../core/strokeGeometry';
 import { canHaveStrokeSides, isPartialStroke, STROKE_SIDES, strokeSideInset, strokeSidesOf, strokeSideSegments, strokeSideWidth } from '../core/strokeSides';
 import { layoutText, listPrefix, renderLines, textFontSize, textMeasure, verticalTrimInset } from '../core/textLayout';
 import { ellipseArcOf, isFullEllipse, traceEllipseArc } from '../core/ellipseArc';
+import { multiResizeEligible } from '../core/selectionResize';
 
 export const RULER = 20;
 
@@ -2261,6 +2262,24 @@ function drawSelection(
         bounds.h * v.scale + 1,
       );
       ctx.restore();
+      // 多选外接框上的缩放手柄只在所有子项都能安全整体缩放时出现，避免画出来拖不动。
+      if (multiResizeEligible(doc, selectedIds)) {
+        const x = bounds.x * v.scale + v.x;
+        const y = bounds.y * v.scale + v.y;
+        const w = bounds.w * v.scale;
+        const h = bounds.h * v.scale;
+        const handles: Array<{ x: number; y: number; w: number; h: number }> = [
+          { x, y, w: 7, h: 7 },
+          { x: x + w, y, w: 7, h: 7 },
+          { x, y: y + h, w: 7, h: 7 },
+          { x: x + w, y: y + h, w: 7, h: 7 },
+          { x: x + w / 2, y, w: 11, h: 4 },
+          { x: x + w, y: y + h / 2, w: 4, h: 11 },
+          { x: x + w / 2, y: y + h, w: 11, h: 4 },
+          { x, y: y + h / 2, w: 4, h: 11 },
+        ];
+        for (const handle of handles) selectionHandle(ctx, handle.x, handle.y, handle.w, handle.h);
+      }
       roundedBadge(
         ctx,
         `${formatCanvasMeasure(bounds.w)} × ${formatCanvasMeasure(bounds.h)}`,
