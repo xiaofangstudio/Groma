@@ -8,6 +8,7 @@ import { imageCropOf } from '../core/image';
 import { imageFillBox } from '../core/imageFill';
 import { getAssetDataUrl } from '../io/images';
 import { imageAdjustCss } from '../core/imageAdjust';
+import { isPartialStroke, STROKE_SIDES, strokeSideWidth, strokeSidesOf } from '../core/strokeSides';
 import { renderNodeSvg } from './svg';
 import { layoutText, renderLines, textFontSize } from '../core/textLayout';
 import { buildPresentationHtml, type DeviceFrameId } from '../io/deviceFrame';
@@ -126,6 +127,21 @@ function radiusStyle(node: SceneNode): string {
     : '';
 }
 
+/** 描边转 CSS 边框；逐边描边用四条 border-*，缺边显式透明。 */
+function strokeCss(node: SceneNode): string {
+  const stroke = node.strokes?.[0];
+  if (!stroke || node.type === 'text' || node.type === 'path' || node.type === 'boolean' || stroke.width <= 0 || stroke.opacity <= 0) return '';
+  const color = rgba(stroke.color, stroke.opacity);
+  if (!isPartialStroke(stroke)) return `border:${num(stroke.width)}px solid ${color};`;
+  const sides = strokeSidesOf(stroke);
+  return STROKE_SIDES.map((side) => {
+    const width = sides[side] ? strokeSideWidth(stroke, side) : 0;
+    return width > 0
+      ? `border-${side}:${num(width)}px solid ${color};`
+      : `border-${side}:0 solid transparent;`;
+  }).join('');
+}
+
 /** 超椭圆裁剪：只在叶子或自身需要裁剪子层的节点上使用，避免误裁溢出的子层。 */
 function squircleClipStyle(node: SceneNode): string {
   const smoothing = cornerSmoothingOf(node);
@@ -191,7 +207,7 @@ function nodeMarkup(doc: GromaDoc, node: SceneNode, rootX: number, rootY: number
   const transforms = [node.rotation ? `rotate(${num(node.rotation)}deg)` : '', flipX === 1 && flipY === 1 ? '' : `scale(${flipX},${flipY})`].filter(Boolean).join(' ');
   const pivot = rotationPivot(node);
   const origin = `${num(pivot.x * 100)}% ${num(pivot.y * 100)}%`;
-  const common = `position:absolute;left:${num(left)}px;top:${num(top)}px;width:${num(node.w)}px;height:${num(node.h)}px;opacity:${num(node.opacity)};${radiusStyle(node)}${squircleClipStyle(node)}${effectBoxShadow(node)}${effectBackdrop(node)}${effectFilter(node)}${blendStyle(node)}${transforms ? `transform:${transforms};transform-origin:${origin};` : ''}`;
+  const common = `position:absolute;left:${num(left)}px;top:${num(top)}px;width:${num(node.w)}px;height:${num(node.h)}px;opacity:${num(node.opacity)};${radiusStyle(node)}${squircleClipStyle(node)}${strokeCss(node)}${effectBoxShadow(node)}${effectBackdrop(node)}${effectFilter(node)}${blendStyle(node)}${transforms ? `transform:${transforms};transform-origin:${origin};` : ''}`;
   if (node.type === 'text') {
     return textMarkup(node, common);
   }

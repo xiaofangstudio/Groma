@@ -68,6 +68,22 @@ describe('HTML 导出', () => {
     expect(result?.html).not.toContain('mix-blend-mode:pass-through');
   });
 
+  it('描边输出 CSS 边框，逐边描边缺边透明', () => {
+    const doc = createDoc('HTML 描边', 400, 300);
+    const page = doc.pages[0];
+    const frameId = doc.nodes[page.rootId].children[0];
+    const node = rectNode('rect-border', frameId);
+    node.strokes = [{
+      color: '#111827', opacity: 0.5, width: 4, dash: [], cap: 'butt', join: 'miter', align: 'center',
+      sides: { top: true, right: false, bottom: false, left: false },
+    }];
+    doc.nodes[node.id] = node;
+    doc.nodes[frameId].children = [node.id];
+    const result = renderFrameHtml(doc, frameId);
+    expect(result?.html).toContain('border-top:4px solid rgba(17, 24, 39, 0.5)');
+    expect(result?.html).toContain('border-right:0 solid transparent');
+  });
+
   it('输出独立网页、尺寸、坐标、渐变与圆角', () => {
     const doc = createDoc('HTML 测试', 400, 300);
     const page = doc.pages[0];
