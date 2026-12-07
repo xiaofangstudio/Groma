@@ -3562,6 +3562,35 @@ function PrototypeSection({ node }: { node: SceneNode }) {
                     <div className="proto-branch" key={index}>
                       <div className="proto-branch-head">
                         <span>分支 {index + 1}</span>
+                        <span className="proto-branch-tools">
+                        <button
+                          type="button"
+                          className="proto-branch-move"
+                          aria-label={`上移分支 ${index + 1}`}
+                          title="上移，优先匹配"
+                          disabled={node.locked || index === 0}
+                          onClick={() => {
+                            const next = [...conditionBranches];
+                            [next[index - 1], next[index]] = [next[index], next[index - 1]];
+                            editor.setPrototypeOption(node.id, { conditionBranches: next });
+                          }}
+                        >
+                          ↑
+                        </button>
+                        <button
+                          type="button"
+                          className="proto-branch-move"
+                          aria-label={`下移分支 ${index + 1}`}
+                          title="下移，降低优先级"
+                          disabled={node.locked || index === conditionBranches.length - 1}
+                          onClick={() => {
+                            const next = [...conditionBranches];
+                            [next[index], next[index + 1]] = [next[index + 1], next[index]];
+                            editor.setPrototypeOption(node.id, { conditionBranches: next });
+                          }}
+                        >
+                          ↓
+                        </button>
                         <button
                           type="button"
                           className="proto-branch-remove"
@@ -3575,6 +3604,7 @@ function PrototypeSection({ node }: { node: SceneNode }) {
                         >
                           ×
                         </button>
+                        </span>
                       </div>
                       <label className="proto-target-row">
                         <span className="field-label">如果</span>

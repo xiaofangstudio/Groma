@@ -4,6 +4,7 @@ import { useEditor } from '../state/editor';
 import { preloadDocImages } from '../io/images';
 import { renderFramePng } from '../render/draw';
 import { RESPONSIVE_SIZES, responsiveDoc } from '../core/responsive';
+import { copyPng } from './clipboard';
 import { IconClose } from './icons';
 
 interface Preview {
@@ -27,6 +28,7 @@ export function ResponsivePreview({ frameId, onClose }: Props) {
   const [draftWidth, setDraftWidth] = useState('');
   const [draftHeight, setDraftHeight] = useState('');
   const [custom, setCustom] = useState<{ width: number; height: number } | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const customWidth = Math.round(Number(draftWidth));
   const customHeight = Math.round(Number(draftHeight));
   const customValid =
@@ -98,6 +100,21 @@ export function ResponsivePreview({ frameId, onClose }: Props) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
+
+  async function copyCard(item: Preview) {
+    const key = `${item.width}x${item.height}`;
+    setCopiedKey(null);
+    const doc = responsiveDoc(s.doc, frameId, item.width, item.height);
+    if (!doc) return;
+    const rendered = renderFramePng(doc, frameId, 1, false);
+    if (!rendered) {
+      setCopiedKey(`${key}:error`);
+      return;
+    }
+    const ok = await copyPng(rendered.dataUrl);
+    setCopiedKey(`${key}:${ok ? 'ok' : 'error'}`);
+    window.setTimeout(() => setCopiedKey(null), 4000);
+  }
 
   return createPortal(
     <div
@@ -171,13 +188,25 @@ export function ResponsivePreview({ frameId, onClose }: Props) {
                 <div className="responsive-meta">
                   <span>{item.width} × {item.height}</span>
                   <span>{item.original ? '当前工程尺寸' : '约束重排'}</span>
+                  <button
+                    type="button"
+                    className={`responsive-copy${copiedKey?.startsWith(`${item.width}x${item.height}:`) ? ' is-done' : ''}`}
+                    title={`复制 ${item.width} × ${item.height} 的 1× PNG 到剪贴板`}
+                    onClick={() => void copyCard(item)}
+                  >
+                    {copiedKey === `${item.width}x${item.height}:ok`
+                      ? '已复制'
+                      : copiedKey === `${item.width}x${item.height}:error`
+                        ? '复制失败'
+                        : '复制 PNG'}
+                  </button>
                 </div>
               </article>
             ))}
           </div>
         )}
         <footer className="responsive-foot">
-          <span>预览只在内存里生成，关闭即丢弃</span>
+          <span>预览只在内存里生成，关闭即丢弃 · 复制 PNG 按 1× 原尺寸</span>
           <span>Esc 关闭</span>
         </footer>
       </div>

@@ -3758,6 +3758,35 @@ body.is-scrubbing-number {
   letter-spacing: 0.04em;
 }
 
+.proto-branch-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.proto-branch-move {
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ink-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.proto-branch-move:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
+
+.proto-branch-move:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
 .proto-branch-remove {
   width: 20px;
   height: 20px;
@@ -9218,6 +9247,25 @@ select:focus-visible {
   font-size: var(--fs-10);
   color: var(--ink-muted);
   font-variant-numeric: tabular-nums;
+}
+
+.responsive-copy {
+  border: 0;
+  padding: 0 2px;
+  background: transparent;
+  color: var(--ink-muted);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.responsive-copy:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.responsive-copy.is-done {
+  color: var(--accent-ink, var(--ink));
 }
 
 .responsive-loading,

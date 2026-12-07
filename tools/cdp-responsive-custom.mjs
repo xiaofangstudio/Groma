@@ -73,11 +73,20 @@ async function main() {
   if (!added.ok) throw new Error('加一档不可用: ' + JSON.stringify(added));
   await sleep(2400);
 
+  const copied = await evaluate(`(() => {
+    const btn = document.querySelector('.responsive-copy');
+    if (!btn) return { ok: false };
+    btn.click();
+    return { ok: true, label: btn.textContent.trim() };
+  })()`);
+  await sleep(1400);
+
   const audit = await evaluate(`(() => {
     const cards = [...document.querySelectorAll('.responsive-card')];
     return {
       count: cards.length,
       heads: cards.map((el) => el.querySelector('.responsive-card-head')?.textContent?.trim() ?? ''),
+      copyLabels: cards.map((el) => el.querySelector('.responsive-copy')?.textContent?.trim() ?? ''),
       imgs: cards.map((el) => ({
         complete: el.querySelector('img')?.complete ?? false,
         w: el.querySelector('img')?.naturalWidth ?? 0,
@@ -86,7 +95,7 @@ async function main() {
       customRow: !!document.querySelector('.responsive-custom'),
     };
   })()`);
-  console.log('RESPONSIVE_CUSTOM', JSON.stringify(audit));
+  console.log('RESPONSIVE_CUSTOM', JSON.stringify(audit), 'CLICK', JSON.stringify(copied));
   ws.close();
 }
 main().catch((error) => { console.error(error); process.exit(1); });
