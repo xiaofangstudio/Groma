@@ -49,12 +49,9 @@ function classNameFor(node: SceneNode): string {
   return `.${slug || 'layer'}`;
 }
 
-/** 生成一段可直接粘贴的 CSS；定位相对父画板，尺寸/填充/描边/效果/文本属性都带上。 */
-export function nodeCss(doc: GromaDoc, nodeId: string): string {
+function cssBlock(doc: GromaDoc, nodeId: string, className: string, isRoot: boolean): string {
   const node = doc.nodes[nodeId];
   if (!node || node.type === 'page' || node.type === 'slice') return '';
-  const parent = node.parentId ? doc.nodes[node.parentId] : null;
-  const isRoot = !parent || parent.type === 'page';
   const lines: string[] = [];
   lines.push(`position: ${isRoot ? 'relative' : 'absolute'};`);
   if (!isRoot) {
@@ -120,5 +117,26 @@ export function nodeCss(doc: GromaDoc, nodeId: string): string {
     if (top && top.type === 'solid') lines.push(`color: ${rgba(top.color, top.opacity)};`);
     lines.push('white-space: pre-wrap;');
   }
-  return `${classNameFor(node)} {\n${lines.map((line) => `  ${line}`).join('\n')}\n}\n`;
+  return `${className} {\n${lines.map((line) => `  ${line}`).join('\n')}\n}\n`;
+}
+
+/** 生成可直接粘贴的 CSS；容器递归展开子层，子层类名带节点 id 尾巴避免同名冲突。 */
+export function nodeCss(doc: GromaDoc, nodeId: string): string {
+  const root = doc.nodes[nodeId];
+  if (!root || root.type === 'page' || root.type === 'slice') return '';
+  const out: string[] = [];
+  const walk = (id: string, className: string, isRoot: boolean) => {
+    const node = doc.nodes[id];
+    if (!node || node.type === 'page' || node.type === 'slice') return;
+    out.push(cssBlock(doc, id, className, isRoot));
+    for (const childId of node.children) {
+      const child = doc.nodes[childId];
+      if (!child || child.type === 'page' || child.type === 'slice') continue;
+      const base = classNameFor(child).slice(1);
+      const tail = child.id.replace(/[^a-zA-Z0-9_-]+/g, '').slice(-16);
+      walk(childId, `.${base}-${tail}`, false);
+    }
+  };
+  walk(root.id, classNameFor(root), !root.parentId || doc.nodes[root.parentId]?.type === 'page');
+  return out.join('\n');
 }

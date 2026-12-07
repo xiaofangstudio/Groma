@@ -72,4 +72,16 @@ describe('图层 CSS', () => {
     const doc = createDoc('CSS 空', 400, 300);
     expect(nodeCss(doc, doc.pages[0].rootId)).toBe('');
   });
+
+  it('容器递归输出子层，子层类名带 id 尾巴避免同名冲突', () => {
+    const doc = createDoc('CSS 递归', 400, 300);
+    const frameId = doc.nodes[doc.pages[0].rootId].children[0];
+    const child = card('card-child', frameId);
+    doc.nodes['card-child'] = child;
+    doc.nodes[frameId] = { ...doc.nodes[frameId], children: [...doc.nodes[frameId].children, 'card-child'] };
+    const css = nodeCss(doc, frameId);
+    expect(css).toContain('.品牌卡片-card-child');
+    expect(css).toContain('left: 20px;');
+    expect(css.match(/position: absolute;/g)?.length).toBe(1);
+  });
 });

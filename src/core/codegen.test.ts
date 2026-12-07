@@ -76,4 +76,37 @@ describe('图层代码生成', () => {
     expect(nodeSwiftUI(doc, doc.pages[0].rootId)).toBe('');
     expect(nodeCompose(doc, doc.pages[0].rootId)).toBe('');
   });
+
+  it('容器递归展开子层，子层保留自身 offset', () => {
+    const doc = createDoc('递归', 400, 300);
+    const frameId = doc.nodes[doc.pages[0].rootId].children[0];
+    const child = card('child-card', frameId);
+    const text: SceneNode = {
+      ...card('child-text', frameId),
+      type: 'text',
+      name: '说明文字',
+      x: 36,
+      y: 168,
+      w: 200,
+      h: 36,
+      text: '子层内容',
+      fontSize: 18,
+      fills: [{ type: 'solid', color: '#221C00', opacity: 1 }],
+      strokes: [],
+      effects: [],
+    };
+    doc.nodes['child-card'] = child;
+    doc.nodes['child-text'] = text;
+    doc.nodes[frameId] = {
+      ...doc.nodes[frameId],
+      children: [...doc.nodes[frameId].children, 'child-card', 'child-text'],
+    };
+    const swift = nodeSwiftUI(doc, frameId);
+    expect(swift).toContain('// Groma · 品牌卡片');
+    expect(swift).toContain('Text("子层内容")');
+    expect(swift).toContain('.offset(x: 36, y: 168)');
+    const compose = nodeCompose(doc, frameId);
+    expect(compose).toContain('text = "子层内容"');
+    expect(compose).toContain('.offset(x = 20.dp, y = 30.dp)');
+  });
 });

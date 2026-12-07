@@ -64,7 +64,14 @@ function escapeCompose(text: string): string {
   return text.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n');
 }
 
-/** 生成单图层 SwiftUI 片段；定位用 offset，父容器自行包 ZStack。 */
+function hasChildren(doc: GromaDoc, node: SceneNode): boolean {
+  return node.children.some((id) => {
+    const child = doc.nodes[id];
+    return Boolean(child && child.type !== 'page' && child.type !== 'slice');
+  });
+}
+
+/** 生成单图层 SwiftUI 片段；容器会递归展开子层，定位用 offset，父容器自行包 ZStack。 */
 export function nodeSwiftUI(doc: GromaDoc, nodeId: string): string {
   const node = doc.nodes[nodeId];
   if (!node || node.type === 'page' || node.type === 'slice') return '';
@@ -72,7 +79,10 @@ export function nodeSwiftUI(doc: GromaDoc, nodeId: string): string {
   lines.push(`// Groma · ${node.name} · ${round(node.w)} × ${round(node.h)}`);
   lines.push('ZStack(alignment: .topLeading) {');
   const indent = '  ';
+  const children = hasChildren(doc, node);
+  let hasBaseView = false;
   if (node.type === 'text') {
+    hasBaseView = true;
     lines.push(`${indent}Text("${escapeSwift(node.text ?? '')}")`);
     const weight = node.fontWeight ?? 400;
     const weightName = weight >= 700 ? '.bold' : weight >= 600 ? '.semibold' : weight >= 500 ? '.medium' : '.regular';
@@ -81,32 +91,51 @@ export function nodeSwiftUI(doc: GromaDoc, nodeId: string): string {
     lines.push(`${indent}  .multilineTextAlignment(.${node.align === 'center' ? 'center' : node.align === 'right' ? 'trailing' : 'leading'})`);
     lines.push(`${indent}  .frame(width: ${round(node.w)}, height: ${round(node.h)}, alignment: .topLeading)`);
   } else if (node.type === 'image') {
+    hasBaseView = true;
     lines.push(`${indent}Image("${escapeSwift(node.assetId ?? 'image')}")`);
     lines.push(`${indent}  .resizable()`);
     lines.push(`${indent}  .scaledToFill()`);
     lines.push(`${indent}  .frame(width: ${round(node.w)}, height: ${round(node.h)})`);
   } else {
-    lines.push(`${indent}${swiftShape(node)}`);
-    lines.push(`${indent}  .fill(${swiftColor(node)})`);
-    lines.push(`${indent}  .frame(width: ${round(node.w)}, height: ${round(node.h)})`);
+    const fills = visibleFills(node.fills);
+    if (fills.length > 0) {
+      hasBaseView = true;
+      lines.push(`${indent}${swiftShape(node)}`);
+      lines.push(`${indent}  .fill(${swiftColor(node)})`);
+      lines.push(`${indent}  .frame(width: ${round(node.w)}, height: ${round(node.h)})`);
+    }
   }
   const stroke = node.strokes?.[0];
   if (stroke && stroke.width > 0) {
+    if (!hasBaseView) {
+      lines.push(`${indent}Color.clear.frame(width: ${round(node.w)}, height: ${round(node.h)})`);
+      hasBaseView = true;
+    }
     const shape = node.type === 'text' ? 'Rectangle()' : swiftShape(node);
     const strokeColor = hexParts(stroke.color);
     if (strokeColor) {
       const color = `Color(red: ${round(strokeColor.r / 255)}, green: ${round(strokeColor.g / 255)}, blue: ${round(strokeColor.b / 255)})`;
-      lines.push(`${indent}  .overlay(${shape}.stroke(${color}.opacity(${round(stroke.opacity)}), lineWidth: ${round(stroke.width)}))`);
+      lines.push(`${indent}.overlay(${shape}.stroke(${color}.opacity(${round(stroke.opacity)}), lineWidth: ${round(stroke.width)}))`);
     }
   }
+  if (children) {
+    for (const childId of node.children) {
+      const child = doc.nodes[childId];
+      if (!child || child.type === 'page' || child.type === 'slice') continue;
+      const block = nodeSwiftUI(doc, childId).split('\n');
+      lines.push(...block.map((line) => `${indent}${line}`));
+    }
+  }
+  if (children) lines.push(`${indent}.frame(width: ${round(node.w)}, height: ${round(node.h)}, alignment: .topLeading)`);
+  if (children && node.clipContent) lines.push(`${indent}.clipped()`);
   const shadow = activeEffects(node).find((effect) => effect.type === 'drop-shadow');
   if (shadow) {
-    lines.push(`${indent}  .shadow(color: Color.black.opacity(${round(shadow.opacity * 0.35)}), radius: ${round(shadow.blur / 2)}, x: ${round(shadow.x)}, y: ${round(shadow.y)})`);
+    lines.push(`${indent}.shadow(color: Color.black.opacity(${round(shadow.opacity * 0.35)}), radius: ${round(shadow.blur / 2)}, x: ${round(shadow.x)}, y: ${round(shadow.y)})`);
   }
-  if (node.opacity < 1) lines.push(`${indent}  .opacity(${round(node.opacity)})`);
-  if (node.rotation) lines.push(`${indent}  .rotationEffect(.degrees(${round(node.rotation)}))`);
-  if (node.flipX || node.flipY) lines.push(`${indent}  .scaleEffect(x: ${node.flipX ? -1 : 1}, y: ${node.flipY ? -1 : 1})`);
-  lines.push(`${indent}  .offset(x: ${round(node.x)}, y: ${round(node.y)})`);
+  if (node.opacity < 1) lines.push(`${indent}.opacity(${round(node.opacity)})`);
+  if (node.rotation) lines.push(`${indent}.rotationEffect(.degrees(${round(node.rotation)}))`);
+  if (node.flipX || node.flipY) lines.push(`${indent}.scaleEffect(x: ${node.flipX ? -1 : 1}, y: ${node.flipY ? -1 : 1})`);
+  lines.push(`${indent}.offset(x: ${round(node.x)}, y: ${round(node.y)})`);
   lines.push('}');
   return lines.join('\n');
 }
@@ -117,6 +146,7 @@ export function nodeCompose(doc: GromaDoc, nodeId: string): string {
   if (!node || node.type === 'page' || node.type === 'slice') return '';
   const lines: string[] = [];
   lines.push(`// Groma · ${node.name} · ${round(node.w)} × ${round(node.h)}`);
+  const children = hasChildren(doc, node);
   if (node.type === 'text') {
     lines.push('Box(');
     lines.push(`  modifier = Modifier.offset(x = ${round(node.x)}.dp, y = ${round(node.y)}.dp).size(${round(node.w)}.dp, ${round(node.h)}.dp)`);
@@ -143,7 +173,18 @@ export function nodeCompose(doc: GromaDoc, nodeId: string): string {
       lines.push(`    .border(${round(stroke.width)}.dp, ${composeColor(stroke.color, stroke.opacity)}, ${shape})`);
     }
     if (node.opacity < 1) lines.push(`    .alpha(${round(node.opacity)}f)`);
-    lines.push(')');
+    if (!children) {
+      lines.push(')');
+    } else {
+      lines.push(') {');
+      for (const childId of node.children) {
+        const child = doc.nodes[childId];
+        if (!child || child.type === 'page' || child.type === 'slice') continue;
+        const block = nodeCompose(doc, childId).split('\n');
+        lines.push(...block.map((line) => `  ${line}`));
+      }
+      lines.push('}');
+    }
   }
   return lines.join('\n');
 }
