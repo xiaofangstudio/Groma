@@ -869,6 +869,9 @@ function parseElement(
   frameOrigin: Point,
   gradientMap: Map<string, GradientDef>,
   warnings: string[],
+  ids: Map<string, Element>,
+  useStack: Set<string> = new Set(),
+  useDepth = 0,
 ): ImportedNode[] {
   const tag = el.tagName.toLowerCase();
   if (tag === 'defs' || tag === 'lineargradient' || tag === 'radialgradient' || tag === 'clippath' || tag === 'mask' || tag === 'marker') {
@@ -879,7 +882,7 @@ function parseElement(
 
   if (tag === 'g' || tag === 'svg') {
     const children = Array.from(el.children).flatMap((child) =>
-      parseElement(child, { ...style, opacity: 1 }, localMatrix, frameOrigin, gradientMap, warnings),
+      parseElement(child, { ...style, opacity: 1 }, localMatrix, frameOrigin, gradientMap, warnings, ids, useStack, useDepth),
     );
     if (children.length === 0) return [];
     const box = bboxOfNodes(children);
@@ -910,8 +913,35 @@ function parseElement(
   }
 
   if (tag === 'use') {
-    warnings.push('SVG <use> 引用暂不支持，已跳过');
-    return [];
+    // <use href="#id" x y transform>：把被引用元素在当前位置展开，保留 use 自身位移与变换。
+    const href = el.getAttribute('href') ?? el.getAttributeNS('http://www.w3.org/1999/xlink', 'href') ?? '';
+    const refId = href.trim().startsWith('#') ? href.trim().slice(1) : '';
+    const target = refId ? ids.get(refId) : undefined;
+    if (!target) {
+      warnings.push(refId ? `SVG <use> 引用的 #${refId} 不存在，已跳过` : 'SVG <use> 缺少 href，已跳过');
+      return [];
+    }
+    if (useStack.has(refId)) {
+      warnings.push(`SVG <use> 出现循环引用 #${refId}，已跳过`);
+      return [];
+    }
+    if (useDepth >= 8) {
+      warnings.push('SVG <use> 嵌套过深，已跳过');
+      return [];
+    }
+    const dx = num(el.getAttribute('x'));
+    const dy = num(el.getAttribute('y'));
+    const offset: Matrix = [1, 0, 0, 1, dx, dy];
+    const useMatrix = multiply(localMatrix, offset);
+    const nextStack = new Set(useStack).add(refId);
+    const targetTag = target.tagName.toLowerCase();
+    const sources: Element[] =
+      targetTag === 'symbol' || targetTag === 'g' || targetTag === 'svg'
+        ? Array.from(target.children)
+        : [target];
+    return sources.flatMap((child) =>
+      parseElement(child, style, useMatrix, frameOrigin, gradientMap, warnings, ids, nextStack, useDepth + 1),
+    );
   }
 
   let commands: PathCommand[] | null = null;
@@ -1006,6 +1036,12 @@ export function parseSvgDrawing(svgText: string, fallbackName = 'Vexa 图形'): 
     throw new Error('不是有效的 SVG 文件');
   }
   const gradientMap = collectGradients(root);
+  // <use href="#id"> 的目标可能藏在 defs 里，先把整棵树上带 id 的元素登记下来。
+  const ids = new Map<string, Element>();
+  for (const el of Array.from(root.querySelectorAll('[id]'))) {
+    const id = el.getAttribute('id')?.trim();
+    if (id && !ids.has(id)) ids.set(id, el);
+  }
   const warnings: string[] = [];
   const title = root.querySelector('title')?.textContent?.trim();
   const name = root.getAttribute('data-name')?.trim() || title || fallbackName || 'Vexa 图形';
@@ -1028,7 +1064,7 @@ export function parseSvgDrawing(svgText: string, fallbackName = 'Vexa 图形'): 
         : null;
       const parsed = Array.from(board.children)
         .filter((child) => child !== bg?.rect)
-        .flatMap((child) => parseElement(child, DEFAULT_STYLE, IDENTITY, { x: 0, y: 0 }, gradientMap, warnings));
+        .flatMap((child) => parseElement(child, DEFAULT_STYLE, IDENTITY, { x: 0, y: 0 }, gradientMap, warnings, ids));
       const box = bgBox ?? nodeBBox(parsed);
       const origin = { x: box.x, y: box.y };
       const shifted = parsed.map((node) => shiftNode(node, -origin.x, -origin.y));
@@ -1048,7 +1084,7 @@ export function parseSvgDrawing(svgText: string, fallbackName = 'Vexa 图形'): 
 
   const viewBox = parseViewBox(root);
   const parsed = Array.from(root.children).flatMap((child) =>
-    parseElement(child, DEFAULT_STYLE, IDENTITY, { x: viewBox.x, y: viewBox.y }, gradientMap, warnings),
+    parseElement(child, DEFAULT_STYLE, IDENTITY, { x: viewBox.x, y: viewBox.y }, gradientMap, warnings, ids),
   );
   const shifted = parsed.map((node) => shiftNode(node, -viewBox.x, -viewBox.y));
   const imageAssets = new Map<string, ImportedImageAsset>();

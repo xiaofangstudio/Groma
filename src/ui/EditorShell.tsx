@@ -14,6 +14,7 @@ import { PrototypePlayer } from './PrototypePlayer';
 import { RenameDialog } from './RenameDialog';
 import { FindReplaceDialog } from './FindReplaceDialog';
 import { NudgeDialog } from './NudgeDialog';
+import { FontsDialog } from './FontsDialog';
 import { QuickActions } from './QuickActions';
 import { RULER } from '../render/draw';
 import { screenToWorld } from '../core/viewport';
@@ -32,6 +33,7 @@ export function EditorShell() {
   const [nudgeOpen, setNudgeOpen] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
   const [findOpen, setFindOpen] = useState(false);
+  const [fontsOpen, setFontsOpen] = useState(false);
   const [dropActive, setDropActive] = useState(false);
   const [dropBusy, setDropBusy] = useState(false);
   const opacityBuffer = useRef('');
@@ -47,15 +49,18 @@ export function EditorShell() {
     const onNudge = () => setNudgeOpen(true);
     const onQuick = () => setQuickOpen(true);
     const onFind = () => setFindOpen(true);
+    const onFonts = () => setFontsOpen(true);
     window.addEventListener('groma:rename', onRename);
     window.addEventListener('groma:nudge', onNudge);
     window.addEventListener('groma:quick-actions', onQuick);
     window.addEventListener('groma:find-replace', onFind);
+    window.addEventListener('groma:fonts', onFonts);
     return () => {
       window.removeEventListener('groma:rename', onRename);
       window.removeEventListener('groma:nudge', onNudge);
       window.removeEventListener('groma:quick-actions', onQuick);
       window.removeEventListener('groma:find-replace', onFind);
+      window.removeEventListener('groma:fonts', onFonts);
     };
   }, []);
 
@@ -482,6 +487,7 @@ export function EditorShell() {
       {renameOpen && <RenameDialog onClose={() => setRenameOpen(false)} />}
   {findOpen && <FindReplaceDialog onClose={() => setFindOpen(false)} />}
       {nudgeOpen && <NudgeDialog onClose={() => setNudgeOpen(false)} />}
+      {fontsOpen && <FontsDialog onClose={() => setFontsOpen(false)} />}
       {quickOpen && <QuickActions selectedIds={s.selectedIds} onClose={() => setQuickOpen(false)} />}
     </div>
   );

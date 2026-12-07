@@ -5263,6 +5263,14 @@ function ShapeInspector({ node }: { node: SceneNode }) {
               listId="groma-font-options"
               onCommit={(fontFamily) => editor.applyPatch(node.id, { fontFamily: fontFamily || undefined })}
             />
+            <button
+              type="button"
+              className="mini-action text-fonts-open"
+              title="打开字体浏览器，检查缺失字体并整篇替换"
+              onClick={() => window.dispatchEvent(new CustomEvent('groma:fonts'))}
+            >
+              字体库
+            </button>
             <datalist id="groma-font-options">
               {FONT_FAMILIES.map((font) => (
                 <option key={font} value={font} />

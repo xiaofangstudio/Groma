@@ -9804,3 +9804,123 @@ select:focus-visible {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* 字体浏览器：右栏入口 + 弹窗列表 */
+.text-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.text-meta > .field,
+.text-meta > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.text-fonts-open {
+  flex: none;
+  height: var(--h-field);
+  padding: 0 9px;
+  white-space: nowrap;
+}
+
+.fonts-body {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px 12px;
+  overflow: hidden;
+}
+
+.fonts-hint {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: var(--fs-12);
+  line-height: 1.55;
+}
+
+.fonts-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fonts-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--bg-panel);
+}
+
+.fonts-row.is-missing {
+  border-color: var(--danger, #C0453B);
+  background: color-mix(in oklab, var(--danger, #C0453B) 8%, var(--bg-panel));
+}
+
+.fonts-summary {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.fonts-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-12);
+  color: var(--ink);
+}
+
+.fonts-count {
+  flex: none;
+  font-size: var(--fs-11, 11px);
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.fonts-row.is-missing .fonts-count {
+  color: var(--danger, #C0453B);
+}
+
+.fonts-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.fonts-input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--bg-panel);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-12);
+}
+
+.fonts-apply {
+  flex: none;
+  height: 28px;
+}
+
+.fonts-default,
+.fonts-empty {
+  margin: 0;
+  font-size: var(--fs-11, 11px);
+  color: var(--ink-muted);
+}

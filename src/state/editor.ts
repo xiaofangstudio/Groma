@@ -23,6 +23,7 @@ import { pickStyle, type NodeStyle, type StyleKey } from '../core/style';
 import { orphanAssetIds } from '../core/assets';
 import { absolutePosition, absoluteRect, deepestFrame, selectionBounds, topLevelSelection } from '../core/geometry';
 import { scaleSelectionPatches } from '../core/scale';
+import { planFontReplace } from '../core/fonts';
 import { shapePath, type ShapeKind } from '../core/shapes';
 import { nodePathContours, penContoursGeometry, type PenAnchor, type PenContour } from '../core/pen';
 import { vectorActionBuild, type BooleanOp, type VectorAction } from '../core/boolean';
@@ -3926,6 +3927,25 @@ export const editor = {
         ...s,
         doc: result.doc,
         past: [...s.past, { kind: 'patch', id, before: node, after: result.after } as HistoryEntry].slice(-200),
+        future: [],
+      };
+    });
+  },
+
+  /** 把文档里某个字体族整体换成另一个（字体浏览器的“替换缺失字体”）。 */
+  replaceFontFamily(from: string, to: string | null) {
+    set((s) => {
+      const plan = planFontReplace(s.doc, from, to);
+      if (plan.ids.length === 0) return s;
+      const result = patchItems(
+        s.doc,
+        plan.patches.map((patch) => ({ id: patch.id, patch: { fontFamily: patch.fontFamily } })),
+      );
+      if (!result.items.length) return s;
+      return {
+        ...s,
+        doc: result.doc,
+        past: [...s.past, { kind: 'batch', items: result.items } as HistoryEntry].slice(-200),
         future: [],
       };
     });
