@@ -35,13 +35,18 @@ async function main() {
     <circle cx="50" cy="50" r="46" fill="#F2B705"/>
     <path d="M50 22 L58 44 L82 44 L63 58 L70 82 L50 68 L30 82 L37 58 L18 44 L42 44 Z" fill="#221C00"/>
   </symbol>
+  <symbol id="offsetbadge" viewBox="200 300 120 120">
+    <circle cx="260" cy="360" r="58" fill="#0E7490"/>
+    <circle cx="260" cy="360" r="30" fill="#FBFAF6"/>
+  </symbol>
   <g id="row">
     <rect x="0" y="0" width="120" height="40" rx="10" fill="#0E7490"/>
     <text x="12" y="26" font-size="16" fill="#FFFFFF">复用组</text>
   </g>
 </defs>
 <use xlink:href="#badge" x="60" y="120"/>
-<use href="#badge" x="240" y="120" transform="scale(1.4)"/>
+<use href="#badge" x="240" y="120" width="140" height="140"/>
+<use href="#offsetbadge" x="470" y="110" width="180" height="180"/>
 <use href="#row" x="60" y="330"/>
 <use href="#row" x="260" y="330"/>
 <use href="#row" x="460" y="330"/>

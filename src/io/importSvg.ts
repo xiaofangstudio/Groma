@@ -932,9 +932,22 @@ function parseElement(
     const dx = num(el.getAttribute('x'));
     const dy = num(el.getAttribute('y'));
     const offset: Matrix = [1, 0, 0, 1, dx, dy];
-    const useMatrix = multiply(localMatrix, offset);
-    const nextStack = new Set(useStack).add(refId);
+    let useMatrix = multiply(localMatrix, offset);
     const targetTag = target.tagName.toLowerCase();
+    // symbol / svg 会建立自己的视口：按 viewBox 缩放 + 平移，否则内容会画在原坐标系上错位。
+    if (targetTag === 'symbol' || targetTag === 'svg') {
+      const viewBox = viewBoxOrNull(target.getAttribute('viewBox'));
+      if (viewBox) {
+        const useW = lengthOr(el.getAttribute('width'), lengthOr(target.getAttribute('width'), viewBox.w));
+        const useH = lengthOr(el.getAttribute('height'), lengthOr(target.getAttribute('height'), viewBox.h));
+        if (useW > 0 && useH > 0 && viewBox.w > 0 && viewBox.h > 0) {
+          const sx = useW / viewBox.w;
+          const sy = useH / viewBox.h;
+          useMatrix = multiply(useMatrix, [sx, 0, 0, sy, -viewBox.x * sx, -viewBox.y * sy]);
+        }
+      }
+    }
+    const nextStack = new Set(useStack).add(refId);
     const sources: Element[] =
       targetTag === 'symbol' || targetTag === 'g' || targetTag === 'svg'
         ? Array.from(target.children)
@@ -1011,8 +1024,47 @@ function findBoardBackground(group: Element): { color: string; rect: Element } |
   return { color: fill, rect };
 }
 
-function parseViewBox(root: Element): BBox {
-  const raw = (root.getAttribute('viewBox') ?? '').trim().split(/[\s,]+/).map(Number);
+/** 只在真的写了 viewBox 时才建立视口；没有 viewBox 的 symbol 按原坐标展开。 */
+function viewBoxOrNull(raw: string | null | undefined): BBox | null {
+  const parts = (raw ?? '').trim().split(/[\s,]+/).map(Number);
+  if (parts.length === 4 && parts.every(Number.isFinite) && parts[2] > 0 && parts[3] > 0) {
+    return { x: parts[0], y: parts[1], w: parts[2], h: parts[3] };
+  }
+  return null;
+}
+
+/** 解析长度值，支持 px/pt/pc/mm/cm/in；百分比与无单位按原数。 */
+function lengthOf(value: string | null | undefined): number | null {
+  const raw = (value ?? '').trim();
+  if (!raw) return null;
+  const match = raw.match(/^([+-]?\d*\.?\d+(?:e[+-]?\d+)?)(px|pt|pc|mm|cm|in|%)?$/i);
+  if (!match) return null;
+  const amount = Number(match[1]);
+  if (!Number.isFinite(amount)) return null;
+  switch ((match[2] ?? '').toLowerCase()) {
+    case '%':
+      return null;
+    case 'pt':
+      return amount * (96 / 72);
+    case 'pc':
+      return amount * 16;
+    case 'mm':
+      return amount * (96 / 25.4);
+    case 'cm':
+      return amount * (96 / 2.54);
+    case 'in':
+      return amount * 96;
+    default:
+      return amount;
+  }
+}
+
+function lengthOr(value: string | null | undefined, fallback: number): number {
+  const amount = lengthOf(value);
+  return amount !== null && amount > 0 ? amount : fallback;
+}
+
+function parseViewBox(root: Element): BBox {  const raw = (root.getAttribute('viewBox') ?? '').trim().split(/[\s,]+/).map(Number);
   if (raw.length === 4 && raw.every(Number.isFinite) && raw[2] > 0 && raw[3] > 0) {
     return { x: raw[0], y: raw[1], w: raw[2], h: raw[3] };
   }
