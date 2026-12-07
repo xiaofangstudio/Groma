@@ -553,7 +553,7 @@ function drawShapeImageFill(
     ctx.beginPath();
     traceEllipseArc(ctx, x + w / 2, y + h / 2, w / 2, h / 2, ellipseArcOf(node));
   } else {
-    roundRectRadii(ctx, x, y, w, h, scaledCornerRadii(node, v.scale, w, h));
+    nodeRoundRect(ctx, node, x, y, w, h, v.scale);
   }
   ctx.clip();
   if (fill.mode === 'tile') {
@@ -966,7 +966,7 @@ function drawShape(
   } else {
     if (!drawShapeImageFill(ctx, doc, node, x, y, w, h, v)) {
       paintFillStack(ctx, node, () => {
-        roundRectRadii(ctx, x, y, w, h, scaledCornerRadii(node, v.scale, w, h));
+        nodeRoundRect(ctx, node, x, y, w, h, v.scale);
         ctx.fill();
       }, { x, y, scale: v.scale });
     }
@@ -1811,7 +1811,7 @@ function drawOutlineNode(
     traceEllipseArc(ctx, w / 2, h / 2, w / 2, h / 2, ellipseArcOf(node));
     ctx.stroke();
   } else {
-    roundRectRadii(ctx, 0, 0, w, h, scaledCornerRadii(node, v.scale, w, h));
+    nodeRoundRect(ctx, node, 0, 0, w, h, v.scale);
     ctx.stroke();
   }
   ctx.restore();
@@ -1864,7 +1864,7 @@ function drawNode(
         ctx.save();
         ctx.strokeStyle = 'rgba(34, 28, 0, 0.12)';
         ctx.lineWidth = 1;
-        roundRectRadii(ctx, x, y, w, h, scaledCornerRadii(node, v.scale, w, h));
+        nodeRoundRect(ctx, node, x, y, w, h, v.scale);
         ctx.stroke();
         if (v.scale > 0.05) {
           ctx.font = '12px "Segoe UI", "Microsoft YaHei UI", sans-serif';
