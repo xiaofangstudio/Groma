@@ -839,6 +839,18 @@ function validateNode(node: SceneNode, key: string, assets: Record<string, Image
       }
     }
   }
+  if (node.gradientStopBindings !== undefined) {
+    if (!isRecord(node.gradientStopBindings)) {
+      issues.push(`节点 ${key} 的 gradientStopBindings 必须是对象`);
+    } else {
+      for (const [stopId, id] of Object.entries(node.gradientStopBindings)) {
+        if (!stopId || typeof id !== 'string' || !id) {
+          issues.push(`节点 ${key} 的 gradientStopBindings 含非法绑定`);
+          break;
+        }
+      }
+    }
+  }
   if (node.isMask !== undefined && typeof node.isMask !== 'boolean') {
     issues.push(`节点 ${key} 的 isMask 必须是布尔值`);
   }
@@ -1305,25 +1317,43 @@ export function validateDoc(value: unknown): DocValidation {
 
   for (const id of nodeIds) {
     const bindings = nodes[id]?.variableBindings;
-    if (!bindings) continue;
-    for (const [prop, varId] of Object.entries(bindings)) {
-      let variable: Variable | undefined;
-      for (const collection of Object.values(variables)) {
-        if (collection.variables[String(varId)]) {
-          variable = collection.variables[String(varId)];
-          break;
+    const stopBindings = nodes[id]?.gradientStopBindings;
+    if (bindings) {
+      for (const [prop, varId] of Object.entries(bindings)) {
+        let variable: Variable | undefined;
+        for (const collection of Object.values(variables)) {
+          if (collection.variables[String(varId)]) {
+            variable = collection.variables[String(varId)];
+            break;
+          }
+        }
+        if (!variable) {
+          issues.push(`节点 ${id} 绑定了不存在的变量 ${String(varId)}`);
+        } else if ((prop === 'fill' || prop === 'stroke') && variable.type !== 'color') {
+          issues.push(`节点 ${id} 的${prop === 'fill' ? '填充' : '描边'}变量必须是颜色类型`);
+        } else if (prop === 'text' && variable.type !== 'string') {
+          issues.push(`节点 ${id} 的文本变量必须是文本类型`);
+        } else if (prop === 'visible' && variable.type !== 'boolean') {
+          issues.push(`节点 ${id} 的可见性变量必须是布尔类型`);
+        } else if (prop !== 'fill' && prop !== 'stroke' && prop !== 'text' && prop !== 'visible' && variable.type !== 'number') {
+          issues.push(`节点 ${id} 的${prop}变量必须是数值类型`);
         }
       }
-      if (!variable) {
-        issues.push(`节点 ${id} 绑定了不存在的变量 ${String(varId)}`);
-      } else if ((prop === 'fill' || prop === 'stroke') && variable.type !== 'color') {
-        issues.push(`节点 ${id} 的${prop === 'fill' ? '填充' : '描边'}变量必须是颜色类型`);
-      } else if (prop === 'text' && variable.type !== 'string') {
-        issues.push(`节点 ${id} 的文本变量必须是文本类型`);
-      } else if (prop === 'visible' && variable.type !== 'boolean') {
-        issues.push(`节点 ${id} 的可见性变量必须是布尔类型`);
-      } else if (prop !== 'fill' && prop !== 'stroke' && prop !== 'text' && prop !== 'visible' && variable.type !== 'number') {
-        issues.push(`节点 ${id} 的${prop}变量必须是数值类型`);
+    }
+    if (stopBindings) {
+      for (const varId of Object.values(stopBindings)) {
+        let variable: Variable | undefined;
+        for (const collection of Object.values(variables)) {
+          if (collection.variables[varId]) {
+            variable = collection.variables[varId];
+            break;
+          }
+        }
+        if (!variable) {
+          issues.push(`节点 ${id} 的渐变色标绑定了不存在的变量 ${varId}`);
+        } else if (variable.type !== 'color') {
+          issues.push(`节点 ${id} 的渐变色标变量必须是颜色类型`);
+        }
       }
     }
   }

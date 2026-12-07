@@ -4182,6 +4182,34 @@ body.is-scrubbing-number {
   margin-top: 3px;
 }
 
+.gradient-stop-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.stop-bind-row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 5px;
+  padding-left: 1px;
+  font-size: var(--fs-10);
+  color: var(--ink-dim);
+}
+
+.stop-bind-select {
+  height: 24px;
+  min-width: 0;
+  font-size: var(--fs-11);
+}
+
+.stop-bind-mark {
+  color: var(--brand-ink, #8a6a00);
+  font-size: var(--fs-10);
+  white-space: nowrap;
+}
+
 .gradient-stop-color {
   display: flex;
   align-items: center;

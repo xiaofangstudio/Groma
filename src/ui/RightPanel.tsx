@@ -738,14 +738,20 @@ function GradientStopRow({
   index,
   count,
   disabled,
+  boundVariable,
+  colorVariables,
   onChange,
+  onBind,
   onRemove,
 }: {
   stop: PaintStop;
   index: number;
   count: number;
   disabled?: boolean;
+  boundVariable?: string;
+  colorVariables: Array<{ id: string; label: string }>;
   onChange: (next: PaintStop) => void;
+  onBind: (variableId: string) => void;
   onRemove: () => void;
 }) {
   const [hex, setHex] = useState(stop.color.toUpperCase());
@@ -789,7 +795,8 @@ function GradientStopRow({
   }
 
   return (
-    <div className="gradient-stop-row">
+    <div className="gradient-stop-item">
+      <div className="gradient-stop-row">
       <div className="gradient-stop-color">
         <input
           type="color"
@@ -862,6 +869,27 @@ function GradientStopRow({
       >
         ×
       </button>
+      </div>
+      {colorVariables.length > 0 ? (
+        <label className="stop-bind-row">
+          <span>变量</span>
+          <select
+            className="field-select stop-bind-select"
+            value={boundVariable ?? ''}
+            disabled={disabled}
+            aria-label={`色标 ${index + 1} 颜色变量`}
+            onChange={(e) => onBind(e.currentTarget.value)}
+          >
+            <option value="">未绑定</option>
+            {colorVariables.map((variable) => (
+              <option key={variable.id} value={variable.id}>
+                {variable.label}
+              </option>
+            ))}
+          </select>
+          {boundVariable ? <span className="stop-bind-mark">已绑定</span> : null}
+        </label>
+      ) : null}
     </div>
   );
 }
@@ -897,7 +925,13 @@ function FillEditor({
   note?: string;
 }) {
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const s = useEditor();
   const activeIndex = node.fills.length === 0 ? 0 : Math.min(selectedIndex, node.fills.length - 1);
+  const colorVariables = variableCollections(s.doc).flatMap((collection) =>
+    Object.values(collection.variables)
+      .filter((variable) => variable.type === 'color')
+      .map((variable) => ({ id: variable.id, label: `${collection.name} / ${variable.name}` })),
+  );
   const fill = node.fills[activeIndex];
   const gradient = isGradientPaint(fill) ? fill : null;
   const currentType = fill?.type ?? 'solid';
@@ -1060,7 +1094,13 @@ function FillEditor({
                 index={index}
                 count={gradient.stops.length}
                 disabled={node.locked}
+                boundVariable={stop.id ? node.gradientStopBindings?.[stop.id] : undefined}
+                colorVariables={colorVariables}
                 onChange={(next) => updateStops(gradient.stops.map((item, i) => (i === index ? next : item)))}
+                onBind={(variableId) => {
+                  if (variableId) editor.bindGradientStop(activeIndex, index, variableId);
+                  else if (stop.id) editor.clearGradientStopBinding(stop.id);
+                }}
                 onRemove={() => patchFill(removeGradientStop(gradient, index))}
               />
             ))}

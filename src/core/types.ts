@@ -16,6 +16,8 @@ export interface PaintStop {
   offset: number;
   color: string;
   opacity: number;
+  /** 渐变变量绑定的稳定锚点；普通色标不需要。 */
+  id?: string;
 }
 
 /** 纯色或线性 / 径向渐变；color 始终保留一个可回退的主色。数组顺序为顶层到最底层。 */
@@ -541,6 +543,8 @@ export interface SceneNode {
   styleRefs?: StyleRefs;
   /** 变量绑定；切换 Mode 时刷新已绑定的字面值。 */
   variableBindings?: VariableBindings;
+  /** 渐变停止点颜色绑定：键是 PaintStop.id，值是颜色变量 id。 */
+  gradientStopBindings?: Record<string, string>;
   /** 形状蒙版：该节点定义同父级中位于其上方的兄弟图层裁切区域。 */
   isMask?: boolean;
   /** 蒙版取像素的方式；缺省 geometry 走快速轮廓裁切。 */

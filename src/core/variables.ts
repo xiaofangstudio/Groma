@@ -117,8 +117,8 @@ export function canBindVariable(variable: Variable, prop: VariableProp): boolean
 
 /** 返回把变量当前 Mode 值写入字面属性后的节点；不改变绑定本身。 */
 export function materializeNodeVariables(doc: GromaDoc, node: SceneNode): SceneNode {
-  const bindings = node.variableBindings;
-  if (!bindings) return node;
+  const bindings = node.variableBindings ?? {};
+  if (Object.keys(bindings).length === 0 && !node.gradientStopBindings) return node;
   let next = node;
   const fillId = bindings.fill;
   if (fillId) {
@@ -132,6 +132,25 @@ export function materializeNodeVariables(doc: GromaDoc, node: SceneNode): SceneN
       } else {
         next = { ...next, fills: [{ type: 'solid', color: value, opacity: 1 }, ...next.fills] };
       }
+    }
+  }
+  const stopBindings = node.gradientStopBindings;
+  if (stopBindings && Object.keys(stopBindings).length > 0) {
+    const fills = next.fills.map((paint) => {
+      if (paint.type !== 'linear' && paint.type !== 'radial') return paint;
+      let changed = false;
+      const stops = paint.stops.map((stop) => {
+        const variableId = stop.id ? stopBindings[stop.id] : undefined;
+        if (!variableId) return stop;
+        const value = variableValue(doc, variableId);
+        if (typeof value !== 'string' || stop.color.toLowerCase() === value.toLowerCase()) return stop;
+        changed = true;
+        return { ...stop, color: value };
+      });
+      return changed ? { ...paint, stops } : paint;
+    });
+    if (fills.some((paint, index) => paint !== next.fills[index])) {
+      next = { ...next, fills };
     }
   }
   const radiusId = bindings.cornerRadius;
@@ -224,9 +243,13 @@ export function materializeVariables(doc: GromaDoc, collectionId?: string): Mate
   const nodes = { ...doc.nodes };
   for (const node of Object.values(doc.nodes)) {
     const bindings = node.variableBindings;
-    if (!bindings) continue;
+    const stopBindings = node.gradientStopBindings;
+    if (!bindings && !stopBindings) continue;
     if (collectionId) {
-      const ids = Object.values(bindings).filter((id): id is string => Boolean(id));
+      const ids = [
+        ...Object.values(bindings ?? {}).filter((id): id is string => Boolean(id)),
+        ...Object.values(stopBindings ?? {}),
+      ];
       if (!ids.some((id) => variableDependsOnCollection(doc, id, collectionId))) continue;
     }
     const next = materializeNodeVariables(doc, node);
@@ -250,13 +273,18 @@ export function stripVariableRefs(doc: GromaDoc, removedIds: Set<string>): Groma
   const nodes = { ...doc.nodes };
   for (const node of Object.values(doc.nodes)) {
     const bindings = node.variableBindings;
-    if (!bindings) continue;
-    const kept = Object.entries(bindings).filter(([, id]) => !removedIds.has(id));
-    if (kept.length === Object.keys(bindings).length) continue;
+    const stopBindings = node.gradientStopBindings;
+    if (!bindings && !stopBindings) continue;
+    const kept = Object.entries(bindings ?? {}).filter(([, id]) => !removedIds.has(id));
+    const keptStops = Object.entries(stopBindings ?? {}).filter(([, id]) => !removedIds.has(id));
+    const bindingsChanged = kept.length !== Object.keys(bindings ?? {}).length;
+    const stopsChanged = keptStops.length !== Object.keys(stopBindings ?? {}).length;
+    if (!bindingsChanged && !stopsChanged) continue;
     changed = true;
     nodes[node.id] = {
       ...node,
       variableBindings: kept.length ? (Object.fromEntries(kept) as SceneNode['variableBindings']) : undefined,
+      gradientStopBindings: keptStops.length ? Object.fromEntries(keptStops) : undefined,
     };
   }
   const variables = { ...(doc.variables ?? {}) };

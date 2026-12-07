@@ -1702,6 +1702,41 @@ export const editor = {
     return true;
   },
 
+  bindGradientStop(fillIndex: number, stopIndex: number, variableId: string, nodeId?: string): boolean {
+    const id = nodeId ?? state.selectedId;
+    const node = id ? state.doc.nodes[id] : undefined;
+    const variable = variableById(state.doc, variableId);
+    const paint = node?.fills[fillIndex];
+    if (!node || node.locked || !variable || variable.type !== 'color') return false;
+    if (!paint || (paint.type !== 'linear' && paint.type !== 'radial')) return false;
+    const stop = paint.stops[stopIndex];
+    if (!stop) return false;
+    const stopId = stop.id ?? `gstop-${Math.random().toString(36).slice(2, 10)}`;
+    const fills = node.fills.map((item, index) => {
+      if (index !== fillIndex || (item.type !== 'linear' && item.type !== 'radial')) return item;
+      return { ...item, stops: item.stops.map((point, i) => (i === stopIndex ? { ...point, id: stopId } : point)) };
+    });
+    const gradientStopBindings = { ...(node.gradientStopBindings ?? {}), [stopId]: variableId };
+    const materialized = materializeNodeVariables(state.doc, { ...node, fills, gradientStopBindings });
+    editor.applyPatch(node.id, {
+      fills: materialized.fills,
+      gradientStopBindings,
+    });
+    return true;
+  },
+
+  clearGradientStopBinding(stopId: string, nodeId?: string): boolean {
+    const id = nodeId ?? state.selectedId;
+    const node = id ? state.doc.nodes[id] : undefined;
+    if (!node?.gradientStopBindings?.[stopId]) return false;
+    const gradientStopBindings = { ...node.gradientStopBindings };
+    delete gradientStopBindings[stopId];
+    editor.applyPatch(node.id, {
+      gradientStopBindings: Object.keys(gradientStopBindings).length ? gradientStopBindings : undefined,
+    });
+    return true;
+  },
+
   renameStyle(styleId: string, name: string): boolean {
     const style = state.doc.styles?.[styleId];
     const next = name.trim().slice(0, 40);

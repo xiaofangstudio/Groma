@@ -256,6 +256,42 @@ describe('Variables 与多 Mode 一期', () => {
     expect(check.ok).toBe(true);
   });
 
+  it('渐变色标按稳定色标 id 绑定颜色变量，切 Mode 只改绑定色标', () => {
+    const doc = themedDoc();
+    const frameId = doc.nodes[doc.pages[0].rootId].children[0];
+    doc.nodes[frameId] = {
+      ...doc.nodes[frameId],
+      variableBindings: { cornerRadius: 'radius-card' },
+      fills: [
+        {
+          type: 'linear',
+          color: '#2563EB',
+          opacity: 1,
+          x1: 0,
+          y1: 0,
+          x2: 1,
+          y2: 0,
+          stops: [
+            { offset: 0, color: '#2563EB', opacity: 1, id: 'stop-a' },
+            { offset: 1, color: '#FFFFFF', opacity: 1, id: 'stop-b' },
+          ],
+        },
+      ],
+      gradientStopBindings: { 'stop-a': 'color-primary' },
+    };
+    const light = materializeVariables(doc, 'theme').doc;
+    const lightFill = light.nodes[frameId].fills[0];
+    if (lightFill.type !== 'linear') throw new Error('expected linear fill');
+    expect(lightFill.stops.map((stop) => stop.color)).toEqual(['#2563EB', '#FFFFFF']);
+    const dark = materializeVariables({ ...light, variableModes: { theme: 'mode-b' } }, 'theme').doc;
+    const darkFill = dark.nodes[frameId].fills[0];
+    if (darkFill.type !== 'linear') throw new Error('expected linear fill');
+    expect(darkFill.stops.map((stop) => stop.color)).toEqual(['#F2B705', '#FFFFFF']);
+    expect(validateDoc(dark).ok).toBe(true);
+    const stripped = stripVariableRefs(dark, new Set(['color-primary']));
+    expect(stripped.nodes[frameId].gradientStopBindings).toBeUndefined();
+  });
+
   it('删除变量时清掉节点绑定与其它变量引用', () => {
     const doc = aliasDoc();
     const frameId = doc.nodes[doc.pages[0].rootId].children[0];
