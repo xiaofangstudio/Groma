@@ -240,12 +240,67 @@ fn copy_dir_all(src: &Path, dst: &Path) -> Result<(), String> {
 }
 
 fn write_atomic(path: &Path, contents: &str) -> Result<(), String> {    let tmp = path.with_extension("json.tmp");
+    let backup = path.with_extension("json.bak");
     fs::write(&tmp, contents).map_err(|e| format!("写入临时文件失败：{e}"))?;
     if path.exists() {
+        // 先把旧文件留成 .bak，再删旧文件换新。Windows 上 rename 不能覆盖已存在目标，
+        // 原来“删掉旧文件再改名”的窗口里只要断电/崩溃，scene.json 就会直接消失。
+        fs::copy(path, &backup).map_err(|e| format!("备份旧文件失败：{e}"))?;
         fs::remove_file(path).map_err(|e| format!("替换旧文件失败：{e}"))?;
     }
     fs::rename(&tmp, path).map_err(|e| format!("落盘失败：{e}"))?;
+    let _ = fs::remove_file(&backup);
     Ok(())
+}
+
+fn scene_recovery_marker(dir: &Path) -> PathBuf {
+    dir.join("recovery.json")
+}
+
+fn usable_scene_file(path: &Path) -> bool {
+    fs::read_to_string(path)
+        .ok()
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+        .map(|value| value.is_object())
+        .unwrap_or(false)
+}
+
+/// 自动保存先写 scene.json.tmp，再把旧 scene.json 换成新文件。两个动作之间崩溃时，
+/// scene.json 可能消失而 tmp 已经完整；旧版本则还在 .bak。打开工程先在这里补一刀，
+/// 不让用户看到“工程损坏”而其实数据都还在磁盘上。
+fn recover_scene_if_needed(dir: &Path) -> bool {
+    let scene = dir.join("scene.json");
+    let tmp = scene.with_extension("json.tmp");
+    let backup = scene.with_extension("json.bak");
+
+    if scene.exists() && usable_scene_file(&scene) {
+        // 正常落盘：tmp 是上次没走完的残留，不应优先于正式文件。
+        let _ = fs::remove_file(&tmp);
+        return false;
+    }
+
+    let candidate = if usable_scene_file(&tmp) {
+        Some((tmp.clone(), "tmp"))
+    } else if usable_scene_file(&backup) {
+        Some((backup.clone(), "bak"))
+    } else {
+        None
+    };
+
+    let Some((source, kind)) = candidate else {
+        return false;
+    };
+    if scene.exists() {
+        // scene 存在但 JSON 坏了：保留现场，换成可用的候选，便于事后排查。
+        let _ = fs::rename(&scene, scene.with_extension("json.corrupt"));
+    }
+    if fs::rename(&source, &scene).is_err() {
+        let _ = fs::copy(&source, &scene);
+        let _ = fs::remove_file(&source);
+    }
+    let marker = format!("{{\"source\":\"{kind}\",\"at\":{}}}", now_ms());
+    let _ = fs::write(scene_recovery_marker(dir), marker);
+    true
 }
 
 fn labels_path(dir: &Path) -> PathBuf {
@@ -425,12 +480,26 @@ fn groma_save_project(id: String, scene_json: String, snapshot_before: Option<bo
 fn groma_load_project(id: String) -> Result<String, String> {
     let dir = project_dir(&id)?;
     let scene = dir.join("scene.json");
+    recover_scene_if_needed(&dir);
     if !scene.exists() {
         return Err("工程还没有场景文件".to_string());
     }
     // 真正打开过就重新回到最近列表，避免「移除」变成找不到的永久隐藏。
     let _ = show_recent_project(&id);
     fs::read_to_string(scene).map_err(|e| format!("读取工程失败：{e}"))
+}
+
+/// 读取并消费“这次打开是从崩溃残留里恢复的”标记；前端只提示一次。
+#[tauri::command]
+fn groma_consume_recovery(id: String) -> Result<bool, String> {
+    let dir = project_dir(&id)?;
+    let marker = scene_recovery_marker(&dir);
+    if marker.exists() {
+        let _ = fs::remove_file(&marker);
+        Ok(true)
+    } else {
+        Ok(false)
+    }
 }
 
 fn snapshot_path(dir: &Path, timestamp: u64) -> Result<PathBuf, String> {
@@ -1379,6 +1448,52 @@ mod tests {
         assert_eq!(parse_launch_args(&[]).mode, "welcome");
         assert!(parse_launch_args(&[]).files.is_empty());
     }
+
+    fn recovery_fixture(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "groma-recovery-{name}-{}-{}",
+            std::process::id(),
+            now_ms()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn atomic_write_cleans_tmp_and_backup() {
+        let dir = recovery_fixture("atomic");
+        let path = dir.join("scene.json");
+        write_atomic(&path, "{\"v\":1}").unwrap();
+        write_atomic(&path, "{\"v\":2}").unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), "{\"v\":2}");
+        assert!(!path.with_extension("json.tmp").exists());
+        assert!(!path.with_extension("json.bak").exists());
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn missing_scene_recovers_newer_tmp_before_backup() {
+        let dir = recovery_fixture("tmp");
+        let scene = dir.join("scene.json");
+        fs::write(scene.with_extension("json.tmp"), "{\"v\":\"tmp\"}").unwrap();
+        fs::write(scene.with_extension("json.bak"), "{\"v\":\"bak\"}").unwrap();
+        assert!(recover_scene_if_needed(&dir));
+        assert_eq!(fs::read_to_string(&scene).unwrap(), "{\"v\":\"tmp\"}");
+        assert!(scene_recovery_marker(&dir).exists());
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn corrupt_scene_falls_back_to_backup() {
+        let dir = recovery_fixture("bak");
+        let scene = dir.join("scene.json");
+        fs::write(&scene, "not json").unwrap();
+        fs::write(scene.with_extension("json.bak"), "{\"v\":\"bak\"}").unwrap();
+        assert!(recover_scene_if_needed(&dir));
+        assert_eq!(fs::read_to_string(&scene).unwrap(), "{\"v\":\"bak\"}");
+        assert!(scene.with_extension("json.corrupt").exists());
+        let _ = fs::remove_dir_all(dir);
+    }
 }
 
 fn main() {
@@ -1390,6 +1505,7 @@ fn main() {
             groma_duplicate_project,
             groma_save_project,
             groma_load_project,
+            groma_consume_recovery,
             groma_list_projects,
             groma_hide_recent_project,
             groma_restore_recent_project,

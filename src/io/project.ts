@@ -83,6 +83,15 @@ export async function loadProject(id: string): Promise<GromaDoc> {
   let doc = deserializeDoc(text);
   // 打开即按自动布局收口：老工程里 Auto width / Auto height 文本也能立刻撑开 Hug 容器。
   for (const page of doc.pages) doc = reflowPageFrom(doc, page.rootId);
+  invoke<boolean>('groma_consume_recovery', { id })
+    .then((recovered) => {
+      if (recovered) {
+        window.dispatchEvent(
+          new CustomEvent('groma:toast', { detail: '已从上次未完成保存恢复 · 数据没有丢' }),
+        );
+      }
+    })
+    .catch(() => undefined);
   return doc;
 }
 

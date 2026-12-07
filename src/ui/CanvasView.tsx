@@ -635,17 +635,20 @@ export function CanvasView() {
     if (penHintTimerRef.current) window.clearTimeout(penHintTimerRef.current);
   }, []);
 
-  function flashPenHint(text: string) {
+  function flashPenHint(text: string, duration = 2600) {
     setPenHint(text);
     if (penHintTimerRef.current) window.clearTimeout(penHintTimerRef.current);
-    penHintTimerRef.current = window.setTimeout(() => setPenHint(null), 2600);
+    penHintTimerRef.current = window.setTimeout(() => setPenHint(null), duration);
   }
 
   // 复制为 SVG / PNG 这类异步动作由外壳发起，结果通过事件回到画布右下角的提示条。
   useEffect(() => {
     const onToast = (event: Event) => {
       const text = (event as CustomEvent<string>).detail;
-      if (typeof text === 'string' && text) flashPenHint(text);
+      if (typeof text === 'string' && text) {
+        // 崩溃恢复是“数据还在”的强提示，多留几秒，用户来得及看清再继续设计。
+        flashPenHint(text, text.includes('恢复') ? 6000 : 2600);
+      }
     };
     window.addEventListener('groma:toast', onToast);
     return () => window.removeEventListener('groma:toast', onToast);
