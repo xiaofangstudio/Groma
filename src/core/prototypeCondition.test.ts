@@ -112,6 +112,80 @@ describe('原型条件', () => {
     expect(prototypeBranch(doc, { ...link, conditionValue: 'admin', elseTargetId: '  ' })).toEqual({ run: false, elseTargetId: null });
   });
 
+  it('多分支按顺序命中首个满足项', () => {
+    const doc = conditionDoc();
+    const link = {
+      targetId: 'main',
+      conditionBranches: [
+        { variableId: 'age', operator: 'greater' as const, value: 30, targetId: 'senior' },
+        { variableId: 'role', operator: 'equals' as const, value: 'guest', targetId: 'guest-home' },
+      ],
+      elseTargetId: 'fallback',
+    };
+    expect(prototypeBranch(doc, link)).toEqual({ run: false, elseTargetId: 'guest-home' });
+  });
+
+  it('多分支命中但没有目标时继续原动作', () => {
+    const doc = conditionDoc();
+    const link = {
+      targetId: 'main',
+      conditionBranches: [{ variableId: 'role', operator: 'equals' as const, value: 'guest' }],
+      elseTargetId: 'fallback',
+    };
+    expect(prototypeBranch(doc, link)).toEqual({ run: true, elseTargetId: null });
+  });
+
+  it('多分支全不满足时走否则，失效变量跳过', () => {
+    const doc = conditionDoc();
+    const link = {
+      targetId: 'main',
+      conditionBranches: [
+        { variableId: 'missing', operator: 'equals' as const, value: 'x', targetId: 'broken' },
+        { variableId: 'age', operator: 'greater' as const, value: 30, targetId: 'senior' },
+      ],
+      elseTargetId: '  fallback  ',
+    };
+    expect(prototypeBranch(doc, link)).toEqual({ run: false, elseTargetId: 'fallback' });
+    expect(prototypeBranch(doc, { ...link, elseTargetId: undefined })).toEqual({ run: false, elseTargetId: null });
+  });
+
+  it('多分支优先于单条件', () => {
+    const doc = conditionDoc();
+    const link = {
+      targetId: 'main',
+      conditionVariableId: 'role',
+      conditionOperator: 'equals' as const,
+      conditionValue: 'admin',
+      elseTargetId: 'single-fallback',
+      conditionBranches: [{ variableId: 'role', operator: 'equals' as const, value: 'guest', targetId: 'guest-home' }],
+    };
+    expect(prototypeBranch(doc, link)).toEqual({ run: false, elseTargetId: 'guest-home' });
+  });
+
+  it('schema 校验收多分支字段', () => {
+    const doc = conditionDoc();
+    doc.nodes[doc.pages[0].rootId].prototype = {
+      targetId: '',
+      action: 'back',
+      conditionBranches: [
+        { variableId: 'role', operator: 'equals', value: 'guest', targetId: 'frame-b' },
+        { variableId: 'age', operator: 'greater', value: 16, targetId: '' },
+      ],
+    };
+    expect(validateDoc(doc).ok).toBe(true);
+    doc.nodes[doc.pages[0].rootId].prototype = {
+      targetId: '',
+      action: 'back',
+      conditionBranches: [{ variableId: '', operator: 'starts-with' as never, targetId: 8 as never }],
+    };
+    const invalid = validateDoc(doc);
+    expect(invalid.ok).toBe(false);
+    if (invalid.ok) throw new Error('expected invalid branches');
+    expect(invalid.errors.join(' ')).toContain('必须绑定变量');
+    expect(invalid.errors.join(' ')).toContain('运算符非法');
+    expect(invalid.errors.join(' ')).toContain('目标必须是字符串 id');
+  });
+
   it('schema 接受条件字段并拒绝非法运算符', () => {
     const doc = conditionDoc();
     doc.nodes[doc.pages[0].rootId].prototype = {

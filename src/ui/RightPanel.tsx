@@ -3097,6 +3097,8 @@ function PrototypeSection({ node }: { node: SceneNode }) {
   const conditionVariable = node.prototype?.conditionVariableId
     ? variableById(s.doc, node.prototype.conditionVariableId)
     : null;
+  const conditionBranches = node.prototype?.conditionBranches ?? [];
+  const hasConditionBranches = conditionBranches.length > 0;
   const selectedVariableValue = selectedVariable ? variableValue(s.doc, selectedVariable.id) : null;
   const variableValueText =
     node.prototype?.variableValue !== undefined
@@ -3502,102 +3504,172 @@ function PrototypeSection({ node }: { node: SceneNode }) {
             <span>保持滚动位置</span>
           </label>
           <div className="ins-subtitle">条件</div>
-          <label className="proto-target-row">
-            <span className="field-label">仅当</span>
-            <select
-              className="proto-select"
-              value={node.prototype?.conditionVariableId ?? ''}
-              disabled={node.locked || protoVariables.length === 0}
-              aria-label="原型条件变量"
-              onChange={(event) => {
-                const id = event.currentTarget.value;
-                if (!id) {
-                  editor.setPrototypeOption(node.id, {
-                    conditionVariableId: undefined,
-                    conditionOperator: undefined,
-                    conditionValue: undefined,
-                    elseTargetId: undefined,
-                  });
-                  return;
-                }
-                const current = variableValue(s.doc, id);
-                editor.setPrototypeOption(node.id, {
-                  conditionVariableId: id,
-                  conditionOperator: 'equals',
-                  conditionValue: current ?? '',
-                });
-              }}
-            >
-              <option value="">{protoVariables.length === 0 ? '当前工程还没有变量' : '总是执行'}</option>
-              {protoVariables.map((variable) => (
-                <option key={variable.id} value={variable.id}>
-                  {variable.collectionName} / {variable.name}（{variableTypeLabel(variable.type)}）
-                </option>
-              ))}
-            </select>
-          </label>
-          {node.prototype?.conditionVariableId ? (
+          {hasConditionBranches ? (
             <>
-              <div className="field-grid">
-                <SelectField
-                  label="判断"
-                  value={node.prototype.conditionOperator ?? 'equals'}
-                  disabled={node.locked}
-                  options={[
-                    { value: 'equals', label: '等于' },
-                    { value: 'not-equals', label: '不等于' },
-                    { value: 'greater', label: '大于' },
-                    { value: 'less', label: '小于' },
-                    { value: 'is-set', label: '已有值' },
-                    { value: 'is-not-set', label: '没有值' },
-                  ]}
-                  onChange={(value) =>
-                    editor.setPrototypeOption(node.id, {
-                      conditionOperator: value as NonNullable<SceneNode['prototype']>['conditionOperator'],
-                    })
-                  }
-                />
-                {conditionVariable?.type === 'boolean' ? (
-                  <SelectField
-                    label="值"
-                    value={String(node.prototype.conditionValue ?? 'true')}
-                    disabled={node.locked || node.prototype.conditionOperator === 'is-set' || node.prototype.conditionOperator === 'is-not-set'}
-                    options={[
-                      { value: 'true', label: 'true' },
-                      { value: 'false', label: 'false' },
-                    ]}
-                    onChange={(value) => editor.setPrototypeOption(node.id, { conditionValue: value === 'true' })}
-                  />
-                ) : node.prototype.conditionOperator !== 'is-set' && node.prototype.conditionOperator !== 'is-not-set' ? (
-                  <LineField
-                    label="值"
-                    value={String(node.prototype.conditionValue ?? '')}
-                    ariaLabel="原型条件值"
-                    placeholder={conditionVariable?.type === 'number' ? '12' : conditionVariable?.type === 'color' ? '#2563EB' : '文本'}
-                    disabled={node.locked}
-                    onCommit={(text) =>
-                      editor.setPrototypeOption(node.id, {
-                        conditionValue:
-                          conditionVariable?.type === 'number' && text.trim() !== '' && Number.isFinite(Number(text))
-                            ? Number(text)
-                            : text,
-                      })
-                    }
-                  />
-                ) : null}
+              <div className="proto-branch-list">
+                {conditionBranches.map((branch, index) => {
+                  const branchVariable = protoVariables.find((variable) => variable.id === branch.variableId) ?? null;
+                  const branchValueText = String(branch.value ?? '');
+                  return (
+                    <div className="proto-branch" key={index}>
+                      <div className="proto-branch-head">
+                        <span>分支 {index + 1}</span>
+                        <button
+                          type="button"
+                          className="proto-branch-remove"
+                          aria-label={`删除分支 ${index + 1}`}
+                          disabled={node.locked}
+                          onClick={() =>
+                            editor.setPrototypeOption(node.id, {
+                              conditionBranches: conditionBranches.filter((_, itemIndex) => itemIndex !== index),
+                            })
+                          }
+                        >
+                          ×
+                        </button>
+                      </div>
+                      <label className="proto-target-row">
+                        <span className="field-label">如果</span>
+                        <select
+                          className="proto-select"
+                          value={branch.variableId}
+                          disabled={node.locked || protoVariables.length === 0}
+                          aria-label={`分支 ${index + 1} 变量`}
+                          onChange={(event) => {
+                            const id = event.currentTarget.value;
+                            const nextVariable = protoVariables.find((variable) => variable.id === id) ?? null;
+                            const current = id ? variableValue(s.doc, id) : '';
+                            editor.setPrototypeOption(node.id, {
+                              conditionBranches: conditionBranches.map((item, itemIndex) =>
+                                itemIndex === index
+                                  ? { ...item, variableId: id, operator: 'equals', value: current ?? (nextVariable?.type === 'boolean' ? true : '') }
+                                  : item,
+                              ),
+                            });
+                          }}
+                        >
+                          <option value="">选择变量</option>
+                          {protoVariables.map((variable) => (
+                            <option key={variable.id} value={variable.id}>
+                              {variable.collectionName} / {variable.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <div className="field-grid">
+                        <SelectField
+                          label="判断"
+                          value={branch.operator ?? 'equals'}
+                          disabled={node.locked}
+                          options={[
+                            { value: 'equals', label: '等于' },
+                            { value: 'not-equals', label: '不等于' },
+                            { value: 'greater', label: '大于' },
+                            { value: 'less', label: '小于' },
+                            { value: 'is-set', label: '已有值' },
+                            { value: 'is-not-set', label: '没有值' },
+                          ]}
+                          onChange={(value) =>
+                            editor.setPrototypeOption(node.id, {
+                              conditionBranches: conditionBranches.map((item, itemIndex) =>
+                                itemIndex === index ? { ...item, operator: value as NonNullable<SceneNode['prototype']>['conditionOperator'] } : item,
+                              ),
+                            })
+                          }
+                        />
+                        {branchVariable?.type === 'boolean' ? (
+                          <SelectField
+                            label="值"
+                            value={String(branch.value ?? 'true')}
+                            disabled={node.locked || branch.operator === 'is-set' || branch.operator === 'is-not-set'}
+                            options={[
+                              { value: 'true', label: 'true' },
+                              { value: 'false', label: 'false' },
+                            ]}
+                            onChange={(value) =>
+                              editor.setPrototypeOption(node.id, {
+                                conditionBranches: conditionBranches.map((item, itemIndex) =>
+                                  itemIndex === index ? { ...item, value: value === 'true' } : item,
+                                ),
+                              })
+                            }
+                          />
+                        ) : branch.operator !== 'is-set' && branch.operator !== 'is-not-set' ? (
+                          <LineField
+                            label="值"
+                            value={branchValueText}
+                            ariaLabel={`分支 ${index + 1} 条件值`}
+                            placeholder={branchVariable?.type === 'number' ? '12' : branchVariable?.type === 'color' ? '#2563EB' : '文本'}
+                            disabled={node.locked}
+                            onCommit={(text) =>
+                              editor.setPrototypeOption(node.id, {
+                                conditionBranches: conditionBranches.map((item, itemIndex) =>
+                                  itemIndex === index
+                                    ? {
+                                        ...item,
+                                        value:
+                                          branchVariable?.type === 'number' && text.trim() !== '' && Number.isFinite(Number(text))
+                                            ? Number(text)
+                                            : text,
+                                      }
+                                    : item,
+                                ),
+                              })
+                            }
+                          />
+                        ) : null}
+                      </div>
+                      <label className="proto-target-row">
+                        <span className="field-label">跳转到</span>
+                        <select
+                          className="proto-select"
+                          value={branch.targetId ?? ''}
+                          disabled={node.locked || frames.length === 0}
+                          aria-label={`分支 ${index + 1} 跳转目标`}
+                          onChange={(event) =>
+                            editor.setPrototypeOption(node.id, {
+                              conditionBranches: conditionBranches.map((item, itemIndex) =>
+                                itemIndex === index ? { ...item, targetId: event.currentTarget.value || undefined } : item,
+                              ),
+                            })
+                          }
+                        >
+                          <option value="">执行原动作</option>
+                          {frames.map((item) => (
+                            <option key={item.id} value={item.id}>
+                              {item.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                  );
+                })}
               </div>
-              <p className="ins-note">
-                {node.prototype.elseTargetId
-                  ? `演示时先判断「${conditionVariable?.name ?? '变量'}」；不满足就跳到「${frames.find((item) => item.id === node.prototype?.elseTargetId)?.name ?? '已失效画板'}」。`
-                  : `演示时先判断「${conditionVariable?.name ?? '变量'}」；不满足就忽略这次 ${TRIGGER_LABEL[node.prototype.trigger ?? 'click']}，不弹提示。`}
-              </p>
+              <button
+                type="button"
+                className="proto-add-branch"
+                disabled={node.locked || protoVariables.length === 0 || conditionBranches.length >= 8}
+                onClick={() => {
+                  const first = protoVariables[0];
+                  if (!first) return;
+                  editor.setPrototypeOption(node.id, {
+                    conditionBranches: [
+                      ...conditionBranches,
+                      { variableId: first.id, operator: 'equals', value: variableValue(s.doc, first.id) ?? '', targetId: '' },
+                    ],
+                  });
+                }}
+              >
+                + 再加一条分支
+              </button>
               <label className="proto-target-row">
                 <span className="field-label">否则</span>
                 <select
                   className="proto-select"
-                  value={node.prototype.elseTargetId ?? ''}
+                  value={node.prototype?.elseTargetId ?? ''}
                   disabled={node.locked || frames.length === 0}
-                  aria-label="原型否则跳转目标"
+                  aria-label="多分支否则跳转目标"
                   onChange={(event) => editor.setPrototypeOption(node.id, { elseTargetId: event.currentTarget.value || undefined })}
                 >
                   <option value="">不执行</option>
@@ -3608,10 +3680,143 @@ function PrototypeSection({ node }: { node: SceneNode }) {
                   ))}
                 </select>
               </label>
-              <p className="ins-note">条件不满足时可以改跳另一张画板；选「不执行」就停在当前画面。</p>
+              <p className="ins-note">从上到下判断，首个满足的分支生效；分支选「执行原动作」就继续用上面的跳转。都不满足时走「否则」。</p>
             </>
           ) : (
-            <p className="ins-note">没有条件时每次触发都执行；选一个变量可做 if 判断。</p>
+            <>
+              <label className="proto-target-row">
+                <span className="field-label">仅当</span>
+                <select
+                  className="proto-select"
+                  value={node.prototype?.conditionVariableId ?? ''}
+                  disabled={node.locked || protoVariables.length === 0}
+                  aria-label="原型条件变量"
+                  onChange={(event) => {
+                    const id = event.currentTarget.value;
+                    if (!id) {
+                      editor.setPrototypeOption(node.id, {
+                        conditionVariableId: undefined,
+                        conditionOperator: undefined,
+                        conditionValue: undefined,
+                        elseTargetId: undefined,
+                      });
+                      return;
+                    }
+                    const current = variableValue(s.doc, id);
+                    editor.setPrototypeOption(node.id, {
+                      conditionVariableId: id,
+                      conditionOperator: 'equals',
+                      conditionValue: current ?? '',
+                    });
+                  }}
+                >
+                  <option value="">{protoVariables.length === 0 ? '当前工程还没有变量' : '总是执行'}</option>
+                  {protoVariables.map((variable) => (
+                    <option key={variable.id} value={variable.id}>
+                      {variable.collectionName} / {variable.name}（{variableTypeLabel(variable.type)}）
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {node.prototype?.conditionVariableId ? (
+                <>
+                  <div className="field-grid">
+                    <SelectField
+                      label="判断"
+                      value={node.prototype.conditionOperator ?? 'equals'}
+                      disabled={node.locked}
+                      options={[
+                        { value: 'equals', label: '等于' },
+                        { value: 'not-equals', label: '不等于' },
+                        { value: 'greater', label: '大于' },
+                        { value: 'less', label: '小于' },
+                        { value: 'is-set', label: '已有值' },
+                        { value: 'is-not-set', label: '没有值' },
+                      ]}
+                      onChange={(value) =>
+                        editor.setPrototypeOption(node.id, {
+                          conditionOperator: value as NonNullable<SceneNode['prototype']>['conditionOperator'],
+                        })
+                      }
+                    />
+                    {conditionVariable?.type === 'boolean' ? (
+                      <SelectField
+                        label="值"
+                        value={String(node.prototype.conditionValue ?? 'true')}
+                        disabled={node.locked || node.prototype.conditionOperator === 'is-set' || node.prototype.conditionOperator === 'is-not-set'}
+                        options={[
+                          { value: 'true', label: 'true' },
+                          { value: 'false', label: 'false' },
+                        ]}
+                        onChange={(value) => editor.setPrototypeOption(node.id, { conditionValue: value === 'true' })}
+                      />
+                    ) : node.prototype.conditionOperator !== 'is-set' && node.prototype.conditionOperator !== 'is-not-set' ? (
+                      <LineField
+                        label="值"
+                        value={String(node.prototype.conditionValue ?? '')}
+                        ariaLabel="原型条件值"
+                        placeholder={conditionVariable?.type === 'number' ? '12' : conditionVariable?.type === 'color' ? '#2563EB' : '文本'}
+                        disabled={node.locked}
+                        onCommit={(text) =>
+                          editor.setPrototypeOption(node.id, {
+                            conditionValue:
+                              conditionVariable?.type === 'number' && text.trim() !== '' && Number.isFinite(Number(text))
+                                ? Number(text)
+                                : text,
+                          })
+                        }
+                      />
+                    ) : null}
+                  </div>
+                  <p className="ins-note">
+                    {node.prototype.elseTargetId
+                      ? `演示时先判断「${conditionVariable?.name ?? '变量'}」；不满足就跳到「${frames.find((item) => item.id === node.prototype?.elseTargetId)?.name ?? '已失效画板'}」。`
+                      : `演示时先判断「${conditionVariable?.name ?? '变量'}」；不满足就忽略这次 ${TRIGGER_LABEL[node.prototype.trigger ?? 'click']}，不弹提示。`}
+                  </p>
+                  <label className="proto-target-row">
+                    <span className="field-label">否则</span>
+                    <select
+                      className="proto-select"
+                      value={node.prototype.elseTargetId ?? ''}
+                      disabled={node.locked || frames.length === 0}
+                      aria-label="原型否则跳转目标"
+                      onChange={(event) => editor.setPrototypeOption(node.id, { elseTargetId: event.currentTarget.value || undefined })}
+                    >
+                      <option value="">不执行</option>
+                      {frames.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <p className="ins-note">条件不满足时可以改跳另一张画板；选「不执行」就停在当前画面。</p>
+                </>
+              ) : (
+                <p className="ins-note">没有条件时每次触发都执行；选一个变量可做 if 判断。</p>
+              )}
+              <button
+                type="button"
+                className="proto-add-branch"
+                disabled={node.locked || protoVariables.length === 0}
+                onClick={() => {
+                  const seedVariable = node.prototype?.conditionVariableId || protoVariables[0]?.id;
+                  if (!seedVariable) return;
+                  editor.setPrototypeOption(node.id, {
+                    conditionBranches: [
+                      {
+                        variableId: seedVariable,
+                        operator: node.prototype?.conditionOperator ?? 'equals',
+                        value: node.prototype?.conditionValue ?? variableValue(s.doc, seedVariable) ?? '',
+                        targetId: node.prototype?.targetId ?? '',
+                      },
+                    ],
+                  });
+                }}
+              >
+                + 多分支条件
+              </button>
+            </>
           )}
         </>
       ) : null}

@@ -330,6 +330,16 @@ export interface OverlaySettings {
   backgroundOpacity?: number;
 }
 
+export type PrototypeConditionOperator = 'equals' | 'not-equals' | 'greater' | 'less' | 'is-set' | 'is-not-set';
+
+/** 多分支条件：从上到下取首个满足项；targetId 为空表示继续执行连接上的原动作。 */
+export interface PrototypeConditionBranch {
+  variableId: string;
+  operator?: PrototypeConditionOperator;
+  value?: string | number | boolean;
+  targetId?: string;
+}
+
 export interface PrototypeLink {
   /** 目标画板 id；同文档内生效；back / close-overlay 可留空字符串。 */
   targetId: string;
@@ -358,8 +368,10 @@ export interface PrototypeLink {
   variableModeId?: string;
   /** 条件动作：只有变量满足条件才执行，空 id 表示总是执行。 */
   conditionVariableId?: string;
-  conditionOperator?: 'equals' | 'not-equals' | 'greater' | 'less' | 'is-set' | 'is-not-set';
+  conditionOperator?: PrototypeConditionOperator;
   conditionValue?: string | number | boolean;
+  /** 多分支条件：优先于单条件；按顺序命中首个满足项。 */
+  conditionBranches?: PrototypeConditionBranch[];
   /** 条件不满足时改跳的画板；缺省不执行。 */
   elseTargetId?: string;
 }

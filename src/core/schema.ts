@@ -758,6 +758,38 @@ function validateNode(node: SceneNode, key: string, assets: Record<string, Image
       ) {
         issues.push(`节点 ${key} 的原型条件值必须是字符串、数字或布尔`);
       }
+      if (node.prototype.conditionBranches !== undefined) {
+        if (!Array.isArray(node.prototype.conditionBranches)) {
+          issues.push(`节点 ${key} 的原型多分支必须是数组`);
+        } else if (node.prototype.conditionBranches.length > 8) {
+          issues.push(`节点 ${key} 的原型多分支最多 8 条`);
+        } else {
+          node.prototype.conditionBranches.forEach((branch, index) => {
+            const label = `节点 ${key} 的原型分支 ${index + 1}`;
+            if (!isRecord(branch)) {
+              issues.push(`${label} 必须是对象`);
+              return;
+            }
+            if (typeof branch.variableId !== 'string' || !branch.variableId.trim()) {
+              issues.push(`${label} 必须绑定变量`);
+            }
+            if (branch.operator !== undefined && !['equals', 'not-equals', 'greater', 'less', 'is-set', 'is-not-set'].includes(String(branch.operator))) {
+              issues.push(`${label} 的运算符非法`);
+            }
+            if (
+              branch.value !== undefined &&
+              typeof branch.value !== 'string' &&
+              typeof branch.value !== 'number' &&
+              typeof branch.value !== 'boolean'
+            ) {
+              issues.push(`${label} 的条件值必须是字符串、数字或布尔`);
+            }
+            if (branch.targetId !== undefined && typeof branch.targetId !== 'string') {
+              issues.push(`${label} 的目标必须是字符串 id`);
+            }
+          });
+        }
+      }
       if (node.prototype.elseTargetId !== undefined && typeof node.prototype.elseTargetId !== 'string') {
         issues.push(`节点 ${key} 的原型否则目标必须是字符串 id`);
       }

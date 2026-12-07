@@ -3732,6 +3732,73 @@ body.is-scrubbing-number {
   gap: 8px;
 }
 
+.proto-branch-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.proto-branch {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel-soft, rgba(0, 0, 0, 0.018));
+}
+
+.proto-branch-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--ink-dim);
+  font-size: var(--fs-10);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.proto-branch-remove {
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-dim);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.proto-branch-remove:hover {
+  background: var(--hover, rgba(0, 0, 0, 0.06));
+  color: var(--ink);
+}
+
+.proto-add-branch {
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px dashed var(--line-strong, var(--line));
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-dim);
+  font-size: var(--fs-11);
+  cursor: pointer;
+}
+
+.proto-add-branch:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+.proto-add-branch:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .proto-variable-row {
   display: flex;
   flex-direction: column;
