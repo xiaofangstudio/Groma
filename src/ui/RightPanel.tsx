@@ -1452,6 +1452,8 @@ function ImageAdjustEditor({ node }: { node: SceneNode }) {
   const active = hasImageAdjust(adjust);
   const disabled = node.locked;
   const presets = s.doc.imagePresets ?? [];
+  const activeCustomName =
+    presets.find((preset) => JSON.stringify(adjust) === JSON.stringify(imageAdjustOf(preset.adjust)))?.name ?? '';
   const [naming, setNaming] = useState(false);
   const [presetName, setPresetName] = useState('');
   const [renamingId, setRenamingId] = useState<string | null>(null);
@@ -1479,7 +1481,7 @@ function ImageAdjustEditor({ node }: { node: SceneNode }) {
   return (
     <div className="image-adjust">
       <div className="image-adjust-head">
-        <span>{active ? `已调整 ${IMAGE_ADJUST_ROWS.filter((row) => adjust[row.key] !== 0).length} 项` : '原图'}</span>
+        <span>{activeCustomName ? `预设 · ${activeCustomName}` : active ? `已调整 ${IMAGE_ADJUST_ROWS.filter((row) => adjust[row.key] !== 0).length} 项` : '原图'}</span>
         <button
           type="button"
           className="mini-action"

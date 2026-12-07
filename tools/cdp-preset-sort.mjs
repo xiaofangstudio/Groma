@@ -58,13 +58,24 @@ async function main() {
 
   const before = await evaluate(`(() => [...document.querySelectorAll('.image-adjust-preset.custom')].map((el) => el.textContent.trim()))()`);
   const moved = await evaluate(`(() => {
-    const btn = document.querySelector('button[aria-label="后移预设 暖调胶片·改名"]');
-    if (!btn) return { ok: false, labels: [...document.querySelectorAll('.custom-preset-move')].map((el) => el.getAttribute('aria-label')) };
-    if (btn.disabled) return { ok: false, disabled: true };
+    const chips = [...document.querySelectorAll('.custom-preset-chip')];
+    const labels = chips.map((el) => el.querySelector('.image-adjust-preset.custom')?.textContent?.trim() ?? '');
+    const index = labels.indexOf('暖调胶片·改名');
+    if (index < 0) return { ok: false, labels };
+    if (index === labels.length - 1) return { ok: true, already: true };
+    const btn = chips[index].querySelector('button[aria-label="后移预设 暖调胶片·改名"]');
+    if (!btn || btn.disabled) return { ok: false, disabled: true, labels };
     btn.click();
-    return { ok: true };
+    return { ok: true, already: false };
   })()`);
   if (!moved.ok) throw new Error('后移按钮不可用: ' + JSON.stringify(moved));
+  await sleep(900);
+
+  await evaluate(`(() => {
+    const chip = document.querySelector('.image-adjust-preset.custom');
+    if (chip) chip.click();
+    return !!chip;
+  })()`);
   await sleep(900);
 
   const audit = await evaluate(`(() => {
@@ -72,6 +83,7 @@ async function main() {
     return {
       chips: chips.map((el) => el.querySelector('.image-adjust-preset.custom')?.textContent?.trim() ?? ''),
       moves: chips.map((el) => [...el.querySelectorAll('.custom-preset-move')].map((btn) => btn.disabled)),
+      head: document.querySelector('.image-adjust-head span')?.textContent?.trim() ?? '',
       saveState: (document.body.textContent || '').match(/已保存|保存失败/)?.[0] ?? '',
     };
   })()`);
