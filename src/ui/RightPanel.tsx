@@ -1511,7 +1511,10 @@ function ImageAdjustEditor({ node }: { node: SceneNode }) {
                 className={`image-adjust-preset custom${JSON.stringify(adjust) === JSON.stringify(imageAdjustOf(preset.adjust)) ? ' is-on' : ''}`}
                 disabled={disabled}
                 title={`应用自定义预设「${preset.name}」，双击重命名`}
-                onClick={() => editor.applyPatch(node.id, { imageAdjust: preset.adjust })}
+                onClick={(event) => {
+                  if (event.detail > 1) return;
+                  editor.applyPatch(node.id, { imageAdjust: preset.adjust });
+                }}
                 onDoubleClick={() => {
                   if (disabled) return;
                   setRenamingId(preset.id);
