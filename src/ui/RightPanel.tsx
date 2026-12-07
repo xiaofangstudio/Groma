@@ -1520,6 +1520,30 @@ function ImageAdjustEditor({ node }: { node: SceneNode }) {
               >
                 {preset.name}
               </button>
+              {presets.length > 1 ? (
+                <>
+                  <button
+                    type="button"
+                    className="custom-preset-move"
+                    disabled={disabled || presets[0]?.id === preset.id}
+                    title={`前移预设「${preset.name}」`}
+                    aria-label={`前移预设 ${preset.name}`}
+                    onClick={() => editor.moveImagePreset(preset.id, -1)}
+                  >
+                    ↑
+                  </button>
+                  <button
+                    type="button"
+                    className="custom-preset-move"
+                    disabled={disabled || presets[presets.length - 1]?.id === preset.id}
+                    title={`后移预设「${preset.name}」`}
+                    aria-label={`后移预设 ${preset.name}`}
+                    onClick={() => editor.moveImagePreset(preset.id, 1)}
+                  >
+                    ↓
+                  </button>
+                </>
+              ) : null}
               <button
                 type="button"
                 className="custom-preset-delete"
@@ -4710,7 +4734,7 @@ function VariableModeOverrides({ node }: { node: SceneNode }) {
   if (collections.length === 0) return null;
   const parent = node.parentId ? s.doc.nodes[node.parentId] : undefined;
   const inherited = parent ? effectiveVariableModes(s.doc, parent) : {};
-  const scope = node.componentOf ? '只影响本实例' : node.type === 'group' ? '只影响本组' : '只影响本画板';
+  const scope = node.componentOf ? '只影响本实例' : node.type === 'frame' ? '只影响本画板' : node.type === 'group' ? '只影响本组' : '只影响本层';
   return (
     <section className="ins-section">
       <div className="ins-title-row">
@@ -5668,6 +5692,8 @@ function ShapeInspector({ node }: { node: SceneNode }) {
 
       <MaskEditor node={node} />
 
+      <VariableModeOverrides node={node} />
+
       <VariablesSection node={node} />
       <AnnotationSection node={node} />
       <StylesSection node={node} />
@@ -5819,6 +5845,7 @@ function ImageInspector({ node }: { node: SceneNode }) {
       </section>
 
       <EffectsEditor node={node} />
+      <VariableModeOverrides node={node} />
       <VariablesSection node={node} />
       <AnnotationSection node={node} />
       <StylesSection node={node} />

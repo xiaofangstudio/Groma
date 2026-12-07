@@ -2391,6 +2391,27 @@ body.is-scrubbing-number {
   background: var(--brand-soft);
 }
 
+.custom-preset-move {
+  width: 17px;
+  border: 0;
+  border-left: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 10px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.custom-preset-move:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
+
+.custom-preset-move:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
 .custom-preset-delete {
   width: 20px;
   border: 0;

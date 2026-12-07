@@ -61,6 +61,11 @@ describe('editor 命令与历史', () => {
     expect(validateDoc(getState().doc).ok).toBe(true);
     editor.undo();
     expect(getState().doc.imagePresets?.map((preset) => preset.name)).toEqual(['暖调', '冷调']);
+    expect(editor.moveImagePreset(second, -1)).toBe(true);
+    expect(getState().doc.imagePresets?.map((preset) => preset.name)).toEqual(['冷调', '暖调']);
+    expect(editor.moveImagePreset(second, -1)).toBe(false);
+    editor.undo();
+    expect(getState().doc.imagePresets?.map((preset) => preset.name)).toEqual(['暖调', '冷调']);
     expect(editor.renameImagePreset('missing', '任意')).toBe(false);
     expect(second).toBeTruthy();
   });
