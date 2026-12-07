@@ -161,6 +161,11 @@ function textMarkup(node: SceneNode, common: string): string {
     top && top.type !== 'solid'
       ? `background-image:${gradientLayer(top)};background-clip:text;-webkit-background-clip:text;color:transparent;`
       : `color:${top ? rgba(top.color, top.opacity) : 'transparent'};`;
+  const textStroke = (() => {
+    const stroke = node.strokes?.[0];
+    if (!stroke || stroke.width <= 0 || stroke.opacity <= 0) return '';
+    return `-webkit-text-stroke:${num(stroke.width)}px ${rgba(stroke.color, stroke.opacity)};paint-order:stroke fill;`;
+  })();
   const layout = layoutText(node);
   const rows = renderLines(node, layout);
   const listGap = node.listStyle && node.listStyle !== 'none' ? Math.max(0, node.listSpacing ?? 0) : 0;
@@ -194,7 +199,7 @@ function textMarkup(node: SceneNode, common: string): string {
         : '';
   const hanging = node.hangingPunctuation ? 'hanging-punctuation:first;' : '';
   const indent = node.paragraphIndent ? `text-indent:${num(node.paragraphIndent)}px;` : '';
-  return `<div class="groma-node groma-text" data-node="${esc(node.id)}" style="${common}${vertical}font-family:${esc(node.fontFamily ?? '"Segoe UI", "Microsoft YaHei UI", sans-serif')};font-size:${num(fs)}px;font-weight:${node.fontWeight ?? 500};line-height:${num(lineHeight)}px;letter-spacing:${num(node.letterSpacing ?? 0)}px;text-align:${align};font-style:${node.italic ? 'italic' : 'normal'};${decoration}${letterCase}${hanging}${indent}${paint}">${node.link ? `<a href="${esc(node.link)}" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:inherit;">${content}</a>` : content}</div>`;
+  return `<div class="groma-node groma-text" data-node="${esc(node.id)}" style="${common}${vertical}font-family:${esc(node.fontFamily ?? '"Segoe UI", "Microsoft YaHei UI", sans-serif')};font-size:${num(fs)}px;font-weight:${node.fontWeight ?? 500};line-height:${num(lineHeight)}px;letter-spacing:${num(node.letterSpacing ?? 0)}px;text-align:${align};font-style:${node.italic ? 'italic' : 'normal'};${decoration}${letterCase}${hanging}${indent}${paint}${textStroke}">${node.link ? `<a href="${esc(node.link)}" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:inherit;">${content}</a>` : content}</div>`;
 }
 
 function nodeMarkup(doc: GromaDoc, node: SceneNode, rootX: number, rootY: number, isRoot = false): string {

@@ -139,6 +139,24 @@ describe('HTML 导出', () => {
     expect(result?.html).toContain('font-weight:700');
   });
 
+  it('文字描边输出 webkit-text-stroke，不画盒子边框', () => {
+    const doc = createDoc('HTML 文字描边', 400, 300);
+    const page = doc.pages[0];
+    const frameId = doc.nodes[page.rootId].children[0];
+    const text: SceneNode = {
+      id: 'text-stroke', type: 'text', name: '描边字', parentId: frameId, children: [],
+      x: 10, y: 10, w: 200, h: 60, rotation: 0, opacity: 1, visible: true, locked: false, clipContent: false,
+      fills: [{ type: 'solid', color: '#F8FAFC', opacity: 1 }],
+      strokes: [{ color: '#111827', opacity: 1, width: 3, dash: [], cap: 'butt', join: 'miter', align: 'center' }],
+      cornerRadius: 0, text: '描边', fontSize: 32, fontWeight: 700, align: 'left',
+    };
+    doc.nodes[text.id] = text;
+    doc.nodes[frameId].children = [text.id];
+    const result = renderNodeHtml(doc, text.id);
+    expect(result?.html).toContain('-webkit-text-stroke:3px rgba(17, 24, 39, 1)');
+    expect(result?.html).not.toContain('border:3px solid');
+  });
+
   it('带链接的文本导出为可点击锚点', () => {
     const doc = createDoc('HTML 链接', 400, 300);
     const page = doc.pages[0];
