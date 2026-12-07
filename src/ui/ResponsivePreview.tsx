@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useEditor } from '../state/editor';
 import { preloadDocImages } from '../io/images';
 import { renderFramePng } from '../render/draw';
-import { RESPONSIVE_WIDTHS, responsiveDoc } from '../core/responsive';
+import { RESPONSIVE_SIZES, responsiveDoc } from '../core/responsive';
 import { IconClose } from './icons';
 
 interface Preview {
@@ -11,6 +11,7 @@ interface Preview {
   height: number;
   dataUrl: string;
   original: boolean;
+  label: string;
 }
 
 interface Props {
@@ -30,23 +31,33 @@ export function ResponsivePreview({ frameId, onClose }: Props) {
     setError(null);
     const frame = s.doc.nodes[frameId];
     const originalWidth = Math.round(frame?.w ?? 390);
-    const widths = Array.from(new Set([...RESPONSIVE_WIDTHS, originalWidth])).sort((a, b) => a - b);
+    const originalHeight = Math.round(frame?.h ?? 844);
+    const seen = new Set<string>();
+    const sizes = [...RESPONSIVE_SIZES, { width: originalWidth, height: originalHeight, label: '原稿' }]
+      .filter((size) => {
+        const key = `${size.width}x${size.height}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
+      .sort((a, b) => a.width - b.width || a.height - b.height);
     (async () => {
       try {
         await preloadDocImages(s.doc);
         const next: Preview[] = [];
-        for (const width of widths) {
-          const doc = responsiveDoc(s.doc, frameId, width);
+        for (const size of sizes) {
+          const doc = responsiveDoc(s.doc, frameId, size.width, size.height);
           if (!doc) continue;
           const node = doc.nodes[frameId];
-          const scale = Math.max(0.18, Math.min(1, 360 / width));
+          const scale = Math.max(0.18, Math.min(1, 360 / size.width, 460 / size.height));
           const rendered = renderFramePng(doc, frameId, scale, false);
           if (!rendered) continue;
           next.push({
-            width,
+            width: size.width,
             height: Math.round(node.h),
             dataUrl: rendered.dataUrl,
-            original: width === originalWidth,
+            original: size.width === originalWidth && size.height === originalHeight,
+            label: size.label,
           });
         }
         if (alive) setItems(next);
@@ -84,7 +95,7 @@ export function ResponsivePreview({ frameId, onClose }: Props) {
         <header className="responsive-head">
           <div>
             <h2>响应式预览</h2>
-            <p>同一画板按 390 / 768 / 1024 与当前宽度重排；约束和自动布局生效，只读，不改原稿。</p>
+            <p>同一画板按 390 × 844、768 × 1024、1024 × 768 与当前宽高重排；宽度和高度上的约束、自动布局都会生效，只读，不改原稿。</p>
           </div>
           <button type="button" className="responsive-close" onClick={onClose} aria-label="关闭响应式预览">
             <IconClose size={15} />
@@ -97,13 +108,13 @@ export function ResponsivePreview({ frameId, onClose }: Props) {
         ) : (
           <div className="responsive-grid">
             {items.map((item) => (
-              <article className="responsive-card" key={item.width}>
+              <article className="responsive-card" key={`${item.width}x${item.height}`}>
                 <div className="responsive-card-head">
-                  <strong>{item.width} px</strong>
-                  {item.original ? <span className="responsive-origin">原稿</span> : <span>{item.width < 600 ? '手机' : item.width < 900 ? '平板' : '桌面'}</span>}
+                  <strong>{item.width} × {item.height}</strong>
+                  {item.original ? <span className="responsive-origin">原稿</span> : <span>{item.label}</span>}
                 </div>
                 <div className="responsive-stage">
-                  <img src={item.dataUrl} alt={`${item.width} 像素宽度预览`} />
+                  <img src={item.dataUrl} alt={`${item.width} × ${item.height} 预览`} />
                 </div>
                 <div className="responsive-meta">
                   <span>{item.width} × {item.height}</span>

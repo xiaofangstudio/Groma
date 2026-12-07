@@ -42,11 +42,32 @@ describe('响应式预览文档', () => {
     expect(doc.nodes['button'].x).toBe(1200);
   });
 
+  it('改高度后按底部约束移动子层，宽度不变', () => {
+    const doc = createDoc('响应式高度', 1440, 900);
+    const frameId = doc.nodes[doc.pages[0].rootId].children[0];
+    const footer: SceneNode = {
+      ...child('footer', frameId),
+      name: '底部按钮',
+      y: 800,
+      constraints: { horizontal: 'left', vertical: 'bottom' },
+    };
+    doc.nodes['footer'] = footer;
+    doc.nodes[frameId].children.push('footer');
+    const preview = responsiveDoc(doc, frameId, 1440, 600);
+    expect(preview).not.toBeNull();
+    expect(preview!.nodes[frameId].h).toBe(600);
+    expect(preview!.nodes['footer'].y).toBe(500);
+    expect(doc.nodes[frameId].h).toBe(900);
+    expect(doc.nodes['footer'].y).toBe(800);
+  });
+
   it('非法宽度收敛到 240–4096，非画板返回 null', () => {
     const doc = createDoc('限制', 1440, 900);
     const frameId = doc.nodes[doc.pages[0].rootId].children[0];
     expect(responsiveDoc(doc, frameId, 10)!.nodes[frameId].w).toBe(240);
     expect(responsiveDoc(doc, frameId, 99999)!.nodes[frameId].w).toBe(4096);
+    expect(responsiveDoc(doc, frameId, 1440, 10)!.nodes[frameId].h).toBe(240);
+    expect(responsiveDoc(doc, frameId, 1440, 99999)!.nodes[frameId].h).toBe(4096);
     const rect = child('rect', frameId);
     doc.nodes['rect'] = rect;
     expect(responsiveDoc(doc, 'rect', 390)).toBeNull();

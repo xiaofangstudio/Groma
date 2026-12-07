@@ -3901,14 +3901,14 @@ function ResponsiveSection({ node }: { node: SceneNode }) {
           <button
             type="button"
             className="mini-action"
-            title="按 390 / 768 / 1024 宽度重排并预览，不改原画板"
+            title="按 390 × 844 / 768 × 1024 / 1024 × 768 宽高重排并预览，不改原画板"
             onClick={() => setOpen(true)}
           >
-            预览宽度
+            预览宽高
           </button>
         </div>
         <p className="ins-note">
-          复制一份文档，把画板宽度改成 390 / 768 / 1024，按子层约束和自动布局重排；原稿不会被修改。
+          复制一份文档，把画板宽高改成 390 × 844 / 768 × 1024 / 1024 × 768，按子层约束和自动布局重排；原稿不会被修改。
         </p>
       </section>
       {open && <ResponsivePreview frameId={node.id} onClose={() => setOpen(false)} />}
