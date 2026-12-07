@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useEditor } from '../state/editor';
 import { exportFile, exportZip, type ExportFormat } from '../io/project';
 import { preloadDocImages } from '../io/images';
-import { renderFrameJpg, renderFramePng, renderNodeJpg, renderNodePng, renderSliceJpg, renderSlicePng } from '../render/draw';
+import { renderFrameJpg, renderFramePng, renderFrameWebp, renderNodeJpg, renderNodePng, renderNodeWebp, renderSliceJpg, renderSlicePng, renderSliceWebp } from '../render/draw';
 import { renderFrameSvg, renderNodeSvg, renderSliceSvg } from '../render/svg';
 import { renderFrameHtml, renderNodeHtml } from '../render/html';
 import { renderNodePdf } from '../render/pdf';
@@ -190,6 +190,8 @@ export function ExportDialog({ onClose, onDone }: Props) {
       ? '无损位图，支持透明背景'
       : format === 'jpg'
         ? '体积更小，自动填白底'
+        : format === 'webp'
+          ? '有损但保留透明，体积通常比 PNG 小一半以上'
         : format === 'pdf'
           ? '单页 PDF，按设计尺寸嵌入高清页面'
           : format === 'html'
@@ -197,12 +199,12 @@ export function ExportDialog({ onClose, onDone }: Props) {
             : '矢量输出，固定 1×';
   const outputScale = format === 'svg' || format === 'html' || format === 'pdf' ? 1 : scale;
   const frameCapable =
-    (format === 'html' || format === 'png' || format === 'jpg') &&
+    (format === 'html' || format === 'png' || format === 'jpg' || format === 'webp') &&
     (single === null || single.type === 'frame' || single.type === 'section');
   const recommended = single ? pickRecommendedFrame(single.w, single.h) : 'none';
   const frameLabel = device === 'none' ? '' : deviceFrames().find((spec) => spec.id === device)?.label ?? '';
   const frameSuffix = frameLabel ? ` · ${frameLabel}边框` : '';
-  const qualitySuffix = format === 'jpg' ? ` · 质量 ${quality}%` : '';
+  const qualitySuffix = format === 'jpg' || format === 'webp' ? ` · 质量 ${quality}%` : '';
   const outputSummary =
     targets.length > 1
       ? `${format.toUpperCase()} · ${outputScale}× · ${targets.length} 个文件${frameSuffix}${qualitySuffix}`
@@ -231,6 +233,7 @@ export function ExportDialog({ onClose, onDone }: Props) {
         const prefix = scope === 'document' ? `${targetItem.pageName}-` : '';
         const sliced = target.type === 'slice';
         const frameLike = target.type === 'frame' || target.type === 'section';
+        const rasterFormat = format === 'jpg' ? 'jpg' : format === 'webp' ? 'webp' : 'png';
         if (format === 'html') {
           const rendered = frameLike
             ? renderFrameHtml(s.doc, target.id, transparent, device)
@@ -251,30 +254,36 @@ export function ExportDialog({ onClose, onDone }: Props) {
           if (!rendered) throw new Error(`${target.name} 渲染失败`);
           entries.push({ name: `${prefix}${target.name}`, extension: 'svg', payload: rendered.svg });
         } else if (device !== 'none' && frameLike) {
-          const framed = await renderFramedImage(s.doc, target.id, device, scale, format === 'jpg' ? 'jpg' : 'png', quality / 100);
+          const framed = await renderFramedImage(s.doc, target.id, device, scale, rasterFormat, quality / 100);
           if (!framed) throw new Error(`${target.name} 渲染失败`);
           entries.push({
             name: `${prefix}${target.name}-${deviceLabel(device)}边框@${scale}x`,
-            extension: format === 'jpg' ? 'jpg' : 'png',
+            extension: rasterFormat,
             payload: framed.dataUrl,
           });
         } else {
           const rendered = sliced
             ? format === 'jpg'
               ? renderSliceJpg(s.doc, target.id, scale, false, quality / 100)
-              : renderSlicePng(s.doc, target.id, scale, transparent)
+              : format === 'webp'
+                ? renderSliceWebp(s.doc, target.id, scale, transparent, quality / 100)
+                : renderSlicePng(s.doc, target.id, scale, transparent)
             : frameLike
               ? format === 'jpg'
                 ? renderFrameJpg(s.doc, target.id, scale, false, quality / 100)
-                : renderFramePng(s.doc, target.id, scale, transparent)
+                : format === 'webp'
+                  ? renderFrameWebp(s.doc, target.id, scale, transparent, quality / 100)
+                  : renderFramePng(s.doc, target.id, scale, transparent)
               : format === 'jpg'
                 ? renderNodeJpg(s.doc, target.id, scale, quality / 100)
-                : renderNodePng(s.doc, target.id, scale, transparent);
+                : format === 'webp'
+                  ? renderNodeWebp(s.doc, target.id, scale, transparent, quality / 100)
+                  : renderNodePng(s.doc, target.id, scale, transparent);
           if (!rendered) throw new Error(`${target.name} 渲染失败`);
-          const suffix = format === 'jpg' ? '' : transparent ? '-透明' : '';
+          const suffix = format === 'jpg' ? '' : format === 'webp' ? (transparent ? '-透明' : '') : transparent ? '-透明' : '';
           entries.push({
             name: `${prefix}${target.name}@${scale}x${suffix}`,
-            extension: format === 'jpg' ? 'jpg' : 'png',
+            extension: rasterFormat,
             payload: rendered.dataUrl,
           });
         }
@@ -340,7 +349,7 @@ export function ExportDialog({ onClose, onDone }: Props) {
           <div className="export-section">
             <div className="export-label">格式</div>
             <div className="export-seg" role="group" aria-label="导出格式">
-              {(['png', 'jpg', 'svg', 'html', 'pdf'] as const).map((f) => (
+              {(['png', 'jpg', 'webp', 'svg', 'html', 'pdf'] as const).map((f) => (
                 <button
                   key={f}
                   className={`export-seg-btn${format === f ? ' is-on' : ''}`}
@@ -468,10 +477,10 @@ export function ExportDialog({ onClose, onDone }: Props) {
             </div>
           )}
 
-          {format === 'jpg' && (
+          {(format === 'jpg' || format === 'webp') && (
             <div className="export-section">
               <div className="export-label export-label-row">
-                <span>JPG 质量</span>
+                <span>{format === 'webp' ? 'WebP' : 'JPG'} 质量</span>
                 <span className="export-quality-value">{quality}%</span>
               </div>
               <input
@@ -483,9 +492,13 @@ export function ExportDialog({ onClose, onDone }: Props) {
                 value={quality}
                 onChange={(e) => setQuality(Number(e.target.value))}
                 disabled={busy}
-                aria-label="JPG 导出质量"
+                aria-label={`${format === 'webp' ? 'WebP' : 'JPG'} 导出质量`}
               />
-              <div className="export-note">40% 体积最小，82% 适合网页，100% 压缩痕迹最少</div>
+              <div className="export-note">
+                {format === 'webp'
+                  ? '40% 体积最小，82% 适合网页；WebP 保留透明通道'
+                  : '40% 体积最小，82% 适合网页，100% 压缩痕迹最少'}
+              </div>
             </div>
           )}
 

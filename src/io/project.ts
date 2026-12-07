@@ -116,7 +116,7 @@ export async function readAsset(id: string, file: string): Promise<string> {
   return invoke<string>('groma_read_asset', { id, file });
 }
 
-export type ExportFormat = 'png' | 'jpg' | 'svg' | 'html' | 'pdf';
+export type ExportFormat = 'png' | 'jpg' | 'webp' | 'svg' | 'html' | 'pdf';
 
 export async function exportFile(
   id: string,

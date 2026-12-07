@@ -1,5 +1,5 @@
 import type { GromaDoc } from '../core/types';
-import { renderFrameJpg, renderFramePng } from '../render/draw';
+import { renderFrameJpg, renderFramePng, renderFrameWebp } from '../render/draw';
 import { frameSpec, standaloneFrameSvg, type DeviceFrameId } from './deviceFrame';
 
 export interface FramedImage {
@@ -41,7 +41,7 @@ export async function renderFramedImage(
   frameId: string,
   device: Exclude<DeviceFrameId, 'none'>,
   scale: number,
-  format: 'png' | 'jpg',
+  format: 'png' | 'jpg' | 'webp',
   quality = 0.92,
 ): Promise<FramedImage | null> {
   const spec = frameSpec(device);
@@ -49,7 +49,9 @@ export async function renderFramedImage(
   const content =
     format === 'jpg'
       ? renderFrameJpg(doc, frameId, scale, false, quality)
-      : renderFramePng(doc, frameId, scale, false);
+      : format === 'webp'
+        ? renderFrameWebp(doc, frameId, scale, false, quality)
+        : renderFramePng(doc, frameId, scale, false);
   if (!content) return null;
 
   const width = spec.rasterWidth;
@@ -60,7 +62,7 @@ export async function renderFramedImage(
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
 
-  if (format === 'jpg') {
+  if (format === 'jpg' || format === 'webp') {
     ctx.fillStyle = '#F4F1E8';
     ctx.fillRect(0, 0, width, height);
   }
@@ -94,7 +96,7 @@ export async function renderFramedImage(
   ctx.drawImage(frameImage, 0, 0, width, height);
 
   return {
-    dataUrl: canvas.toDataURL(format === 'jpg' ? 'image/jpeg' : 'image/png', format === 'jpg' ? quality : 0.92),
+    dataUrl: canvas.toDataURL(format === 'jpg' ? 'image/jpeg' : format === 'webp' ? 'image/webp' : 'image/png', format === 'png' ? 0.92 : quality),
     width,
     height,
   };

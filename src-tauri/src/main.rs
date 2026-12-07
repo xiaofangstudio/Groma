@@ -816,6 +816,7 @@ fn normalize_export_ext(extension: &str) -> Result<&'static str, String> {
     match extension {
         "png" => Ok("png"),
         "jpg" | "jpeg" => Ok("jpg"),
+        "webp" => Ok("webp"),
         "svg" => Ok("svg"),
         "html" => Ok("html"),
         "pdf" => Ok("pdf"),
@@ -838,6 +839,8 @@ fn decode_export_payload(ext: &str, payload: String) -> Result<Vec<u8>, String> 
         "data:image/png;base64,"
     } else if ext == "jpg" {
         "data:image/jpeg;base64,"
+    } else if ext == "webp" {
+        "data:image/webp;base64,"
     } else {
         "data:application/pdf;base64,"
     };
@@ -1496,6 +1499,14 @@ mod tests {
         assert_eq!(fs::read_to_string(&scene).unwrap(), "{\"v\":\"tmp\"}");
         assert!(scene_recovery_marker(&dir).exists());
         let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn webp_export_uses_webp_mime_and_extension() {
+        assert_eq!(normalize_export_ext("webp").unwrap(), "webp");
+        let bytes = decode_export_payload("webp", "data:image/webp;base64,AAAA".to_string()).expect("webp payload");
+        assert_eq!(bytes.len(), 3);
+        assert!(decode_export_payload("webp", "data:image/png;base64,AAAA".to_string()).is_err());
     }
 
     #[test]

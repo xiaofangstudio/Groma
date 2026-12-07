@@ -2550,6 +2550,14 @@ export interface FrameExport {
   scale: number;
 }
 
+/** 导出位图支持的编码：PNG 无损、JPEG 有损不透明、WebP 有损且保留透明。 */
+export type RasterMime = 'image/png' | 'image/jpeg' | 'image/webp';
+
+export function encodeRaster(canvas: HTMLCanvasElement, mime: RasterMime, quality = 0.92): string {
+  if (mime === 'image/png') return canvas.toDataURL('image/png');
+  return canvas.toDataURL(mime, quality);
+}
+
 /**
  * 把单个画板/区块渲染成位图。与编辑器画布共用同一套绘制函数，
  * 保证屏幕上看到的和导出结果不会两套逻辑。
@@ -2559,7 +2567,7 @@ function renderFrameRaster(
   frameId: string,
   scale: number,
   transparent: boolean,
-  mime: 'image/png' | 'image/jpeg',
+  mime: RasterMime,
   quality = 0.92,
   hiddenIds?: ReadonlySet<string>,
 ): FrameExport | null {
@@ -2599,7 +2607,7 @@ function renderFrameRaster(
   ctx.restore();
 
   return {
-    dataUrl: mime === 'image/jpeg' ? canvas.toDataURL('image/jpeg', quality) : canvas.toDataURL('image/png'),
+    dataUrl: encodeRaster(canvas, mime, quality),
     width: frame.w,
     height: frame.h,
     scale: safeScale,
@@ -2615,7 +2623,7 @@ function renderSliceRaster(
   sliceId: string,
   scale: number,
   transparent: boolean,
-  mime: 'image/png' | 'image/jpeg',
+  mime: RasterMime,
   quality = 0.92,
 ): FrameExport | null {
   const slice = doc.nodes[sliceId];
@@ -2648,7 +2656,7 @@ function renderSliceRaster(
   ctx.restore();
 
   return {
-    dataUrl: mime === 'image/jpeg' ? canvas.toDataURL('image/jpeg', quality) : canvas.toDataURL('image/png'),
+    dataUrl: encodeRaster(canvas, mime, quality),
     width: region.w,
     height: region.h,
     scale: safeScale,
@@ -2674,6 +2682,17 @@ export function renderSliceJpg(
   return renderSliceRaster(doc, sliceId, scale, transparent, 'image/jpeg', quality);
 }
 
+/** 切片导出 WebP：保留透明，仍走有损编码。 */
+export function renderSliceWebp(
+  doc: GromaDoc,
+  sliceId: string,
+  scale: number,
+  transparent: boolean,
+  quality = 0.9,
+): FrameExport | null {
+  return renderSliceRaster(doc, sliceId, scale, transparent, 'image/webp', quality);
+}
+
 export function renderFramePng(
   doc: GromaDoc,
   frameId: string,
@@ -2692,6 +2711,17 @@ export function renderFrameJpg(
   quality = 0.92,
 ): FrameExport | null {
   return renderFrameRaster(doc, frameId, scale, transparent, 'image/jpeg', quality);
+}
+
+/** 画板导出 WebP：有损但保留透明，体积通常比 PNG 小很多。 */
+export function renderFrameWebp(
+  doc: GromaDoc,
+  frameId: string,
+  scale: number,
+  transparent: boolean,
+  quality = 0.9,
+): FrameExport | null {
+  return renderFrameRaster(doc, frameId, scale, transparent, 'image/webp', quality);
 }
 
 /**
@@ -2761,7 +2791,7 @@ function renderNodeRaster(
   nodeId: string,
   scale: number,
   transparent: boolean,
-  mime: 'image/png' | 'image/jpeg' = 'image/png',
+  mime: RasterMime = 'image/png',
   quality = 0.92,
 ): FrameExport | null {
   const node = doc.nodes[nodeId];
@@ -2789,7 +2819,7 @@ function renderNodeRaster(
   drawNode(ctx, doc, node, -node.x, -node.y, { x: 0, y: 0, scale: 1 }, exportOpts);
   ctx.restore();
   return {
-    dataUrl: mime === 'image/jpeg' ? canvas.toDataURL('image/jpeg', quality) : canvas.toDataURL('image/png'),
+    dataUrl: encodeRaster(canvas, mime, quality),
     width: region.w,
     height: region.h,
     scale: safeScale,
@@ -2812,6 +2842,17 @@ export function renderNodeJpg(
   quality = 0.92,
 ): FrameExport | null {
   return renderNodeRaster(doc, nodeId, scale, false, 'image/jpeg', quality);
+}
+
+/** 单层导出 WebP：形状与图片可保留透明通道。 */
+export function renderNodeWebp(
+  doc: GromaDoc,
+  nodeId: string,
+  scale: number,
+  transparent: boolean,
+  quality = 0.9,
+): FrameExport | null {
+  return renderNodeRaster(doc, nodeId, scale, transparent, 'image/webp', quality);
 }
 
 /**
