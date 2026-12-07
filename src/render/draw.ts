@@ -18,7 +18,7 @@ import { getAssetImage, requestImageAsset } from '../io/images';
 import { hasCornerRadii, scaledCornerRadii, cornerPathData, cornerSmoothingOf, squircleRectCommands, type CornerRadii } from '../core/corners';
 import { childStackIndices } from '../core/autoLayout';
 import { alignedEllipseBox, alignedStrokeBox } from '../core/strokeGeometry';
-import { canHaveStrokeSides, isPartialStroke, STROKE_SIDES, strokeSideInset, strokeSidesOf, strokeSideSegments, strokeSideWidth } from '../core/strokeSides';
+import { canHaveStrokeSides, isPartialStroke, STROKE_SIDES, strokeSideInset, strokeSidesOf, strokeSideSegments, strokeSideWidth, type StrokeSide } from '../core/strokeSides';
 import { layoutText, listPrefix, renderLines, textFontSize, textMeasure, verticalTrimInset } from '../core/textLayout';
 import { ellipseArcOf, isFullEllipse, traceEllipseArc } from '../core/ellipseArc';
 import { multiResizeEligible } from '../core/selectionResize';
@@ -476,6 +476,32 @@ function strokeRoundedBox(
   ctx.setLineDash([]);
 }
 
+/** 平滑圆角的四条直边：从超椭圆命令流里取 L 段，避免单边描边铺到曲线拐角外。 */
+function smoothedSideSegments(
+  box: { x: number; y: number; w: number; h: number; radii: CornerRadii },
+  smoothing: number,
+): Array<{ side: StrokeSide; x1: number; y1: number; x2: number; y2: number }> {
+  const commands = squircleRectCommands(box.x, box.y, box.w, box.h, box.radii, smoothing);
+  let last: { x: number; y: number } | null = null;
+  const segments: Array<{ side: StrokeSide; x1: number; y1: number; x2: number; y2: number }> = [];
+  for (const command of commands) {
+    if (command.type === 'M') {
+      last = { x: command.x, y: command.y };
+    } else if (command.type === 'L' && last) {
+      const midX = (last.x + command.x) / 2;
+      const midY = (last.y + command.y) / 2;
+      const side: StrokeSide = Math.abs(last.y - command.y) < 1e-6
+        ? (midY <= box.y + 1 ? 'top' : 'bottom')
+        : (midX <= box.x + 1 ? 'left' : 'right');
+      segments.push({ side, x1: last.x, y1: last.y, x2: command.x, y2: command.y });
+      last = { x: command.x, y: command.y };
+    } else if (command.type === 'C') {
+      last = { x: command.x, y: command.y };
+    }
+  }
+  return segments;
+}
+
 /** 单边描边：矩形类节点只画勾选的边，每边可用独立线宽；四边全开且线宽一致时走整圈快路径。 */
 function strokeSidedBox(
   ctx: CanvasRenderingContext2D,
@@ -490,16 +516,25 @@ function strokeSidedBox(
   if (!canHaveStrokeSides(node.type) || !isPartialStroke(stroke) || !stroke) return false;
   if (!applyScaledStroke(ctx, node, scale)) return true;
   const sides = strokeSidesOf(stroke);
+  const smoothing = cornerSmoothingOf(node);
+  const box = smoothing > 0 ? alignedStrokeBox(node, x, y, w, h, scale, stroke) : null;
+  const smoothed = box ? smoothedSideSegments(box, smoothing) : [];
   for (const side of STROKE_SIDES) {
     if (!sides[side]) continue;
     const width = strokeSideWidth(stroke, side);
     if (width <= 0) continue;
     ctx.lineWidth = width * scale;
-    const inset = strokeSideInset(stroke, width) * scale;
     ctx.beginPath();
-    for (const [x1, y1, x2, y2] of strokeSideSegments(x, y, w, h, { ...ALL_SIDE_OFF, [side]: true }, inset)) {
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x2, y2);
+    const segment = smoothed.find((item) => item.side === side);
+    if (segment) {
+      ctx.moveTo(segment.x1, segment.y1);
+      ctx.lineTo(segment.x2, segment.y2);
+    } else {
+      const inset = strokeSideInset(stroke, width) * scale;
+      for (const [x1, y1, x2, y2] of strokeSideSegments(x, y, w, h, { ...ALL_SIDE_OFF, [side]: true }, inset)) {
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+      }
     }
     ctx.stroke();
   }
