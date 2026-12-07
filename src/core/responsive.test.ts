@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createDoc } from './doc';
-import { responsiveDoc } from './responsive';
+import { responsiveDoc, parseCustomPreviewSize } from './responsive';
 import type { SceneNode } from './types';
 
 function child(id: string, parentId: string): SceneNode {
@@ -71,5 +71,16 @@ describe('响应式预览文档', () => {
     const rect = child('rect', frameId);
     doc.nodes['rect'] = rect;
     expect(responsiveDoc(doc, 'rect', 390)).toBeNull();
+  });
+
+  it('解析记住的自定义尺寸，坏数据与越界值返回 null', () => {
+    expect(parseCustomPreviewSize('{"width":620,"height":920}')).toEqual({ width: 620, height: 920 });
+    expect(parseCustomPreviewSize('{"width":"620.4","height":"920.6"}')).toEqual({ width: 620, height: 921 });
+    expect(parseCustomPreviewSize(null)).toBeNull();
+    expect(parseCustomPreviewSize('')).toBeNull();
+    expect(parseCustomPreviewSize('{bad json')).toBeNull();
+    expect(parseCustomPreviewSize('{"width":620}')).toBeNull();
+    expect(parseCustomPreviewSize('{"width":100,"height":920}')).toBeNull();
+    expect(parseCustomPreviewSize('{"width":620,"height":99999}')).toBeNull();
   });
 });

@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useEditor } from '../state/editor';
 import { preloadDocImages } from '../io/images';
 import { renderFramePng } from '../render/draw';
-import { RESPONSIVE_SIZES, responsiveDoc } from '../core/responsive';
+import { RESPONSIVE_SIZES, parseCustomPreviewSize, responsiveDoc } from '../core/responsive';
 import { copyPng } from './clipboard';
 import { IconClose } from './icons';
 
@@ -26,14 +26,7 @@ function customSizeKey(frameId: string) {
 
 function loadCustomSize(frameId: string): { width: number; height: number } | null {
   try {
-    const raw = window.localStorage.getItem(customSizeKey(frameId));
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as { width?: unknown; height?: number };
-    const width = Math.round(Number(parsed?.width));
-    const height = Math.round(Number(parsed?.height));
-    if (!Number.isFinite(width) || !Number.isFinite(height)) return null;
-    if (width < 240 || width > 4096 || height < 240 || height > 4096) return null;
-    return { width, height };
+    return parseCustomPreviewSize(window.localStorage.getItem(customSizeKey(frameId)));
   } catch {
     return null;
   }

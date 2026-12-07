@@ -17,6 +17,21 @@ export const RESPONSIVE_SIZES: ResponsiveSize[] = [
 
 export const RESPONSIVE_WIDTHS = RESPONSIVE_SIZES.map((item) => item.width);
 
+/** 解析本机记住的自定义预览尺寸；坏 JSON、缺字段和越界值都视为没有。 */
+export function parseCustomPreviewSize(raw: string | null): { width: number; height: number } | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as { width?: unknown; height?: unknown };
+    const width = Math.round(Number(parsed?.width));
+    const height = Math.round(Number(parsed?.height));
+    if (!Number.isFinite(width) || !Number.isFinite(height)) return null;
+    if (width < 240 || width > 4096 || height < 240 || height > 4096) return null;
+    return { width, height };
+  } catch {
+    return null;
+  }
+}
+
 function clampSize(value: number, fallback: number): number {
   if (!Number.isFinite(value)) return fallback;
   return Math.max(240, Math.min(4096, Math.round(value)));
