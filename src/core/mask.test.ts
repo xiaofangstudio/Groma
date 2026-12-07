@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createDoc } from './doc';
 import { hitTestDeep, absoluteRect } from './geometry';
-import { maskEligibility, pointInMask, maskForParent } from './mask';
+import { maskEligibility, maskNeedsPixels, maskRenderType, pointInMask, maskForParent } from './mask';
 import { renderFrameSvg } from '../render/svg';
 import type { GromaDoc, SceneNode } from './types';
 
@@ -110,5 +110,45 @@ describe('形状蒙版', () => {
     doc.nodes[mask] = { ...doc.nodes[mask], maskType: 'luminance' };
     const luminance = renderFrameSvg(doc, frame, true, 1)?.svg ?? '';
     expect(luminance).toContain('mask-type="luminance"');
+  });
+
+  it('图片、文本与蒙版组按 Alpha 像素裁切', () => {
+    const { doc, mask, top } = maskDoc();
+    doc.nodes[mask] = { ...doc.nodes[mask], type: 'image', maskType: 'geometry', assetId: 'asset', isMask: undefined };
+    expect(maskNeedsPixels(doc.nodes[mask])).toBe(true);
+    expect(maskRenderType(doc.nodes[mask])).toBe('alpha');
+    expect(maskEligibility(doc, mask).ok).toBe(true);
+    expect(pointInMask(doc, doc.nodes[mask], 200, 150)).toBe(true);
+
+    doc.nodes[mask] = { ...doc.nodes[mask], type: 'text', text: '蒙版文字' };
+    expect(maskRenderType(doc.nodes[mask])).toBe('alpha');
+    expect(pointInMask(doc, doc.nodes[mask], 200, 150)).toBe(true);
+
+    const child: SceneNode = {
+      ...doc.nodes.top!,
+      id: 'mask-child',
+      x: 50,
+      y: 40,
+      w: 100,
+      h: 80,
+      parentId: doc.nodes[mask].parentId,
+    };
+    doc.nodes['mask-child'] = child;
+    doc.nodes[mask] = {
+      ...doc.nodes[mask],
+      type: 'group',
+      children: ['mask-child'],
+      maskType: 'geometry',
+      isMask: undefined,
+    };
+    expect(maskEligibility(doc, mask).ok).toBe(true);
+    expect(pointInMask(doc, doc.nodes[mask], 100, 80)).toBe(true);
+    expect(pointInMask(doc, doc.nodes[mask], 260, 180)).toBe(false);
+
+    doc.nodes[mask] = { ...doc.nodes[mask], isMask: true };
+    doc.nodes[top] = { ...doc.nodes[top], parentId: doc.nodes[mask].parentId };
+    const svg = renderFrameSvg(doc, doc.nodes[mask].parentId!, true, 1)?.svg ?? '';
+    expect(svg).toContain('mask-type="alpha"');
+    expect(svg).toContain('mask="url(#groma-mask-');
   });
 });

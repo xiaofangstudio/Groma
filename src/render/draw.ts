@@ -3,7 +3,7 @@ import { fillStack, isPaintVisible } from '../core/fills';
 import { absoluteRect, rotationPivot, selectionBounds } from '../core/geometry';
 import { nodePathContours, penPathData, roundedBooleanContourPathData, roundedContourPathData } from '../core/pen';
 import { booleanRectShape, nodeWorldRings } from '../core/boolean';
-import { maskIndexForParent, maskTypeOf } from '../core/mask';
+import { maskIndexForParent, maskNeedsPixels, maskRenderType } from '../core/mask';
 import { imageCropOf, imageSourceRect, FULL_IMAGE_CROP } from '../core/image';
 import { imageFillBox } from '../core/imageFill';
 import { adjustedAssetImage } from './imageAdjustRaster';
@@ -1348,10 +1348,10 @@ function drawPixelMaskedChildren(
   }
 
   maskCtx.setTransform(transform);
-  if (maskTypeOf(mask) === 'luminance') {
+  if (maskRenderType(mask) === 'luminance') {
     drawNode(maskCtx, doc, mask, ox, oy, v, opts, bounds, depth);
     luminanceToAlpha(maskCtx, width, height);
-  } else if (hasVisibleFill(mask)) {
+  } else if (maskNeedsPixels(mask) || hasVisibleFill(mask)) {
     drawNode(maskCtx, doc, mask, ox, oy, v, opts, bounds, depth);
   } else {
     // 空填充的蒙版没有像素，补一块纯色填充后再走同一条绘制管线，保证坐标与蒙版一致。
@@ -1418,7 +1418,7 @@ function drawChildren(
   if (!mask) return;
   ctx.save();
   const pixelMasked =
-    (maskTypeOf(mask) !== 'geometry' || Math.max(0, mask.maskFeather ?? 0) > 0 || (mask.maskExpand ?? 0) !== 0) &&
+    (maskRenderType(mask) !== 'geometry' || maskNeedsPixels(mask) || Math.max(0, mask.maskFeather ?? 0) > 0 || (mask.maskExpand ?? 0) !== 0) &&
     drawPixelMaskedChildren(ctx, doc, node, mask, maskIndex + 1, ox, oy, v, opts, bounds, depth);
   if (!pixelMasked) {
     clipToMask(ctx, doc, mask, v, ox, oy);

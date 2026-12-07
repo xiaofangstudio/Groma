@@ -35,7 +35,7 @@ import { isPatternPaint, PATTERN_KINDS, toPatternPaint } from '../core/pattern';
 import { dashForKind, dashKind, formatDash, parseDashInput, type DashKind } from '../core/stroke';
 import { strokeSideWidth, strokeSideWidthsOf, strokeSidesOf, STROKE_SIDES } from '../core/strokeSides';
 import { countSharedPenVertices } from '../core/pen';
-import { maskEligibility, maskTypeOf } from '../core/mask';
+import { maskEligibility, maskNeedsPixels, maskRenderType } from '../core/mask';
 import { cropPercent, imageCropOf, isFullImageCrop } from '../core/image';
 import { usePenAnchorSelection } from '../state/pen-selection';
 import { absolutePosition, absoluteRect, selectionBounds, topLevelSelection } from '../core/geometry';
@@ -4415,8 +4415,100 @@ function SliceInspector({ node }: { node: SceneNode }) {
   );
 }
 
-function ShapeInspector({ node }: { node: SceneNode }) {
+function MaskEditor({ node }: { node: SceneNode }) {
   const s = useEditor();
+  const candidate =
+    node.type === 'rect' ||
+    node.type === 'ellipse' ||
+    node.type === 'image' ||
+    node.type === 'text' ||
+    node.type === 'group' ||
+    (node.type === 'path' && node.shapeKind !== 'arrow');
+  if (!candidate && !node.isMask) return null;
+  const state = maskEligibility(s.doc, node.id);
+  const pixelOnly = maskNeedsPixels(node);
+  return (
+    <section className="ins-section">
+      <h3 className="ins-title">蒙版</h3>
+      <button
+        className={`wide-action${node.isMask ? ' is-mask-on' : ''}`}
+        disabled={node.locked || (!node.isMask && !state.ok)}
+        title={!node.isMask && !state.ok ? state.reason : undefined}
+        onClick={() =>
+          editor.applyPatch(node.id, {
+            isMask: !node.isMask,
+            ...(node.isMask ? {} : { maskType: node.maskType ?? (pixelOnly ? 'alpha' : 'geometry') }),
+          })
+        }
+      >
+        <span>{node.isMask ? '取消蒙版' : '用作蒙版'}</span>
+      </button>
+      {node.isMask && (
+        <>
+          <div className="field-grid auto-layout-numbers">
+            <NumField
+              label="羽化"
+              value={node.maskFeather ?? 0}
+              min={0}
+              max={512}
+              disabled={node.locked}
+              onCommit={(n) => editor.applyPatch(node.id, { maskFeather: n > 0 ? n : undefined })}
+            />
+            <NumField
+              label="扩展"
+              value={node.maskExpand ?? 0}
+              min={-512}
+              max={512}
+              disabled={node.locked}
+              onCommit={(n) => editor.applyPatch(node.id, { maskExpand: n !== 0 ? n : undefined })}
+            />
+          </div>
+          <div className="ins-hint">羽化柔化蒙版边缘；扩展为正向外扩、为负向内收，单位像素。</div>
+        </>
+      )}
+      {node.isMask && (
+        <div className="fill-type-switch mask-type-switch" role="group" aria-label="蒙版类型">
+          {([
+            ['geometry', '轮廓'],
+            ['alpha', 'Alpha'],
+            ['luminance', '亮度'],
+          ] as const).map(([type, label]) => (
+            <button
+              key={type}
+              className={`fill-type-btn${maskRenderType(node) === type ? ' is-on' : ''}`}
+              disabled={node.locked || (type === 'geometry' && pixelOnly)}
+              title={
+                type === 'geometry'
+                  ? pixelOnly
+                    ? '图片、文本和蒙版组没有矢量轮廓，按 Alpha 裁切'
+                    : '按轮廓硬裁切，最快'
+                  : type === 'alpha'
+                    ? '按蒙版图层的透明度裁切'
+                    : '按蒙版图层的亮度裁切'
+              }
+              onClick={() => editor.applyPatch(node.id, { maskType: type })}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className={`ins-hint mask-hint${!node.isMask && !state.ok ? ' is-blocked' : ''}`}>
+        {node.isMask
+          ? `已作为蒙版，裁切上方 ${state.aboveIds?.length ?? 0} 个图层${
+              (node.maskFeather ?? 0) > 0 ? ` · 羽化 ${Math.round(node.maskFeather ?? 0)}` : ''
+            }${(node.maskExpand ?? 0) !== 0 ? ` · 扩展 ${Math.round(node.maskExpand ?? 0)}` : ''}${
+              pixelOnly ? ' · 按 Alpha 像素裁切' : ''
+            }`
+          : state.ok
+            ? '将裁切同容器中位于其上方的图层'
+            : state.reason}
+      </div>
+    </section>
+  );
+}
+
+function ShapeInspector({ node }: { node: SceneNode }) {
   const penSelection = usePenAnchorSelection();
   const stroke = node.strokes?.[0];
   const [sideWidthsOpen, setSideWidthsOpen] = useState(false);
@@ -4440,8 +4532,6 @@ function ShapeInspector({ node }: { node: SceneNode }) {
   const penAnchorTotal = penContours.reduce((sum, contour) => sum + contour.anchors.length, 0);
   const penSharedTotal = countSharedPenVertices(penContours);
   const strokeDash = stroke ? dashKind(stroke.dash) : 'solid';
-  const maskCandidate = node.type === 'rect' || node.type === 'ellipse' || (node.type === 'path' && node.shapeKind !== 'arrow');
-  const maskState = maskCandidate || node.isMask ? maskEligibility(s.doc, node.id) : null;
 
   const patchStroke = (patch: Partial<NonNullable<SceneNode['strokes']>[number]>) => {
     if (!stroke) return;
@@ -5130,83 +5220,7 @@ function ShapeInspector({ node }: { node: SceneNode }) {
         <CornerRadiusEditor node={node} radius={isRect} title="外观" />
       </section>
 
-      {maskState && (
-        <section className="ins-section">
-          <h3 className="ins-title">蒙版</h3>
-          <button
-            className={`wide-action${node.isMask ? ' is-mask-on' : ''}`}
-            disabled={node.locked || (!node.isMask && !maskState.ok)}
-            title={!node.isMask && !maskState.ok ? maskState.reason : undefined}
-            onClick={() =>
-              editor.applyPatch(node.id, {
-                isMask: !node.isMask,
-                ...(node.isMask ? {} : { maskType: node.maskType ?? 'geometry' }),
-              })
-            }
-          >
-            <span>{node.isMask ? '取消蒙版' : '用作蒙版'}</span>
-          </button>
-          {node.isMask && (
-            <>
-              <div className="field-grid auto-layout-numbers">
-                <NumField
-                  label="羽化"
-                  value={node.maskFeather ?? 0}
-                  min={0}
-                  max={512}
-                  disabled={node.locked}
-                  onCommit={(n) => editor.applyPatch(node.id, { maskFeather: n > 0 ? n : undefined })}
-                />
-                <NumField
-                  label="扩展"
-                  value={node.maskExpand ?? 0}
-                  min={-512}
-                  max={512}
-                  disabled={node.locked}
-                  onCommit={(n) => editor.applyPatch(node.id, { maskExpand: n !== 0 ? n : undefined })}
-                />
-              </div>
-              <div className="ins-hint">羽化柔化蒙版边缘；扩展为正向外扩、为负向内收，单位像素。</div>
-            </>
-          )}
-          {node.isMask && (
-            <div className="fill-type-switch mask-type-switch" role="group" aria-label="蒙版类型">
-              {([
-                ['geometry', '轮廓'],
-                ['alpha', 'Alpha'],
-                ['luminance', '亮度'],
-              ] as const).map(([type, label]) => (
-                <button
-                  key={type}
-                  className={`fill-type-btn${maskTypeOf(node) === type ? ' is-on' : ''}`}
-                  disabled={node.locked}
-                  title={
-                    type === 'geometry'
-                      ? '按轮廓硬裁切，最快'
-                      : type === 'alpha'
-                        ? '按蒙版图层的透明度裁切'
-                        : '按蒙版图层的亮度裁切'
-                  }
-                  onClick={() => editor.applyPatch(node.id, { maskType: type })}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          )}
-          <div className={`ins-hint mask-hint${!node.isMask && !maskState.ok ? ' is-blocked' : ''}`}>
-            {node.isMask
-              ? `已作为蒙版，裁切上方 ${maskState.aboveIds?.length ?? 0} 个图层${
-                  (node.maskFeather ?? 0) > 0
-                    ? ` · 羽化 ${Math.round(node.maskFeather ?? 0)}`
-                    : ''
-                }${(node.maskExpand ?? 0) !== 0 ? ` · 扩展 ${Math.round(node.maskExpand ?? 0)}` : ''}`
-              : maskState.ok
-                ? '将裁切同容器中位于其上方的图层'
-                : maskState.reason}
-          </div>
-        </section>
-      )}
+      <MaskEditor node={node} />
 
       <VariablesSection node={node} />
       <AnnotationSection node={node} />
@@ -5275,6 +5289,8 @@ function ImageInspector({ node }: { node: SceneNode }) {
       <section className="ins-section corner-radius-section">
         <CornerRadiusEditor node={node} title="圆角与透明度" />
       </section>
+
+      <MaskEditor node={node} />
 
       <PrototypeSection node={node} />
 
@@ -5829,6 +5845,7 @@ function GroupInspector({ node }: { node: SceneNode }) {
       <LayoutChildSection node={node} />
       <LayoutChildOrder node={node} />
       <EffectsEditor node={node} />
+      <MaskEditor node={node} />
 
       <section className="ins-section">
         <PropTitle title="图层混合" propKey="blendMode" />

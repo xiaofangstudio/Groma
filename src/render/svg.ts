@@ -4,7 +4,7 @@ import { patternGeometry } from '../core/pattern';
 import { absoluteRect, rotationPivot } from '../core/geometry';
 import { nodePathContours, penPathData, roundedBooleanContourPathData, roundedContourPathData } from '../core/pen';
 import { booleanRectShape, nodeWorldRings } from '../core/boolean';
-import { maskIndexForParent, maskTypeOf } from '../core/mask';
+import { maskIndexForParent, maskRenderType } from '../core/mask';
 import { imageCropOf, isFullImageCrop } from '../core/image';
 import { imageFillBox } from '../core/imageFill';
 import { activeEffects, effectSpread } from '../core/effects';
@@ -375,7 +375,7 @@ function emitChildren(
     })
     .join('\n');
   const path = ringsToPath(doc, mask, originX, originY);
-  const type = maskTypeOf(mask);
+  const type = maskRenderType(mask);
   const feather = Math.max(0, mask.maskFeather ?? 0);
   const expand = mask.maskExpand ?? 0;
   const softening = feather > 0 || expand !== 0;

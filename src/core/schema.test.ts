@@ -712,13 +712,27 @@ describe('场景校验', () => {
     expect(firstError(doc)).toBe('');
 
     frame.children = ['mask-x', 'top-x'];
-    doc.nodes['mask-x'] = { ...mask, type: 'text', isMask: true };
-    expect(firstError(doc)).toContain('必须是矩形、椭圆或钢笔路径');
+    delete doc.nodes['mask-y'];
+    doc.nodes['mask-x'] = {
+      ...mask,
+      type: 'text',
+      text: '蒙版文字',
+      fontSize: 16,
+      fontWeight: 400,
+      fontFamily: 'Inter',
+      align: 'left',
+    };
+    expect(firstError(doc)).toBe('');
+
+    doc.nodes['mask-x'] = { ...mask, type: 'group', children: [] };
+    expect(firstError(doc)).toContain('至少需要一个子图层');
+
+    doc.nodes['mask-x'] = { ...mask, type: 'slice' };
+    expect(firstError(doc)).toContain('必须是矩形、椭圆、钢笔路径、图片、文本或蒙版组');
 
     doc.nodes['mask-x'] = { ...mask, maskType: 'soft' as never };
     expect(firstError(doc)).toContain('maskType');
 
-    delete doc.nodes['mask-y'];
     doc.nodes['mask-x'] = { ...mask, maskFeather: 24, maskExpand: -6 };
     expect(firstError(doc)).toBe('');
 

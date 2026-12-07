@@ -1374,11 +1374,22 @@ export function validateDoc(value: unknown): DocValidation {
       issues.push(`蒙版 ${id} 的父级必须是画板、区块或编组`);
       continue;
     }
-    if (!isStringArray(node.children) || node.children.length > 0) {
+    if (!isStringArray(node.children)) {
+      issues.push(`蒙版 ${id} 的子图层列表无效`);
+    } else if (node.type === 'group') {
+      if (node.children.length === 0) issues.push(`蒙版组 ${id} 至少需要一个子图层`);
+    } else if (node.children.length > 0) {
       issues.push(`蒙版 ${id} 不能包含子图层`);
     }
-    if (node.type !== 'rect' && node.type !== 'ellipse' && node.type !== 'path') {
-      issues.push(`蒙版 ${id} 必须是矩形、椭圆或钢笔路径`);
+    if (
+      node.type !== 'rect' &&
+      node.type !== 'ellipse' &&
+      node.type !== 'path' &&
+      node.type !== 'image' &&
+      node.type !== 'text' &&
+      node.type !== 'group'
+    ) {
+      issues.push(`蒙版 ${id} 必须是矩形、椭圆、钢笔路径、图片、文本或蒙版组`);
     }
   }
 
