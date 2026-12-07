@@ -46,7 +46,7 @@ import { componentSourceState, componentTransferIssues, type ComponentSourceStat
 import { ancestorInstance, instancePath, overrideLabels } from '../core/instance';
 import { componentPropertyOwner, instancePropertyValue, propertiesForInstance } from '../core/componentProperties';
 import { activeModeId, canBindVariable, effectiveVariableModes, VARIABLE_PROP_LABEL, variableBindingProps, variableById, variableCollections, variableTypeLabel, variableValue, type VariableProp } from '../core/variables';
-import { cornerRadiiOf, type CornerRadii } from '../core/corners';
+import { cornerRadiiOf, cornerSmoothingOf, type CornerRadii } from '../core/corners';
 import { addFill, fillLabel, moveFill, removeFill, toggleFillVisible, updateFill } from '../core/fills';
 import {
   IconAlignBottom,
@@ -1810,6 +1810,8 @@ function EffectsEditor({ node }: { node: SceneNode }) {
 
 function CornerRadiusEditor({ node, radius = true, title }: { node: SceneNode; radius?: boolean; title: string }) {
   const radii = cornerRadiiOf(node);
+  const smoothing = cornerSmoothingOf(node);
+  const smoothingSupported = ['rect', 'frame', 'section', 'image', 'slice', 'text'].includes(node.type);
   const independent = node.cornerRadii !== undefined;
   const patchCorner = (index: number, value: number) => {
     const next = [...radii] as CornerRadii;
@@ -1858,15 +1860,36 @@ function CornerRadiusEditor({ node, radius = true, title }: { node: SceneNode; r
             onCommit={(value) => editor.applyPatch(node.id, { cornerRadius: value, cornerRadii: undefined })}
           />
         )}
-        {radius && (node.type === 'rect' || node.type === 'frame') && (
-          <NumField
-            label="平滑"
-            value={Math.round(node.cornerSmoothing ?? 0)}
-            min={0}
-            max={100}
-            disabled={node.locked}
-            onCommit={(value) => editor.applyPatch(node.id, { cornerSmoothing: value })}
-          />
+        {radius && smoothingSupported && (
+          <>
+            <NumField
+              label="平滑"
+              value={Math.round(smoothing)}
+              min={0}
+              max={100}
+              disabled={node.locked}
+              onCommit={(value) => editor.applyPatch(node.id, { cornerSmoothing: value })}
+            />
+            <div className="corner-smoothing-presets" role="group" aria-label="圆角平滑预设">
+              {[
+                { label: '圆形', value: 0, hint: '标准圆弧圆角' },
+                { label: 'iOS 60', value: 60, hint: 'Figma 的 iOS 图标超椭圆' },
+                { label: '连续 100', value: 100, hint: '全平滑连续曲面' },
+              ].map((preset) => (
+                <button
+                  key={preset.value}
+                  type="button"
+                  className={`mini-action corner-smoothing-chip${Math.round(smoothing) === preset.value ? ' is-on' : ''}`}
+                  disabled={node.locked}
+                  title={preset.hint}
+                  onClick={() => editor.applyPatch(node.id, { cornerSmoothing: preset.value })}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+            <p className="ins-note corner-smoothing-note">60 是 Figma 的 iOS 图标超椭圆；100 为连续曲面。导出 PNG / SVG 与画布一致。</p>
+          </>
         )}
         <NumField
           label="透明"

@@ -115,6 +115,21 @@ describe('SVG 导出', () => {
     expect(uniform?.svg).toContain('rx="6"');
   });
 
+  it('圆角平滑导出为连续贝塞尔 path，不再输出圆弧 rect', () => {
+    const doc = createDoc('SVG 平滑', 400, 300);
+    const page = doc.pages[0];
+    const frameId = doc.nodes[page.rootId].children[0];
+    const node = rectNode('rect-squircle', frameId);
+    node.cornerSmoothing = 60;
+    doc.nodes[node.id] = node;
+    doc.nodes[frameId].children = [node.id];
+
+    const result = renderFrameSvg(doc, frameId, true, 1);
+    expect(result?.svg).toContain('d="M ');
+    expect(result?.svg).toContain(' C ');
+    expect(result?.svg).not.toContain('rx="12"');
+  });
+
   it('多填充按底层到顶层输出，隐藏层不进入 SVG', () => {
     const doc = createDoc('SVG 多填充', 400, 300);
     const page = doc.pages[0];

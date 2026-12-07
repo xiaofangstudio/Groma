@@ -26,6 +26,7 @@ function card(id: string, parentId: string): SceneNode {
     strokes: [{ color: '#221C00', opacity: 1, width: 2, dash: [], cap: 'butt', join: 'miter' }],
     effects: [{ type: 'drop-shadow', x: 0, y: 8, blur: 20, color: '#221C00', opacity: 0.25, visible: true }],
     cornerRadius: 16,
+    cornerSmoothing: 60,
   };
 }
 
@@ -44,6 +45,7 @@ describe('图层 CSS', () => {
     expect(css).toContain('border: 2px solid');
     expect(css).toContain('box-shadow: 0px 8px 20px');
     expect(css).toContain('border-radius: 16px 16px 16px 16px;');
+    expect(css).toContain("clip-path: path('M 25.6 0");
   });
 
   it('文本输出字体与颜色', () => {

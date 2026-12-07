@@ -1,6 +1,6 @@
 import type { GromaDoc, Paint, SceneNode, Stroke } from './types';
 import { activeEffects, effectSpread } from './effects';
-import { cornerRadiiOf } from './corners';
+import { cornerRadiiOf, cornerSmoothingOf, smoothedCornerPathData } from './corners';
 import { visibleFills } from './fills';
 import { rotationPivot } from './geometry';
 import { patternCssBackground } from './pattern';
@@ -72,6 +72,11 @@ function cssBlock(doc: GromaDoc, nodeId: string, className: string, isRoot: bool
   if (node.clipContent) lines.push('overflow: hidden;');
   const radii = cornerRadiiOf(node);
   if (radii.some((radius) => radius > 0)) lines.push(`border-radius: ${radii.map(round).join('px ')}px;`);
+  const smoothing = cornerSmoothingOf(node);
+  if (smoothing > 0 && radii.some((radius) => radius > 0) && (!node.children.length || node.clipContent)) {
+    const path = smoothedCornerPathData(0, 0, node.w, node.h, radii, smoothing);
+    lines.push(`clip-path: path('${path}');`);
+  }
   if (node.type === 'ellipse') lines.push('border-radius: 50%;');
   const fills = visibleFills(node.fills);
   if (!node.imageFill && fills.length === 1 && fills[0].type === 'solid') {

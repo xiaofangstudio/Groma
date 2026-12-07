@@ -18,8 +18,8 @@ function node(extra: Partial<SceneNode> = {}): SceneNode {
 
 describe('复制样式', () => {
   it('只取外观字段，不带几何', () => {
-    const style = pickStyle(node({ fills: [{ type: 'solid', color: '#F2B705', opacity: 1 }], opacity: 0.4, cornerRadius: 8, rotation: 30 }));
-    expect(style).toMatchObject({ opacity: 0.4, cornerRadius: 8 });
+    const style = pickStyle(node({ fills: [{ type: 'solid', color: '#F2B705', opacity: 1 }], opacity: 0.4, cornerRadius: 8, cornerSmoothing: 60, rotation: 30 }));
+    expect(style).toMatchObject({ opacity: 0.4, cornerRadius: 8, cornerSmoothing: 60 });
     expect(style).not.toHaveProperty('x');
     expect(style).not.toHaveProperty('rotation');
     expect(style).not.toHaveProperty('name');

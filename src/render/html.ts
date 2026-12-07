@@ -1,7 +1,7 @@
 import type { GromaDoc, Paint, SceneNode } from '../core/types';
 import { absolutePosition, rotationPivot } from '../core/geometry';
 import { activeEffects } from '../core/effects';
-import { cornerRadiiOf } from '../core/corners';
+import { cornerRadiiOf, cornerSmoothingOf, smoothedCornerPathData } from '../core/corners';
 import { visibleFills } from '../core/fills';
 import { patternCssBackground } from '../core/pattern';
 import { imageCropOf } from '../core/image';
@@ -126,6 +126,16 @@ function radiusStyle(node: SceneNode): string {
     : '';
 }
 
+/** 超椭圆裁剪：只在叶子或自身需要裁剪子层的节点上使用，避免误裁溢出的子层。 */
+function squircleClipStyle(node: SceneNode): string {
+  const smoothing = cornerSmoothingOf(node);
+  const radii = cornerRadiiOf(node);
+  if (smoothing <= 0 || !radii.some((radius) => radius > 0)) return '';
+  if (node.children?.length && !node.clipContent) return '';
+  const d = smoothedCornerPathData(0, 0, node.w, node.h, radii, smoothing);
+  return `clip-path:path('${d}');`;
+}
+
 function textMarkup(node: SceneNode, common: string): string {
   const fs = textFontSize(node);
   const lineHeight = fs * (node.lineHeight ?? 1.3);
@@ -181,7 +191,7 @@ function nodeMarkup(doc: GromaDoc, node: SceneNode, rootX: number, rootY: number
   const transforms = [node.rotation ? `rotate(${num(node.rotation)}deg)` : '', flipX === 1 && flipY === 1 ? '' : `scale(${flipX},${flipY})`].filter(Boolean).join(' ');
   const pivot = rotationPivot(node);
   const origin = `${num(pivot.x * 100)}% ${num(pivot.y * 100)}%`;
-  const common = `position:absolute;left:${num(left)}px;top:${num(top)}px;width:${num(node.w)}px;height:${num(node.h)}px;opacity:${num(node.opacity)};${radiusStyle(node)}${effectBoxShadow(node)}${effectBackdrop(node)}${effectFilter(node)}${blendStyle(node)}${transforms ? `transform:${transforms};transform-origin:${origin};` : ''}`;
+  const common = `position:absolute;left:${num(left)}px;top:${num(top)}px;width:${num(node.w)}px;height:${num(node.h)}px;opacity:${num(node.opacity)};${radiusStyle(node)}${squircleClipStyle(node)}${effectBoxShadow(node)}${effectBackdrop(node)}${effectFilter(node)}${blendStyle(node)}${transforms ? `transform:${transforms};transform-origin:${origin};` : ''}`;
   if (node.type === 'text') {
     return textMarkup(node, common);
   }

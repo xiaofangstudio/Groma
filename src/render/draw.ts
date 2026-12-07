@@ -15,7 +15,7 @@ import { applyMaskMorphology } from './alphaMorphology';
 import { minimapFit, minimapViewportRect, visibleWorldRect, type MinimapFit } from './minimap';
 import type { Viewport } from '../core/viewport';
 import { getAssetImage, requestImageAsset } from '../io/images';
-import { hasCornerRadii, scaledCornerRadii, cornerPathData, cornerSmoothingOf, type CornerRadii } from '../core/corners';
+import { hasCornerRadii, scaledCornerRadii, cornerPathData, cornerSmoothingOf, squircleRectCommands, type CornerRadii } from '../core/corners';
 import { childStackIndices } from '../core/autoLayout';
 import { alignedEllipseBox, alignedStrokeBox } from '../core/strokeGeometry';
 import { canHaveStrokeSides, isPartialStroke, STROKE_SIDES, strokeSideInset, strokeSidesOf, strokeSideSegments, strokeSideWidth } from '../core/strokeSides';
@@ -318,7 +318,7 @@ function nodeRoundRect(
   smoothedRoundRectPath(ctx, x, y, w, h, radii, smoothing);
 }
 
-/** 平滑圆角：直边切线不变，控制柄向角点收，形成超椭圆式外鼓。 */
+/** 平滑圆角：使用与 Figma 对齐的超椭圆构造，四条边与两段平滑贝塞尔零曲率衔接。 */
 function smoothedRoundRectPath(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -328,25 +328,14 @@ function smoothedRoundRectPath(
   radii: CornerRadii,
   smoothing: number,
 ) {
-  const max = Math.max(0, Math.min(w, h) / 2);
-  const [tl, tr, br, bl] = radii.map((radius) => Math.min(Math.max(0, radius), max));
-  const s = Math.max(0, Math.min(100, smoothing)) / 100;
-  const k = (radius: number) => radius * (0.5522847498 + 0.3477152502 * s);
+  const commands = squircleRectCommands(x, y, w, h, radii, smoothing);
   ctx.beginPath();
-  ctx.moveTo(x + tl, y);
-  ctx.lineTo(x + w - tr, y);
-  if (tr > 0) ctx.bezierCurveTo(x + w - tr + k(tr), y, x + w, y + tr - k(tr), x + w, y + tr);
-  else ctx.lineTo(x + w, y + tr);
-  ctx.lineTo(x + w, y + h - br);
-  if (br > 0) ctx.bezierCurveTo(x + w, y + h - br + k(br), x + w - br + k(br), y + h, x + w - br, y + h);
-  else ctx.lineTo(x + w - br, y + h);
-  ctx.lineTo(x + bl, y + h);
-  if (bl > 0) ctx.bezierCurveTo(x + bl - k(bl), y + h, x, y + h - bl + k(bl), x, y + h - bl);
-  else ctx.lineTo(x, y + h - bl);
-  ctx.lineTo(x, y + tl);
-  if (tl > 0) ctx.bezierCurveTo(x, y + tl - k(tl), x + tl - k(tl), y, x + tl, y);
-  else ctx.lineTo(x + tl, y);
-  ctx.closePath();
+  for (const command of commands) {
+    if (command.type === 'M') ctx.moveTo(command.x, command.y);
+    else if (command.type === 'L') ctx.lineTo(command.x, command.y);
+    else if (command.type === 'C') ctx.bezierCurveTo(command.x1, command.y1, command.x2, command.y2, command.x, command.y);
+    else ctx.closePath();
+  }
 }
 
 function pageRootOf(doc: GromaDoc, nodeId: string): SceneNode | null {

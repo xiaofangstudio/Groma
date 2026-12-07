@@ -1,7 +1,7 @@
 import type { SceneNode } from './types';
 
 /** 复制样式时搬运的字段：填充、描边（含粗细/虚线）、效果、混合与圆角；几何与文字内容不动。 */
-const STYLE_KEYS = ['fills', 'strokes', 'effects', 'blendMode', 'opacity', 'cornerRadius', 'cornerRadii'] as const;
+const STYLE_KEYS = ['fills', 'strokes', 'effects', 'blendMode', 'opacity', 'cornerRadius', 'cornerRadii', 'cornerSmoothing'] as const;
 
 export type StyleKey = (typeof STYLE_KEYS)[number];
 export type NodeStyle = Partial<Pick<SceneNode, StyleKey>>;

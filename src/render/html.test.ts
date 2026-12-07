@@ -24,6 +24,7 @@ function rectNode(id: string, parentId: string): SceneNode {
       { type: 'solid', color: '#FFFFFF', opacity: 0.2 },
     ],
     cornerRadius: 12,
+    cornerSmoothing: 60,
   };
 }
 
@@ -81,6 +82,7 @@ describe('HTML 导出', () => {
     expect(result?.html).toContain('left:20px;top:30px;width:80px;height:60px');
     expect(result?.html).toContain('linear-gradient(');
     expect(result?.html).toContain('border-radius:12px 12px 12px 12px');
+    expect(result?.html).toContain("clip-path:path('M");
     expect(result?.html).toContain('rgba(255, 255, 255, 0.2)');
     expect(result?.html).not.toContain('<script');
   });

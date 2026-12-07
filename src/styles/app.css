@@ -2521,6 +2521,31 @@ body.is-scrubbing-number {
   cursor: not-allowed;
 }
 
+.corner-smoothing-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+  grid-column: 1 / -1;
+}
+
+.corner-smoothing-note {
+  grid-column: 1 / -1;
+}
+
+.corner-smoothing-chip {
+  height: 22px;
+  padding: 0 7px;
+  font-size: var(--fs-10);
+}
+
+.corner-smoothing-chip.is-on {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+  color: var(--ink);
+  font-weight: 600;
+}
+
 .image-fill-current {
   display: flex;
   align-items: center;
