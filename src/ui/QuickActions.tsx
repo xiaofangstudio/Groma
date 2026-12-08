@@ -404,6 +404,14 @@ export function QuickActions({ onClose, selectedIds }: { onClose: () => void; se
       run: () => { void copySelectionCss(); },
     },
     {
+      id: 'copy-as-css-tree',
+      label: '复制子树 CSS',
+      hint: '选中画板或容器，把它的整棵子树样式按父链选择器导出',
+      enabled: selected === 1 && singleContainer,
+      disabledReason: '只选中一个画板或容器时可用',
+      run: () => { void copySelectionCssTree(); },
+    },
+    {
       id: 'batch-rename',
       label: '批量重命名…',
       hint: '模板或用查找替换一次改多个图层名，# 会递增',

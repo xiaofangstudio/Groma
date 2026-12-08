@@ -1,7 +1,7 @@
 import { getState } from '../state/editor';
 import { renderFramePng, renderNodePng } from '../render/draw';
 import { renderFrameSvg, renderNodeSvg } from '../render/svg';
-import { nodeCssText } from '../render/html';
+import { nodeCssText, nodeCssTreeText } from '../render/html';
 import { copyPng, copyText } from './clipboard';
 
 const FRAME_LIKE = new Set(['frame', 'section']);
@@ -71,5 +71,24 @@ export async function copySelectionCss(): Promise<'ok' | 'empty' | 'fail'> {
   const ok = await copyText(rules.join('\n\n'));
   const label = nodes.length === 1 ? nodes[0].name : `${nodes.length} 个图层`;
   toast(ok ? `已复制 CSS · ${label}` : '复制 CSS 失败：剪贴板不可用');
+  return ok ? 'ok' : 'fail';
+}
+
+/** 把选中容器的整棵子树导出成 CSS（子层选择器带父链，避免同名覆盖）。 */
+export async function copySelectionCssTree(): Promise<'ok' | 'empty' | 'fail'> {
+  const s = getState();
+  const id = s.selectedId;
+  const node = id ? s.doc.nodes[id] : null;
+  if (!node || node.type === 'page') {
+    toast('复制子树 CSS 不可用：先选中一个画板或容器');
+    return 'empty';
+  }
+  const tree = nodeCssTreeText(s.doc, node.id);
+  if (!tree) {
+    toast(`复制子树 CSS 失败：${node.name} 没有可用样式`);
+    return 'fail';
+  }
+  const ok = await copyText(tree.text);
+  toast(ok ? `已复制 ${tree.count} 条 CSS · ${node.name} 子树` : '复制子树 CSS 失败：剪贴板不可用');
   return ok ? 'ok' : 'fail';
 }

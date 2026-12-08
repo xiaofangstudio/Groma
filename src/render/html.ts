@@ -339,6 +339,33 @@ export function nodeCssText(doc: GromaDoc, id: string): string | null {
   return `/* ${node.name} */\n${cssSelectorFor(node.name)} {\n${body}\n}`;
 }
 
+/**
+ * 整棵子树导出 CSS：根用自身类名，子层按选择器链 `.根 .子` 输出，
+ * 避免同名子层互相覆盖；最多下探 6 层，防止超深组件把文本撑爆。
+ */
+export function nodeCssTreeText(doc: GromaDoc, id: string): { text: string; count: number } | null {
+  const root = doc.nodes[id];
+  if (!root || root.type === 'page') return null;
+  const rules: string[] = [];
+  const walk = (nodeId: string, selector: string, depth: number) => {
+    if (depth > 6) return;
+    const node = doc.nodes[nodeId];
+    if (!node || node.type === 'page' || node.type === 'slice' || node.visible === false) return;
+    const declarations = nodeCssDeclarations(doc, nodeId);
+    if (declarations.length > 0) {
+      const body = declarations.map(([prop, value]) => `  ${prop}: ${value};`).join('\n');
+      rules.push(`/* ${node.name} */\n${selector} {\n${body}\n}`);
+    }
+    for (const childId of node.children) {
+      const child = doc.nodes[childId];
+      if (!child) continue;
+      walk(childId, `${selector} ${cssSelectorFor(child.name)}`, depth + 1);
+    }
+  };
+  walk(id, cssSelectorFor(root.name), 0);
+  return rules.length > 0 ? { text: rules.join('\n\n'), count: rules.length } : null;
+}
+
 function shell(title: string, width: number, height: number, body: string, transparent: boolean): string {  return `<!doctype html>
 <html lang="zh-CN">
 <head>
