@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { editor, useEditor } from '../state/editor';
 import { IconSearch } from './icons';
-import { copySelectionCss, copySelectionPng, copySelectionSvg } from './copyExport';
+import { copySelectionCss, copySelectionCssTree, copySelectionPng, copySelectionSvg } from './copyExport';
 import { copyText } from './clipboard';
 import { orphanAssetIds } from '../core/assets';
 import { exportAssets } from '../io/project';

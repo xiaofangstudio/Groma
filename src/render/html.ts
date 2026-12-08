@@ -366,7 +366,9 @@ export function nodeCssTreeText(doc: GromaDoc, id: string): { text: string; coun
   return rules.length > 0 ? { text: rules.join('\n\n'), count: rules.length } : null;
 }
 
-function shell(title: string, width: number, height: number, body: string, transparent: boolean): string {  return `<!doctype html>
+/** 子树 CSS：按父链选择器输出整棵子树的规则，根节点单独成组。 */
+function shell(title: string, width: number, height: number, body: string, transparent: boolean): string {
+  return `<!doctype html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8" />
