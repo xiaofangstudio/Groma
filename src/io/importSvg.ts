@@ -372,6 +372,85 @@ function tokenizePath(d: string): string[] {
   return d.match(/[a-zA-Z]|-?\d*\.?\d+(?:e[-+]?\d+)?/gi) ?? [];
 }
 
+/** SVG 椭圆弧转三次贝塞尔：按 90° 一段切开，保留真实弧线而不是退化成直线。 */
+export function svgArcToCubics(
+  start: Point,
+  end: Point,
+  rxInput: number,
+  ryInput: number,
+  rotationDeg: number,
+  largeArc: boolean,
+  sweep: boolean,
+): Point[][] {
+  let rx = Math.abs(rxInput);
+  let ry = Math.abs(ryInput);
+  if (rx < 1e-6 || ry < 1e-6) return [[start, start, end, end]];
+  const phi = (rotationDeg * Math.PI) / 180;
+  const cosPhi = Math.cos(phi);
+  const sinPhi = Math.sin(phi);
+  const dx = (start.x - end.x) / 2;
+  const dy = (start.y - end.y) / 2;
+  const x1 = cosPhi * dx + sinPhi * dy;
+  const y1 = -sinPhi * dx + cosPhi * dy;
+  const lambda = (x1 * x1) / (rx * rx) + (y1 * y1) / (ry * ry);
+  if (lambda > 1) {
+    const scale = Math.sqrt(lambda);
+    rx *= scale;
+    ry *= scale;
+  }
+  const sign = largeArc === sweep ? -1 : 1;
+  const numerator = rx * rx * ry * ry - rx * rx * y1 * y1 - ry * ry * x1 * x1;
+  const denominator = rx * rx * y1 * y1 + ry * ry * x1 * x1;
+  const coef = denominator > 0 ? sign * Math.sqrt(Math.max(0, numerator / denominator)) : 0;
+  const cxp = coef * (rx * y1) / ry;
+  const cyp = coef * -(ry * x1) / rx;
+  const cx = cosPhi * cxp - sinPhi * cyp + (start.x + end.x) / 2;
+  const cy = sinPhi * cxp + cosPhi * cyp + (start.y + end.y) / 2;
+
+  const angle = (ux: number, uy: number, vx: number, vy: number) => {
+    const dot = ux * vx + uy * vy;
+    const cross = ux * vy - uy * vx;
+    return Math.atan2(cross, dot);
+  };
+  const v1x = (x1 - cxp) / rx;
+  const v1y = (y1 - cyp) / ry;
+  const v2x = (-x1 - cxp) / rx;
+  const v2y = (-y1 - cyp) / ry;
+  let theta1 = angle(1, 0, v1x, v1y);
+  let delta = angle(v1x, v1y, v2x, v2y);
+  if (!sweep && delta > 0) delta -= Math.PI * 2;
+  if (sweep && delta < 0) delta += Math.PI * 2;
+
+  const pointAt = (theta: number): Point => ({
+    x: cx + cosPhi * rx * Math.cos(theta) - sinPhi * ry * Math.sin(theta),
+    y: cy + sinPhi * rx * Math.cos(theta) + cosPhi * ry * Math.sin(theta),
+  });
+  const derivativeAt = (theta: number): Point => ({
+    x: -cosPhi * rx * Math.sin(theta) - sinPhi * ry * Math.cos(theta),
+    y: -sinPhi * rx * Math.sin(theta) + cosPhi * ry * Math.cos(theta),
+  });
+
+  const segments = Math.max(1, Math.ceil(Math.abs(delta) / (Math.PI / 2)));
+  const step = delta / segments;
+  const alpha = (4 / 3) * Math.tan(step / 4);
+  const curves: Point[][] = [];
+  for (let index = 0; index < segments; index += 1) {
+    const t0 = theta1 + index * step;
+    const t1 = t0 + step;
+    const p0 = pointAt(t0);
+    const p1 = pointAt(t1);
+    const d0 = derivativeAt(t0);
+    const d1 = derivativeAt(t1);
+    curves.push([
+      p0,
+      { x: p0.x + alpha * d0.x, y: p0.y + alpha * d0.y },
+      { x: p1.x - alpha * d1.x, y: p1.y - alpha * d1.y },
+      p1,
+    ]);
+  }
+  return curves;
+}
+
 function parsePathData(d: string, warnings: string[]): { commands: PathCommand[]; bbox: BBox } {
   const tokens = tokenizePath(d);
   const commands: PathCommand[] = [];
@@ -485,22 +564,16 @@ function parsePathData(d: string, warnings: string[]): { commands: PathCommand[]
       continue;
     }
     if (upper === 'A') {
-      // Vexa 导出不使用弧线；通用 SVG 的弧线先按直线近似，并给出告警。
       const rx = read();
       const ry = read();
       const rotation = read();
       const large = read();
       const sweep = read();
       const p = { x: read() + dx, y: read() + dy };
-      void rx;
-      void ry;
-      void rotation;
-      void large;
-      void sweep;
-      add('L', [{ x, y }, p]);
+      const curves = svgArcToCubics({ x, y }, p, rx, ry, rotation, large !== 0, sweep !== 0);
+      for (const curve of curves) add('C', curve);
       x = p.x;
       y = p.y;
-      warnings.push('SVG 弧线按直线近似');
       prevControl = null;
       lastQControl = null;
       continue;

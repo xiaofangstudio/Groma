@@ -1,5 +1,6 @@
 import type { CommentThread, GromaDoc, Guide, ImageAsset, NodeType, Page, Paint, SceneNode, Style, StyleKind, Variable, VariableCollection, VariableMode } from './types';
 import { IMAGE_ADJUST_KEYS } from './imageAdjust';
+import { isMaterialBlend, isMaterialKind, MAX_MATERIAL_LAYERS, MAX_MATERIAL_PRESETS } from './materials';
 
 const NODE_TYPES: NodeType[] = ['page', 'frame', 'section', 'rect', 'ellipse', 'text', 'path', 'image', 'group', 'boolean', 'slice'];
 const NODE_TYPE_SET = new Set<string>(NODE_TYPES);
@@ -158,6 +159,41 @@ function validateEffect(value: unknown): boolean {
     isFiniteNumber(value.opacity) &&
     value.opacity >= 0 &&
     value.opacity <= 1
+  );
+}
+
+function validateMaterialLayer(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  if (typeof value.id !== 'string' || value.id.length === 0 || value.id.length > 80) return false;
+  if (!isMaterialKind(value.kind)) return false;
+  if (typeof value.name !== 'string' || value.name.length > 60) return false;
+  if (typeof value.visible !== 'boolean') return false;
+  if (!isMaterialBlend(value.blend)) return false;
+  if (typeof value.tint !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(value.tint)) return false;
+  const ranges: Array<[string, number, number]> = [
+    ['opacity', 0, 1],
+    ['tintStrength', 0, 1],
+    ['depth', 0, 80],
+    ['roughness', 0, 1],
+    ['grain', 0, 1],
+    ['scale', 0.2, 8],
+    ['angle', 0, 360],
+    ['dispersion', 0, 1],
+    ['highlight', 0, 3],
+  ];
+  for (const [field, min, max] of ranges) {
+    const current = value[field];
+    if (!isFiniteNumber(current) || current < min || current > max) return false;
+  }
+  return true;
+}
+
+function validateMaterialStack(value: unknown): boolean {
+  return (
+    Array.isArray(value) &&
+    value.length <= MAX_MATERIAL_LAYERS &&
+    value.every(validateMaterialLayer) &&
+    new Set(value.map((layer) => (isRecord(layer) ? layer.id : '')).filter(Boolean)).size === value.length
   );
 }
 
@@ -455,6 +491,9 @@ function validateNode(node: SceneNode, key: string, assets: Record<string, Image
     (!Array.isArray(node.effects) || node.effects.length > 12 || !node.effects.every(validateEffect))
   ) {
     issues.push(`节点 ${key} 的 effects 必须是合法的效果数组`);
+  }
+  if (node.appearanceStack !== undefined && !validateMaterialStack(node.appearanceStack)) {
+    issues.push(`节点 ${key} 的 appearanceStack 必须是最多 ${MAX_MATERIAL_LAYERS} 层的合法材质数组`);
   }
   for (const field of ['visible', 'locked', 'clipContent'] as const) {
     if (typeof node[field] !== 'boolean') issues.push(`节点 ${key} 的 ${field} 必须是布尔值`);
@@ -1401,6 +1440,35 @@ export function validateDoc(value: unknown): DocValidation {
           }
         }
         if (bad) break;
+      }
+    }
+  }
+
+  if (value.materialPresets !== undefined) {
+    if (!Array.isArray(value.materialPresets)) {
+      issues.push('场景 materialPresets 必须是数组');
+    } else if (value.materialPresets.length > MAX_MATERIAL_PRESETS) {
+      issues.push(`场景 materialPresets 最多 ${MAX_MATERIAL_PRESETS} 条`);
+    } else {
+      const seen = new Set<string>();
+      for (const raw of value.materialPresets) {
+        if (!isRecord(raw)) {
+          issues.push('materialPresets 的每一项必须是对象');
+          break;
+        }
+        if (typeof raw.id !== 'string' || !raw.id || raw.id.length > 80 || seen.has(raw.id)) {
+          issues.push('materialPresets 含非法或重复 id');
+          break;
+        }
+        seen.add(raw.id);
+        if (typeof raw.name !== 'string' || !raw.name.trim() || raw.name.trim().length > 40) {
+          issues.push(`材质预设 ${raw.id} 的名称必须为 1–40 字`);
+          break;
+        }
+        if (!validateMaterialStack(raw.layers) || (raw.layers as unknown[]).length === 0) {
+          issues.push(`材质预设 ${raw.id} 的 layers 必须是 1–${MAX_MATERIAL_LAYERS} 层合法材质`);
+          break;
+        }
       }
     }
   }

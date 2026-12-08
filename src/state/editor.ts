@@ -12,6 +12,7 @@ import {
   renamePage as renamePageInDoc,
 } from '../core/pages';
 import type { CodeConnect, CommentThread, ComponentNumericField, ComponentProperty, GromaDoc, Guide, ImageAsset, InstanceOverride, LibrarySource, NodeType, OverlaySettings, Paint, PathAnchor, PrototypeLink, Rect, SceneNode, Stroke, Style, StyleKind, VariableType } from '../core/types';
+import { createMaterialPreset, MAX_MATERIAL_PRESETS, type MaterialLayer } from '../core/materials';
 import { canCreateStyle, orderedStyleIds, styleApplyPatch, styleFromNode, styleName, styleValuesPatch } from '../core/styles';
 import { importedStyleName } from '../core/styleLibrary';
 import { clampScale, fitRect, zoomAt, type Viewport } from '../core/viewport';
@@ -1801,6 +1802,40 @@ export const editor = {
       future: [],
     }));
     return preset.id;
+  },
+
+  saveMaterialPreset(name: string, layers: MaterialLayer[]): string | null {
+    const existing = state.doc.materialPresets ?? [];
+    if (existing.length >= MAX_MATERIAL_PRESETS || layers.length === 0) return null;
+    let nextName = name.trim().slice(0, 40) || '自定义材质';
+    let suffix = 2;
+    while (existing.some((item) => item.name === nextName)) {
+      const base = name.trim().slice(0, 36) || '自定义材质';
+      nextName = `${base} ${suffix}`;
+      suffix += 1;
+    }
+    const preset = createMaterialPreset(nextName, layers);
+    const after: GromaDoc = { ...state.doc, materialPresets: [...existing, preset] };
+    set((s) => ({
+      ...s,
+      doc: after,
+      past: [...s.past, { kind: 'doc', beforeDoc: s.doc, afterDoc: after } as HistoryEntry].slice(-200),
+      future: [],
+    }));
+    return preset.id;
+  },
+
+  removeMaterialPreset(presetId: string): boolean {
+    const existing = state.doc.materialPresets ?? [];
+    if (!existing.some((item) => item.id === presetId)) return false;
+    const after: GromaDoc = { ...state.doc, materialPresets: existing.filter((item) => item.id !== presetId) };
+    set((s) => ({
+      ...s,
+      doc: after,
+      past: [...s.past, { kind: 'doc', beforeDoc: s.doc, afterDoc: after } as HistoryEntry].slice(-200),
+      future: [],
+    }));
+    return true;
   },
 
   renameImagePreset(presetId: string, name: string): boolean {

@@ -13,11 +13,21 @@ import type { StyleKey } from '../core/style';
 import { nodeCss } from '../core/css';
 import { nodeCompose, nodeSwiftUI } from '../core/codegen';
 import { ResponsivePreview } from './ResponsivePreview';
+import { InspectorTabProvider, InspectorTabs, TabPane, InspectorEmpty, inspectorTabMeta, type InspectorTab } from './inspector/InspectorTabs';
 import { evalEquation } from '../core/numeric';
 import { collectSelectionColors } from '../core/selectionColors';
 import { copyText } from './clipboard';
 import { ColorPopover } from './ColorPicker';
 import { DEFAULT_BACKGROUND_BLUR, DEFAULT_DROP_SHADOW, DEFAULT_INNER_SHADOW, DEFAULT_LAYER_BLUR, DEFAULT_NOISE, activeEffects } from '../core/effects';
+import {
+  MATERIAL_BLENDS,
+  MATERIAL_PRESET_DEFINITIONS,
+  MAX_MATERIAL_LAYERS,
+  createMaterialLayer,
+  materialDefinition,
+  type MaterialKind,
+  type MaterialLayer,
+} from '../core/materials';
 import { codeConnectForNode, unknownCodeConnectTokens } from '../core/codeConnect';
 import { parseCodeConnectSource, parseCodeConnectStorybook } from '../core/codeConnectSource';
 import {
@@ -63,6 +73,8 @@ import {
   IconUnderline,
   IconChevronLeft,
   IconChevronRight,
+  IconChevronUp,
+  IconChevronDown,
   IconClose,
   IconComponent,
   IconDistributeH,  IconDistributeV,
@@ -1668,6 +1680,334 @@ function ImageAdjustEditor({ node }: { node: SceneNode }) {
       ))}
       <p className="ins-note">曝光/对比/饱和/色温/色调/高光/阴影；双击滑杆归零，整段拖动只占一步撤销。自定义预设随工程保存，可在任意图片上复用。</p>
     </div>
+  );
+}
+
+function MaterialSlider({
+  label,
+  value,
+  min,
+  max,
+  step = 1,
+  disabled,
+  onChange,
+  format,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step?: number;
+  disabled?: boolean;
+  onChange: (value: number) => void;
+  format?: (value: number) => string;
+}) {
+  return (
+    <label className="material-slider">
+      <span>{label}</span>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        disabled={disabled}
+        aria-label={label}
+        onPointerDown={() => editor.beginScrub()}
+        onPointerUp={() => editor.endScrub()}
+        onPointerCancel={() => editor.endScrub()}
+        onChange={(event) => onChange(Number(event.currentTarget.value))}
+      />
+      <b>{format ? format(value) : Math.round(value)}</b>
+    </label>
+  );
+}
+
+const MATERIAL_BLEND_LABEL: Record<string, string> = {
+  normal: '正常',
+  screen: '滤色',
+  overlay: '叠加',
+  multiply: '正片叠底',
+  'soft-light': '柔光',
+  'color-dodge': '颜色减淡',
+};
+
+function MaterialStackSection({ node }: { node: SceneNode }) {
+  const s = useEditor();
+  const stack = node.appearanceStack ?? [];
+  const disabled = node.locked;
+  const [adding, setAdding] = useState(false);
+  const [openId, setOpenId] = useState<string | null>(stack[stack.length - 1]?.id ?? null);
+  const [saving, setSaving] = useState(false);
+  const [presetName, setPresetName] = useState('我的材质');
+  const presets = s.doc.materialPresets ?? [];
+
+  function patch(index: number, next: MaterialLayer) {
+    const value = stack.map((layer, i) => (i === index ? next : layer));
+    editor.applyPatch(node.id, { appearanceStack: value.length > 0 ? value : undefined });
+  }
+
+  function addLayer(kind: MaterialKind, layers?: MaterialLayer[]) {
+    if (stack.length >= MAX_MATERIAL_LAYERS) return;
+    const nextLayers = layers?.length ? layers : [createMaterialLayer(kind)];
+    const remaining = MAX_MATERIAL_LAYERS - stack.length;
+    const added = nextLayers.slice(0, remaining);
+    const value = [...stack, ...added];
+    editor.applyPatch(node.id, { appearanceStack: value });
+    setOpenId(added[added.length - 1]?.id ?? null);
+    setAdding(false);
+  }
+
+  function removeLayer(index: number) {
+    const value = stack.filter((_, i) => i !== index);
+    editor.applyPatch(node.id, { appearanceStack: value.length > 0 ? value : undefined });
+    setOpenId((current) => (current === stack[index]?.id ? value[value.length - 1]?.id ?? null : current));
+  }
+
+  function moveLayer(index: number, delta: number) {
+    const target = index + delta;
+    if (target < 0 || target >= stack.length) return;
+    const value = [...stack];
+    const [item] = value.splice(index, 1);
+    value.splice(target, 0, item);
+    editor.applyPatch(node.id, { appearanceStack: value });
+  }
+
+  const display = [...stack].reverse();
+
+  return (
+    <section className="ins-section material-section">
+      <div className="ins-title-row">
+        <h3 className="ins-title">空间材质</h3>
+        <span className="style-count">{stack.length}/{MAX_MATERIAL_LAYERS} 层</span>
+        <button
+          type="button"
+          className="icon-btn material-add-btn"
+          title="添加材质层"
+          aria-label="添加材质层"
+          disabled={disabled || stack.length >= MAX_MATERIAL_LAYERS}
+          onClick={() => setAdding((value) => !value)}
+        >
+          <IconPlus size={14} />
+        </button>
+      </div>
+      {stack.length === 0 && (
+        <p className="ins-note">叠在图层上的空间外观层，不是模板：液态玻璃折射身后的画布，并可继续叠磨砂、金属、霓虹等层。最多 {MAX_MATERIAL_LAYERS} 层。</p>
+      )}
+      {adding && (
+        <div className="material-preset-grid">
+          {MATERIAL_PRESET_DEFINITIONS.map((preset) => (
+            <button
+              key={preset.kind}
+              type="button"
+              className="material-preset-tile"
+              title={preset.hint}
+              disabled={disabled || stack.length >= MAX_MATERIAL_LAYERS}
+              onClick={() => addLayer(preset.kind)}
+            >
+              <span className="material-swatch" style={{ background: preset.swatch }} />
+              <span>{preset.label}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {stack.length > 0 && (
+        <div className="material-stack-list">
+          {display.map((layer, displayIndex) => {
+            const index = stack.length - 1 - displayIndex;
+            const definition = materialDefinition(layer.kind);
+            const open = openId === layer.id;
+            return (
+              <div className={`material-card${layer.visible ? '' : ' is-off'}${open ? ' is-open' : ''}`} key={layer.id}>
+                <div className="material-card-head">
+                  <button
+                    type="button"
+                    className="material-card-title"
+                    onClick={() => setOpenId(open ? null : layer.id)}
+                    title={open ? '收起参数' : '展开参数'}
+                  >
+                    <span className="material-swatch" style={{ background: definition.swatch }} />
+                    <span>{layer.name || definition.label}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-btn material-card-action"
+                    title={layer.visible ? '隐藏这层材质' : '显示这层材质'}
+                    disabled={disabled}
+                    onClick={() => patch(index, { ...layer, visible: !layer.visible })}
+                  >
+                    {layer.visible ? <IconEye size={13} /> : <IconEyeOff size={13} />}
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-btn material-card-action"
+                    title="上移一层"
+                    disabled={disabled || index >= stack.length - 1}
+                    onClick={() => moveLayer(index, 1)}
+                  >
+                    <IconChevronUp size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-btn material-card-action"
+                    title="下移一层"
+                    disabled={disabled || index <= 0}
+                    onClick={() => moveLayer(index, -1)}
+                  >
+                    <IconChevronDown size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-btn material-card-action material-remove"
+                    title="删除这层材质"
+                    disabled={disabled}
+                    onClick={() => removeLayer(index)}
+                  >
+                    <IconTrash size={13} />
+                  </button>
+                </div>
+                {open && (
+                  <div className="material-card-body">
+                    <ColorField
+                      color={layer.tint}
+                      opacity={layer.tintStrength}
+                      disabled={disabled}
+                      onCommit={(hex) => patch(index, { ...layer, tint: hex })}
+                      onOpacity={(value) => patch(index, { ...layer, tintStrength: value })}
+                    />
+                    <SelectField
+                      label="混合"
+                      value={layer.blend}
+                      disabled={disabled}
+                      options={MATERIAL_BLENDS.map((blend) => ({ value: blend, label: MATERIAL_BLEND_LABEL[blend] ?? blend }))}
+                      onChange={(value) => patch(index, { ...layer, blend: value as MaterialLayer['blend'] })}
+                    />
+                    <div className="material-controls">
+                      <MaterialSlider label="不透明" value={Math.round(layer.opacity * 100)} min={0} max={100} disabled={disabled} format={(v) => `${v}%`} onChange={(value) => patch(index, { ...layer, opacity: value / 100 })} />
+                      <MaterialSlider label="厚度" value={layer.depth} min={0} max={80} disabled={disabled} onChange={(value) => patch(index, { ...layer, depth: value })} />
+                      <MaterialSlider label="粗糙" value={Math.round(layer.roughness * 100)} min={0} max={100} disabled={disabled} format={(v) => `${v}%`} onChange={(value) => patch(index, { ...layer, roughness: value / 100 })} />
+                      <MaterialSlider label="颗粒" value={Math.round(layer.grain * 100)} min={0} max={100} disabled={disabled} format={(v) => `${v}%`} onChange={(value) => patch(index, { ...layer, grain: value / 100 })} />
+                      <MaterialSlider label="色散" value={Math.round(layer.dispersion * 100)} min={0} max={100} disabled={disabled} format={(v) => `${v}%`} onChange={(value) => patch(index, { ...layer, dispersion: value / 100 })} />
+                      <MaterialSlider label="高光" value={Math.round(layer.highlight * 100)} min={0} max={300} disabled={disabled} format={(v) => `${v}%`} onChange={(value) => patch(index, { ...layer, highlight: value / 100 })} />
+                      <MaterialSlider label="角度" value={layer.angle} min={0} max={360} disabled={disabled} format={(v) => `${v}°`} onChange={(value) => patch(index, { ...layer, angle: value })} />
+                      <MaterialSlider label="尺度" value={layer.scale} min={0.2} max={8} step={0.1} disabled={disabled} format={(v) => `${v.toFixed(1)}×`} onChange={(value) => patch(index, { ...layer, scale: value })} />
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {stack.length > 0 && (
+        <div className="material-preset-save">
+          {saving ? (
+            <div className="material-preset-name-row">
+              <input
+                className="field-input"
+                value={presetName}
+                maxLength={40}
+                autoFocus
+                onChange={(event) => setPresetName(event.currentTarget.value)}
+                onKeyDown={(event) => {
+                  if (event.key !== 'Enter') return;
+                  event.preventDefault();
+                  if (editor.saveMaterialPreset(presetName, stack)) {
+                    setSaving(false);
+                    setPresetName('我的材质');
+                  }
+                }}
+              />
+              <button
+                type="button"
+                className="mini-action"
+                onClick={() => {
+                  if (editor.saveMaterialPreset(presetName, stack)) {
+                    setSaving(false);
+                    setPresetName('我的材质');
+                  }
+                }}
+              >
+                保存
+              </button>
+              <button type="button" className="mini-action" onClick={() => setSaving(false)}>
+                取消
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              className="mini-action"
+              disabled={disabled || presets.length >= 80}
+              onClick={() => {
+                setPresetName(`我的材质 ${presets.length + 1}`);
+                setSaving(true);
+              }}
+            >
+              存为预设
+            </button>
+          )}
+          <span className="material-save-note">{presets.length}/80 · 只存外观栈</span>
+        </div>
+      )}
+      {presets.length > 0 && (
+        <div className="material-user-presets">
+          <span className="material-user-presets-label">我的预设</span>
+          <div className="material-preset-grid">
+            {presets.map((preset) => (
+              <div className="material-user-preset" key={preset.id}>
+                <button
+                  type="button"
+                  className="material-preset-tile"
+                  title={`${preset.name} · ${preset.layers.length} 层`}
+                  disabled={disabled || stack.length >= MAX_MATERIAL_LAYERS}
+                  onClick={() => addLayer(preset.layers[0]?.kind ?? 'liquid-glass', preset.layers.map((layer) => ({ ...layer, id: `mat-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}` })))}
+                >
+                  <span className="material-swatch" style={{ background: materialDefinition(preset.layers[0]?.kind ?? 'liquid-glass').swatch }} />
+                  <span>{preset.name}</span>
+                </button>
+                <button
+                  type="button"
+                  className="icon-btn material-user-remove"
+                  title="删除预设"
+                  onClick={() => editor.removeMaterialPreset(preset.id)}
+                >
+                  <IconTrash size={11} />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function MaterialLibrarySection() {
+  const s = useEditor();
+  const presets = s.doc.materialPresets ?? [];
+  return (
+    <section className="ins-section material-section">
+      <div className="ins-title-row">
+        <h3 className="ins-title">材质库</h3>
+        <span className="style-count">{MATERIAL_PRESET_DEFINITIONS.length + presets.length} 个</span>
+      </div>
+      <p className="ins-note">选中画板、形状或图片后可套用。每个预设只保存外观栈，不含子层、文本与布局；套用后还能继续叠加。</p>
+      <div className="material-lib-grid">
+        {MATERIAL_PRESET_DEFINITIONS.map((preset) => (
+          <div className="material-lib-tile" key={preset.kind} title={preset.hint}>
+            <span className="material-swatch" style={{ background: preset.swatch }} />
+            <span>{preset.label}</span>
+          </div>
+        ))}
+        {presets.map((preset) => (
+          <div className="material-lib-tile is-user" key={preset.id} title={`${preset.name} · ${preset.layers.length} 层`}>
+            <span className="material-swatch" style={{ background: materialDefinition(preset.layers[0]?.kind ?? 'liquid-glass').swatch }} />
+            <span>{preset.name}</span>
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -4953,76 +5293,94 @@ function FrameInspector({ node }: { node: SceneNode }) {
         <span className="type-chip">{node.isComponent ? '主组件' : node.componentOf ? '实例' : '画板'}</span>
       </div>
 
-      <ComponentPropertySection node={node} />
+      <TabPane tab="design">
+        <section className="ins-section">
+          <h3 className="ins-title">对齐与变换</h3>
+          <AlignRow disabled={node.locked} />
+          <div className="field-grid">
+            <NumField label="X" value={node.x} disabled={node.locked} onCommit={(n) => editor.applyPatch(node.id, { x: n })} />
+            <NumField label="Y" value={node.y} disabled={node.locked} onCommit={(n) => editor.applyPatch(node.id, { y: n })} />
+            <NumField label="W" value={node.w} min={1} max={100000} disabled={node.locked} onCommit={(n) => editor.applyPatch(node.id, { w: n })} />
+            <NumField label="H" value={node.h} min={1} max={100000} disabled={node.locked} onCommit={(n) => editor.applyPatch(node.id, { h: n })} />
+            <NumField label="旋转" value={node.rotation} min={-360} max={360} disabled={node.locked} onCommit={(n) => editor.applyPatch(node.id, { rotation: n })} />
+          </div>
+        </section>
 
-      <section className="ins-section">
-        <h3 className="ins-title">对齐与变换</h3>
-        <AlignRow disabled={node.locked} />
-        <div className="field-grid">
-          <NumField label="X" value={node.x} disabled={node.locked} onCommit={(n) => editor.applyPatch(node.id, { x: n })} />
-          <NumField label="Y" value={node.y} disabled={node.locked} onCommit={(n) => editor.applyPatch(node.id, { y: n })} />
-          <NumField label="W" value={node.w} min={1} max={100000} disabled={node.locked} onCommit={(n) => editor.applyPatch(node.id, { w: n })} />
-          <NumField label="H" value={node.h} min={1} max={100000} disabled={node.locked} onCommit={(n) => editor.applyPatch(node.id, { h: n })} />
-          <NumField label="旋转" value={node.rotation} min={-360} max={360} disabled={node.locked} onCommit={(n) => editor.applyPatch(node.id, { rotation: n })} />
-        </div>
-      </section>
+        <section className="ins-section">
+          <h3 className="ins-title">交接状态</h3>
+          <SelectField
+            label="画板状态"
+            value={node.frameStatus ?? 'none'}
+            disabled={node.locked}
+            options={[
+              { value: 'none', label: '无' },
+              { value: 'ready', label: '待开发' },
+              { value: 'progress', label: '进行中' },
+              { value: 'review', label: '待评审' },
+              { value: 'blocked', label: '已阻塞' },
+            ]}
+            onChange={(value) =>
+              editor.applyPatch(node.id, {
+                frameStatus: value === 'none' ? undefined : (value as 'ready' | 'progress' | 'review' | 'blocked'),
+              })
+            }
+          />
+          <p className="ins-note">状态徽标只显示在画布右上角，用于交接标记，不会进入导出文件。</p>
+          <LinkField node={node} disabled={node.locked} label="Issue 链接" placeholder="https://github.com/…/issues/1" />
+          <p className="ins-note">Issue 链接只存在工程里，点「打开」用系统浏览器查看。</p>
+        </section>
+      </TabPane>
 
-      <section className="ins-section">
-        <h3 className="ins-title">交接状态</h3>
-        <SelectField
-          label="画板状态"
-          value={node.frameStatus ?? 'none'}
-          disabled={node.locked}
-          options={[
-            { value: 'none', label: '无' },
-            { value: 'ready', label: '待开发' },
-            { value: 'progress', label: '进行中' },
-            { value: 'review', label: '待评审' },
-            { value: 'blocked', label: '已阻塞' },
-          ]}
-          onChange={(value) =>
-            editor.applyPatch(node.id, {
-              frameStatus: value === 'none' ? undefined : (value as 'ready' | 'progress' | 'review' | 'blocked'),
-            })
-          }
-        />
-        <p className="ins-note">状态徽标只显示在画布右上角，用于交接标记，不会进入导出文件。</p>
-        <LinkField node={node} disabled={node.locked} label="Issue 链接" placeholder="https://github.com/…/issues/1" />
-        <p className="ins-note">Issue 链接只存在工程里，点「打开」用系统浏览器查看。</p>
-      </section>
+      <TabPane tab="component">
+        <ComponentPropertySection node={node} />
+        <ComponentSection key={node.id} node={node} />
+      </TabPane>
 
-      <ComponentSection key={node.id} node={node} />
-      <VariableModeOverrides node={node} />
-      <PrototypeSection node={node} />
+      <TabPane tab="prototype">
+        <PrototypeSection node={node} />
+      </TabPane>
 
-      <section className="ins-section corner-radius-section">
-        <CornerRadiusEditor node={node} title="圆角与透明度" />
-      </section>
+      <TabPane tab="design">
+        <section className="ins-section corner-radius-section">
+          <CornerRadiusEditor node={node} title="圆角与透明度" />
+        </section>
 
-      <section className="ins-section">
-        <PropTitle title="填充" propKey="fills" />
-        <FillEditor node={node} fallbackColor="#FFFFFF" />
-      </section>
+        <section className="ins-section">
+          <PropTitle title="填充" propKey="fills" />
+          <FillEditor node={node} fallbackColor="#FFFFFF" />
+        </section>
 
-      <section className="ins-section">
-        <PropTitle title="图层混合" propKey="blendMode" />
-        <BlendField node={node} />
-      </section>
+        <section className="ins-section">
+          <PropTitle title="图层混合" propKey="blendMode" />
+          <BlendField node={node} />
+        </section>
 
-      <AutoLayoutSection node={node} />
-      <LayoutGridSection node={node} />
-      <LayoutChildSection node={node} />
-      <LayoutChildOrder node={node} />
+        <AutoLayoutSection node={node} />
+        <LayoutGridSection node={node} />
+        <LayoutChildSection node={node} />
+        <LayoutChildOrder node={node} />
+      </TabPane>
 
-      <EffectsEditor node={node} />
-      <VariablesSection node={node} />
-      <AnnotationSection node={node} />
-      <StylesSection node={node} />
-      <CssSection node={node} />
-      <ResponsiveSection node={node} />
-      <ConstraintsSection node={node} />
+      <TabPane tab="styles">
+        <EffectsEditor node={node} />
+        <StylesSection node={node} />
+      </TabPane>
 
-      <div className="ins-hint">{node.locked ? '画板已锁定，属性编辑已停用' : 'Ctrl+Z 撤销 · Shift+1 适应画板'}</div>
+      <TabPane tab="variables">
+        <VariableModeOverrides node={node} />
+        <VariablesSection node={node} />
+      </TabPane>
+
+      <TabPane tab="deliver">
+        <AnnotationSection node={node} />
+        <CssSection node={node} />
+        <ResponsiveSection node={node} />
+        <ConstraintsSection node={node} />
+      </TabPane>
+
+      <TabPane tab="design">
+        <div className="ins-hint">{node.locked ? '画板已锁定，属性编辑已停用' : 'Ctrl+Z 撤销 · Shift+1 适应画板'}</div>
+      </TabPane>
     </>
   );
 }
@@ -5036,31 +5394,42 @@ function SliceInspector({ node }: { node: SceneNode }) {
         <span className="type-chip">切片</span>
       </div>
 
-      <section className="ins-section">
-        <h3 className="ins-title">对齐与变换</h3>
-        <AlignRow disabled={node.locked} />
-        <div className="field-grid">
-          <NumField label="X" value={node.x} disabled={node.locked} onCommit={(n) => editor.applyPatch(node.id, { x: n })} />
-          <NumField label="Y" value={node.y} disabled={node.locked} onCommit={(n) => editor.applyPatch(node.id, { y: n })} />
-          <NumField label="W" value={node.w} min={1} max={100000} disabled={node.locked} onCommit={(n) => editor.applyPatch(node.id, { w: n })} />
-          <NumField label="H" value={node.h} min={1} max={100000} disabled={node.locked} onCommit={(n) => editor.applyPatch(node.id, { h: n })} />
-        </div>
-      </section>
+      <TabPane tab="design">
+        <section className="ins-section">
+          <h3 className="ins-title">对齐与变换</h3>
+          <AlignRow disabled={node.locked} />
+          <div className="field-grid">
+            <NumField label="X" value={node.x} disabled={node.locked} onCommit={(n) => editor.applyPatch(node.id, { x: n })} />
+            <NumField label="Y" value={node.y} disabled={node.locked} onCommit={(n) => editor.applyPatch(node.id, { y: n })} />
+            <NumField label="W" value={node.w} min={1} max={100000} disabled={node.locked} onCommit={(n) => editor.applyPatch(node.id, { w: n })} />
+            <NumField label="H" value={node.h} min={1} max={100000} disabled={node.locked} onCommit={(n) => editor.applyPatch(node.id, { h: n })} />
+          </div>
+        </section>
 
-      <section className="ins-section">
-        <h3 className="ins-title">导出区域</h3>
-        <Row label="尺寸" value={`${Math.round(node.w)} × ${Math.round(node.h)}`} />
-        <Row label="格式" value="PNG · JPG · SVG" />
-        <p className="ins-note">选中切片后点顶部“导出”，只输出这个矩形里的画面。画布上的虚线只是编辑标记，不会进入导出文件。</p>
-      </section>
-      <VariablesSection node={node} />
-      <AnnotationSection node={node} />
-      <StylesSection node={node} />
-      <CssSection node={node} />
-      <ResponsiveSection node={node} />
-      <ConstraintsSection node={node} />
+        <section className="ins-section">
+          <h3 className="ins-title">导出区域</h3>
+          <Row label="尺寸" value={`${Math.round(node.w)} × ${Math.round(node.h)}`} />
+          <Row label="格式" value="PNG · JPG · SVG" />
+          <p className="ins-note">选中切片后点顶部“导出”，只输出这个矩形里的画面。画布上的虚线只是编辑标记，不会进入导出文件。</p>
+        </section>
 
-      <div className="ins-hint">{node.locked ? '切片已锁定，属性编辑已停用' : 'K 切片工具 · 选中后从导出弹窗输出'}</div>
+        <div className="ins-hint">{node.locked ? '切片已锁定，属性编辑已停用' : 'K 切片工具 · 选中后从导出弹窗输出'}</div>
+      </TabPane>
+
+      <TabPane tab="styles">
+        <StylesSection node={node} />
+      </TabPane>
+
+      <TabPane tab="variables">
+        <VariablesSection node={node} />
+      </TabPane>
+
+      <TabPane tab="deliver">
+        <AnnotationSection node={node} />
+        <CssSection node={node} />
+        <ResponsiveSection node={node} />
+        <ConstraintsSection node={node} />
+      </TabPane>
     </>
   );
 }
@@ -5201,8 +5570,11 @@ function ShapeInspector({ node }: { node: SceneNode }) {
         <span className="type-chip">{isPen ? '钢笔' : typeLabel(node.type)}</span>
       </div>
 
-      <ComponentPropertySection node={node} />
+      <TabPane tab="component">
+        <ComponentPropertySection node={node} />
+      </TabPane>
 
+      <TabPane tab="design">
       {node.type === 'boolean' && (
         <section className="ins-section boolean-group-section">
           <h3 className="ins-title">布尔类型</h3>
@@ -5286,8 +5658,13 @@ function ShapeInspector({ node }: { node: SceneNode }) {
         </section>
       )}
 
-      <PrototypeSection node={node} />
+      </TabPane>
 
+      <TabPane tab="prototype">
+        <PrototypeSection node={node} />
+      </TabPane>
+
+      <TabPane tab="design">
       {node.type === 'section' && <SectionLabelSection node={node} />}
       {node.type === 'section' && <AutoLayoutSection node={node} />}
       {node.type === 'section' && <LayoutGridSection node={node} />}
@@ -5908,24 +6285,34 @@ function ShapeInspector({ node }: { node: SceneNode }) {
           </button>
         )}
       </section>
+      </TabPane>
 
-      <EffectsEditor node={node} />
+      <TabPane tab="styles">
+        <EffectsEditor node={node} />
+        <StylesSection node={node} />
+      </TabPane>
 
-      <section className="ins-section">
-        <CornerRadiusEditor node={node} radius={isRect} title="外观" />
-      </section>
+      <TabPane tab="variables">
+        <VariableModeOverrides node={node} />
+        <VariablesSection node={node} />
+      </TabPane>
 
-      <MaskEditor node={node} />
+      <TabPane tab="deliver">
+        <AnnotationSection node={node} />
+        <CssSection node={node} />
+        <ResponsiveSection node={node} />
+        <ConstraintsSection node={node} />
+      </TabPane>
 
-      <VariableModeOverrides node={node} />
+      <TabPane tab="design">
+        <section className="ins-section">
+          <CornerRadiusEditor node={node} radius={isRect} title="外观" />
+        </section>
 
-      <VariablesSection node={node} />
-      <AnnotationSection node={node} />
-      <StylesSection node={node} />
-      <CssSection node={node} />
-      <ResponsiveSection node={node} />
-      <ConstraintsSection node={node} />
-      <div className="ins-hint">{node.locked ? '节点已锁定，属性编辑已停用' : '拖动移动 · 角点缩放 · Delete 删除'}</div>
+        <MaskEditor node={node} />
+
+        <div className="ins-hint">{node.locked ? '节点已锁定，属性编辑已停用' : '拖动移动 · 角点缩放 · Delete 删除'}</div>
+      </TabPane>
     </>
   );
 }
@@ -5969,8 +6356,11 @@ function ImageInspector({ node }: { node: SceneNode }) {
         <span className="type-chip">图片</span>
       </div>
 
-      <ComponentPropertySection node={node} />
+      <TabPane tab="component">
+        <ComponentPropertySection node={node} />
+      </TabPane>
 
+      <TabPane tab="design">
       <section className="ins-section">
         <h3 className="ins-title">对齐与变换</h3>
         <AlignRow disabled={node.locked} />
@@ -5988,8 +6378,13 @@ function ImageInspector({ node }: { node: SceneNode }) {
       </section>
 
       <MaskEditor node={node} />
+      </TabPane>
 
-      <PrototypeSection node={node} />
+      <TabPane tab="prototype">
+        <PrototypeSection node={node} />
+      </TabPane>
+
+      <TabPane tab="design">
 
       <section className="ins-section">
         <PropTitle title="图层混合" propKey="blendMode" />
@@ -6064,19 +6459,29 @@ function ImageInspector({ node }: { node: SceneNode }) {
           <ImageAdjustEditor node={node} />
         </section>
       ) : null}
+      </TabPane>
 
+      <TabPane tab="styles">
+        <EffectsEditor node={node} />
+        <StylesSection node={node} />
+      </TabPane>
+
+      <TabPane tab="variables">
+        <VariableModeOverrides node={node} />
+        <VariablesSection node={node} />
+      </TabPane>
+
+      <TabPane tab="deliver">
+        <AnnotationSection node={node} />
+        <CssSection node={node} />
+        <ResponsiveSection node={node} />
+        <ConstraintsSection node={node} />
+      </TabPane>
+
+      <TabPane tab="design">
       <section className="ins-section">
         <CornerRadiusEditor node={node} title="外观" />
       </section>
-
-      <EffectsEditor node={node} />
-      <VariableModeOverrides node={node} />
-      <VariablesSection node={node} />
-      <AnnotationSection node={node} />
-      <StylesSection node={node} />
-      <CssSection node={node} />
-      <ResponsiveSection node={node} />
-      <ConstraintsSection node={node} />
 
       <div className="ins-hint">
         {node.locked
@@ -6085,6 +6490,7 @@ function ImageInspector({ node }: { node: SceneNode }) {
             ? '拖动裁剪框移动 · 拖四角收放 · Esc 退出'
             : '拖动移动 · 角点缩放 · 圆角会裁切图片'}
       </div>
+      </TabPane>
     </>
   );
 }
@@ -6297,6 +6703,7 @@ function MultiInspector({ ids }: { ids: string[] }) {
         <span className="type-chip">多选</span>
       </div>
 
+      <TabPane tab="design">
       <section className="ins-section">
         <h3 className="ins-title">选区</h3>
         <div className="selection-metrics">
@@ -6378,8 +6785,6 @@ function MultiInspector({ ids }: { ids: string[] }) {
         </div>
         <p className="ins-note">X/Y 平移整个选区；W/H、旋转、透明、圆角按每个图层分别写入，整批一步撤销。</p>
       </section>
-
-      <SelectionColorsSection ids={ids} />
 
       <section className="ins-section">
         <div className="ins-title-row">
@@ -6477,22 +6882,33 @@ function MultiInspector({ ids }: { ids: string[] }) {
           <kbd>Ctrl+G</kbd>
         </button>
       </section>
+      </TabPane>
 
-      {canVariant ? (
-        <section className="ins-section">
-          <div className="ins-title-row">
-            <h3 className="ins-title">组件变体</h3>
-            <span className="style-count">可合并</span>
-          </div>
-          <button type="button" className="wide-action" onClick={() => editor.createVariantSetFromSelection()}>
-            <IconComponent size={15} />
-            <span>合并为变体集</span>
-          </button>
-          <p className="ins-note">两个以上主组件会收进同一画板，首个作为默认变体。</p>
-        </section>
-      ) : null}
+      <TabPane tab="component">
+        {canVariant ? (
+          <section className="ins-section">
+            <div className="ins-title-row">
+              <h3 className="ins-title">组件变体</h3>
+              <span className="style-count">可合并</span>
+            </div>
+            <button type="button" className="wide-action" onClick={() => editor.createVariantSetFromSelection()}>
+              <IconComponent size={15} />
+              <span>合并为变体集</span>
+            </button>
+            <p className="ins-note">两个以上主组件会收进同一画板，首个作为默认变体。</p>
+          </section>
+        ) : (
+          <p className="ins-note">选中两个以上主组件时，可以在这里合并为变体集。</p>
+        )}
+      </TabPane>
 
-      <div className="ins-hint">Shift 点击追加或取消 · 拖动一起移动 · Esc 取消选择</div>
+      <TabPane tab="styles">
+        <SelectionColorsSection ids={ids} />
+      </TabPane>
+
+      <TabPane tab="design">
+        <div className="ins-hint">Shift 点击追加或取消 · 拖动一起移动 · Esc 取消选择</div>
+      </TabPane>
     </>
   );
 }
@@ -6513,61 +6929,75 @@ function GroupInspector({ node }: { node: SceneNode }) {
         <span className="type-chip">分组</span>
       </div>
 
-      <ComponentPropertySection node={node} />
+      <TabPane tab="component">
+        <ComponentPropertySection node={node} />
+      </TabPane>
 
-      <section className="ins-section">
-        <h3 className="ins-title">对齐与变换</h3>
-        <AlignRow disabled={node.locked} />
-        <div className="field-grid">
-          <NumField
-            label="X"
-            value={displayX}
-            disabled={node.locked}
-            onCommit={(n) => editor.applyPatch(node.id, { x: node.x + (n - displayX) })}
-          />
-          <NumField
-            label="Y"
-            value={displayY}
-            disabled={node.locked}
-            onCommit={(n) => editor.applyPatch(node.id, { y: node.y + (n - displayY) })}
-          />
-        </div>
-        <Row label="宽高" value={`${fmt(abs.w)} × ${fmt(abs.h)}`} />
-        <Row label="子图层" value={`${childCount} 个`} />
-      </section>
+      <TabPane tab="design">
+        <section className="ins-section">
+          <h3 className="ins-title">对齐与变换</h3>
+          <AlignRow disabled={node.locked} />
+          <div className="field-grid">
+            <NumField
+              label="X"
+              value={displayX}
+              disabled={node.locked}
+              onCommit={(n) => editor.applyPatch(node.id, { x: node.x + (n - displayX) })}
+            />
+            <NumField
+              label="Y"
+              value={displayY}
+              disabled={node.locked}
+              onCommit={(n) => editor.applyPatch(node.id, { y: node.y + (n - displayY) })}
+            />
+          </div>
+          <Row label="宽高" value={`${fmt(abs.w)} × ${fmt(abs.h)}`} />
+          <Row label="子图层" value={`${childCount} 个`} />
+        </section>
 
-      <PrototypeSection node={node} />
+        <AutoLayoutSection node={node} />
+        <LayoutGridSection node={node} />
+        <LayoutChildSection node={node} />
+        <LayoutChildOrder node={node} />
+        <MaskEditor node={node} />
 
-      <VariableModeOverrides node={node} />
+        <section className="ins-section">
+          <PropTitle title="图层混合" propKey="blendMode" />
+          <BlendField node={node} />
+        </section>
 
-      <AutoLayoutSection node={node} />
-      <LayoutGridSection node={node} />
-      <LayoutChildSection node={node} />
-      <LayoutChildOrder node={node} />
-      <EffectsEditor node={node} />
-      <MaskEditor node={node} />
+        <section className="ins-section">
+          <h3 className="ins-title">整理</h3>
+          <button className="wide-action" onClick={() => editor.ungroupSelected()}>
+            <IconUngroup size={15} />
+            <span>解散分组</span>
+            <kbd>Ctrl+Shift+G</kbd>
+          </button>
+        </section>
 
-      <section className="ins-section">
-        <PropTitle title="图层混合" propKey="blendMode" />
-        <BlendField node={node} />
-      </section>
+        <div className="ins-hint">{node.locked ? '分组已锁定，属性编辑已停用' : '拖动分组会一起移动子图层'}</div>
+      </TabPane>
 
-      <section className="ins-section">
-        <h3 className="ins-title">整理</h3>
-        <button className="wide-action" onClick={() => editor.ungroupSelected()}>
-          <IconUngroup size={15} />
-          <span>解散分组</span>
-          <kbd>Ctrl+Shift+G</kbd>
-        </button>
-      </section>
-      <VariablesSection node={node} />
-      <AnnotationSection node={node} />
-      <StylesSection node={node} />
-      <CssSection node={node} />
-      <ResponsiveSection node={node} />
-      <ConstraintsSection node={node} />
+      <TabPane tab="prototype">
+        <PrototypeSection node={node} />
+      </TabPane>
 
-      <div className="ins-hint">{node.locked ? '分组已锁定，属性编辑已停用' : '拖动分组会一起移动子图层'}</div>
+      <TabPane tab="styles">
+        <EffectsEditor node={node} />
+        <StylesSection node={node} />
+      </TabPane>
+
+      <TabPane tab="variables">
+        <VariableModeOverrides node={node} />
+        <VariablesSection node={node} />
+      </TabPane>
+
+      <TabPane tab="deliver">
+        <AnnotationSection node={node} />
+        <CssSection node={node} />
+        <ResponsiveSection node={node} />
+        <ConstraintsSection node={node} />
+      </TabPane>
     </>
   );
 }
@@ -6587,6 +7017,7 @@ function PageInspector() {
         <span className="type-chip">页面</span>
       </div>
 
+      <TabPane tab="design">
       <section className="ins-section">
         <h3 className="ins-title">页面</h3>
         <Row label="名称" value={page.name} />
@@ -6602,6 +7033,11 @@ function PageInspector() {
         <h3 className="ins-title">提示</h3>
         <p className="ins-note">在画布上点选画板，或在上面的图层里选择，可编辑位置、尺寸、圆角、透明度与填充。</p>
       </section>
+      </TabPane>
+
+      <TabPane tab="styles">
+        <MaterialLibrarySection />
+      </TabPane>
     </>
   );
 }
@@ -6954,16 +7390,31 @@ function DesignLintSection() {
 export function RightPanel() {
   const s = useEditor();
   const [inspectOnly, setInspectOnly] = useState(false);
+  const [tab, setTab] = useState<InspectorTab>('design');
   const node = s.selectedId ? (s.doc.nodes[s.selectedId] ?? null) : null;
   const multiple = s.selectedIds.length > 1;
+  const tabMeta = inspectorTabMeta(tab);
+  const [tabEmpty, setTabEmpty] = useState(false);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      const sections = document.querySelectorAll('.inspector-scroll .ins-section').length;
+      setTabEmpty(sections === 0);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [tab, s.doc, s.selectedId, s.selectedIds.length, inspectOnly]);
+  const toggleInspect = () => {
+    const next = !inspectOnly;
+    setInspectOnly(next);
+    if (next) setTab('deliver');
+  };
   if (!s.rightOpen) {
     return (
       <aside className="panel-rail panel-rail-right">
-        <button className="rail-btn" title="展开设计面板" aria-label="展开设计面板" onClick={() => editor.toggleRight()}>
+        <button className="rail-btn" title={`展开${tabMeta.label}面板`} aria-label={`展开${tabMeta.label}面板`} onClick={() => editor.toggleRight()}>
           <IconChevronLeft size={14} />
         </button>
-        <span className="rail-label">设计</span>
-        <IconFrame size={14} />
+        <span className="rail-label">{tabMeta.label}</span>
+        <tabMeta.icon size={14} />
       </aside>
     );
   }
@@ -6971,45 +7422,64 @@ export function RightPanel() {
   return (
     <aside className="right-panel">
       <div className="panel-head">
-        <span className="panel-title">设计</span>
-        <button
-          type="button"
-          className={`inspect-toggle${inspectOnly ? ' is-on' : ''}`}
-          title="只读检查：隐藏编辑控件，逐条复制尺寸、颜色、字体与 CSS"
-          onClick={() => setInspectOnly((value) => !value)}
-        >
-          {inspectOnly ? '退出检查' : '只读检查'}
-        </button>
-        <button className="icon-btn" title="收起设计面板" aria-label="收起设计面板" onClick={() => editor.toggleRight()}>
-          <IconChevronRight size={14} />
-        </button>
+        <InspectorTabs active={tab} onChange={setTab} />
+        <span className="panel-tab-label">{tabMeta.label}</span>
+        <div className="panel-head-actions">
+          <button
+            type="button"
+            className={`icon-btn inspect-toggle${inspectOnly ? ' is-on' : ''}`}
+            title={inspectOnly ? '退出只读检查' : '只读检查：隐藏编辑控件，逐条复制尺寸、颜色、字体与 CSS'}
+            aria-label={inspectOnly ? '退出只读检查' : '只读检查'}
+            aria-pressed={inspectOnly}
+            onClick={toggleInspect}
+          >
+            <IconEye size={14} />
+          </button>
+          <button className="icon-btn" title="收起设计面板" aria-label="收起设计面板" onClick={() => editor.toggleRight()}>
+            <IconChevronRight size={14} />
+          </button>
+        </div>
       </div>
       <LayerOrderBar />
       <div className="inspector-scroll">
-        {s.tool === 'scale' && s.selectedIds.length > 0 ? <ScaleInspector ids={s.selectedIds} /> : null}
-        {inspectOnly && !multiple && node && node.type !== 'page' ? (
-          <InspectPanel node={node} />
-        ) : (
-          <>
-        {!multiple && node && node.type !== 'page' && <InstanceOverrideSection node={node} />}
-        {multiple ? (
-          <MultiInspector ids={s.selectedIds} />
-        ) : !node || node.type === 'page' ? (
-          <PageInspector />
-        ) : node.type === 'frame' ? (
-          <FrameInspector node={node} />
-        ) : node.type === 'group' ? (
-          <GroupInspector node={node} />
-        ) : node.type === 'image' ? (
-          <ImageInspector node={node} />
-        ) : node.type === 'slice' ? (
-          <SliceInspector node={node} />
-        ) : (
-          <ShapeInspector node={node} />
-        )}
-        {!inspectOnly && <DesignLintSection />}
-          </>
-        )}
+        <InspectorTabProvider tab={tab}>
+          <TabPane tab="styles">
+            {!inspectOnly && !multiple && node && ['frame', 'rect', 'ellipse', 'image', 'path', 'boolean'].includes(node.type) ? (
+              <MaterialStackSection node={node} />
+            ) : null}
+          </TabPane>
+          {s.tool === 'scale' && s.selectedIds.length > 0 ? <ScaleInspector ids={s.selectedIds} /> : null}
+          {inspectOnly && !multiple && node && node.type !== 'page' ? (
+            <InspectPanel node={node} />
+          ) : (
+            <>
+              <TabPane tab="component">
+                {!multiple && node && node.type !== 'page' && <InstanceOverrideSection node={node} />}
+              </TabPane>
+              {multiple ? (
+                <MultiInspector ids={s.selectedIds} />
+              ) : !node || node.type === 'page' ? (
+                <PageInspector />
+              ) : node.type === 'frame' ? (
+                <FrameInspector node={node} />
+              ) : node.type === 'group' ? (
+                <GroupInspector node={node} />
+              ) : node.type === 'image' ? (
+                <ImageInspector node={node} />
+              ) : node.type === 'slice' ? (
+                <SliceInspector node={node} />
+              ) : (
+                <ShapeInspector node={node} />
+              )}
+              {!inspectOnly && (
+                <TabPane tab="styles">
+                  <DesignLintSection />
+                </TabPane>
+              )}
+              {!inspectOnly && tabEmpty ? <InspectorEmpty tab={tab} /> : null}
+            </>
+          )}
+        </InspectorTabProvider>
       </div>
     </aside>
   );

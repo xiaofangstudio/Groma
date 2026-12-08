@@ -11,6 +11,8 @@ import { adjustedAssetImage } from './imageAdjustRaster';
 import { layoutGridLines, layoutGridRects } from '../core/layoutGrid';
 import { pixelGridRange } from '../core/pixelGrid';
 import { activeEffects, effectSpread, effectsFilter, effectsPadding, shadowColor } from '../core/effects';
+import { activeMaterials } from '../core/materials';
+import { drawMaterialStack } from './materials';
 import { patternTileCanvas } from '../core/pattern';
 import { applyMaskMorphology } from './alphaMorphology';
 import { noiseTileCanvas } from './noiseRaster';
@@ -1718,6 +1720,65 @@ function drawNodeWithEffects(
   }
 }
 
+function materialTraceShape(ctx: CanvasRenderingContext2D, node: SceneNode, x: number, y: number, w: number, h: number, scale: number) {
+  if (node.type === 'ellipse') {
+    traceEllipseArc(ctx, x + w / 2, y + h / 2, w / 2, h / 2, ellipseArcOf(node));
+    return;
+  }
+  nodeRoundRect(ctx, node, x, y, w, h, scale);
+}
+
+function captureBackdrop(ctx: CanvasRenderingContext2D): HTMLCanvasElement | null {
+  if (ctx.canvas.width < 1 || ctx.canvas.height < 1) return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = ctx.canvas.width;
+  canvas.height = ctx.canvas.height;
+  const snap = canvas.getContext('2d');
+  if (!snap) return null;
+  snap.drawImage(ctx.canvas, 0, 0);
+  return canvas;
+}
+
+/** 材质只落在可闭合的形状上；文本和组按包围盒不参与，避免把字形当矩形。 */
+function materialEligible(node: SceneNode): boolean {
+  return (
+    node.type === 'frame' ||
+    node.type === 'rect' ||
+    node.type === 'ellipse' ||
+    node.type === 'image' ||
+    node.type === 'path' ||
+    node.type === 'boolean'
+  );
+}
+
+function drawMaterialOverlay(
+  ctx: CanvasRenderingContext2D,
+  node: SceneNode,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  scale: number,
+  backdrop: HTMLCanvasElement | null,
+) {
+  if (!backdrop || !materialEligible(node)) return;
+  ctx.save();
+  applyNodeRotation(ctx, node, x, y, w, h);
+  drawMaterialStack(
+    ctx,
+    node,
+    x,
+    y,
+    w,
+    h,
+    Math.max(1, Math.abs(ctx.getTransform().a)),
+    scale,
+    backdrop,
+    (materialCtx) => materialTraceShape(materialCtx, node, x, y, w, h, scale),
+  );
+  ctx.restore();
+}
+
 function collectOverviewRefs(doc: GromaDoc, node: SceneNode): SceneNode[] {
   const out: SceneNode[] = [];
   const stack: SceneNode[] = [node];
@@ -1984,6 +2045,12 @@ function drawNode(
   }
   opts.stats.nodesDrawn += 1;
   const effects = node.type === 'page' || node.type === 'slice' ? [] : activeEffects(node);
+  const materials = !opts.overview && !opts.outline && v.scale >= 0.25 && materialEligible(node) ? activeMaterials(node) : [];
+  const x = (ox + node.x) * v.scale + v.x;
+  const y = (oy + node.y) * v.scale + v.y;
+  const w = node.w * v.scale;
+  const h = node.h * v.scale;
+  const backdrop = materials.length > 0 ? captureBackdrop(ctx) : null;
   const blend = canvasBlend(node.blendMode);
   if (blend) ctx.save();
   if (blend) ctx.globalCompositeOperation = blend;
@@ -1992,6 +2059,7 @@ function drawNode(
   } else {
     drawNodeCore(ctx, doc, node, ox, oy, v, opts, bounds, depth);
   }
+  if (backdrop) drawMaterialOverlay(ctx, node, x, y, w, h, v.scale, backdrop);
   if (blend) ctx.restore();
 }
 

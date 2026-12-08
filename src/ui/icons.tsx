@@ -412,6 +412,22 @@ export function IconChevronLeft(props: IconProps) {
   );
 }
 
+export function IconChevronUp(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <path d="M3.5 9.5 8 5l4.5 4.5" />
+    </svg>
+  );
+}
+
+export function IconChevronDown(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <path d="M3.5 6.5 8 11l4.5-4.5" />
+    </svg>
+  );
+}
+
 export function IconChevronRight(props: IconProps) {
   return (
     <svg {...base(props)}>
@@ -602,6 +618,34 @@ export function IconDistributeV(props: IconProps) {
       <rect x="4" y="2" width="8" height="2.6" rx="0.5" />
       <rect x="4" y="6.7" width="8" height="2.6" rx="0.5" />
       <rect x="4" y="11.4" width="8" height="2.6" rx="0.5" />
+    </svg>
+  );
+}
+
+export function IconMaterial(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <rect x="2.4" y="3.4" width="11.2" height="9.2" rx="2.1" />
+      <path d="M4.3 9.7c1.7-3.1 4.4-4.6 8.4-4.6" />
+      <path d="M5.2 11.3h5.2" opacity="0.65" />
+    </svg>
+  );
+}
+
+export function IconBraces(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <path d="M5.8 2.4c-1.5 0-1.7 1.9-1.7 3.1 0 1.3-.7 2.5-2.1 2.5 1.4 0 2.1 1.2 2.1 2.5 0 1.2.2 3.1 1.7 3.1" />
+      <path d="M10.2 2.4c1.5 0 1.7 1.9 1.7 3.1 0 1.3.7 2.5 2.1 2.5-1.4 0-2.1 1.2-2.1 2.5 0 1.2-.2 3.1-1.7 3.1" />
+    </svg>
+  );
+}
+
+export function IconCode(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <path d="m5.4 4.8-3 3.2 3 3.2M10.6 4.8l3 3.2-3 3.2" />
+      <path d="M9.2 3.2 6.8 12.8" />
     </svg>
   );
 }

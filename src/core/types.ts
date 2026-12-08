@@ -1,6 +1,7 @@
 import type { ImageFill } from './imageFill';
 import type { ImageAdjust } from './imageAdjust';
 import type { CornerRadii } from './corners';
+import type { MaterialLayer, MaterialPreset } from './materials';
 
 export type NodeType = 'page' | 'frame' | 'section' | 'rect' | 'ellipse' | 'text' | 'path' | 'image' | 'group' | 'boolean' | 'slice';
 
@@ -669,6 +670,8 @@ export interface SceneNode {
   listStyle?: 'none' | 'bullet' | 'number';
   /** 图层效果列表；缺省无效果。 */
   effects?: Effect[];
+  /** 空间材质栈：按顺序叠在图层上的外观层，最多 12 层；不复制子层、文本或布局。 */
+  appearanceStack?: MaterialLayer[];
 }
 
 export interface Page {
@@ -725,6 +728,8 @@ export interface GromaDoc {
   variableModes?: Record<string, string>;
   /** 用户保存的图片调整预设；旧工程没有这个字段时视为空。 */
   imagePresets?: ImageAdjustPreset[];
+  /** 文档级材质栈预设；旧工程没有这个字段时视为空。 */
+  materialPresets?: MaterialPreset[];
   /** 参考线显示色；缺省琥珀黄，仅影响画布查看。 */
   guideColor?: string;
 }
