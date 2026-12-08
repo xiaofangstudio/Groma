@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createDoc } from '../core/doc';
 import type { SceneNode } from '../core/types';
-import { renderFrameHtml, renderNodeHtml, nodeCssText } from './html';
+import { renderFrameHtml, renderNodeHtml, nodeCssText, nodeCssTreeText } from './html';
 
 function rectNode(id: string, parentId: string): SceneNode {
   return {
@@ -282,5 +282,24 @@ describe('复制为 CSS', () => {
     expect(css).toContain('letter-spacing: 1.5px;');
     expect(css).toContain('text-align: center;');
     expect(css).toContain('color: rgba(34, 28, 0, 1);');
+  });
+
+  it('子树按父链选择器分组导出，父层样式不重复绑定到子层', () => {
+    const doc = createDoc('CSS 子树', 600, 400);
+    const page = doc.pages[0];
+    const frameId = doc.nodes[page.rootId].children[0];
+    const child = rectNode('card-inner', frameId);
+    child.name = '按钮';
+    const dot: SceneNode = { ...rectNode('card-dot', child.id), type: 'ellipse', name: '圆点', w: 20, h: 20 };
+    doc.nodes[child.id] = child;
+    doc.nodes[dot.id] = dot;
+    doc.nodes[frameId].children = [child.id];
+    child.children = [dot.id];
+    const tree = nodeCssTreeText(doc, frameId);
+    expect(tree).not.toBeNull();
+    expect(tree?.count).toBe(3);
+    expect(tree?.text).toMatch(/\.按钮 \{/);
+    expect(tree?.text).toMatch(/\.按钮 \.圆点 \{/);
+    expect(tree?.text).toContain('border-radius: 50%;');
   });
 });
