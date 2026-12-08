@@ -40,6 +40,7 @@ import { cropPercent, imageCropOf, isFullImageCrop } from '../core/image';
 import { usePenAnchorSelection } from '../state/pen-selection';
 import { absolutePosition, absoluteRect, selectionBounds, topLevelSelection } from '../core/geometry';
 import { countArtboards } from '../core/doc';
+import { lintDoc, lintSummary, LINT_KIND_LABEL } from '../core/lint';
 import { framesInPage, nearestFrame } from '../core/prototype';
 import { libraryComponents, variantFacets, variantLabel, variantMatchesFacet, variantOptions, variantPropertyNames, variantSetOf } from '../core/variants';
 import { componentSourceState, componentTransferIssues, type ComponentSourceState } from '../core/library';
@@ -6701,12 +6702,72 @@ function InspectPanel({ node }: { node: SceneNode }) {
   );
 }
 
+/** 设计自查：把默认图层名、漏挂样式/变量的填充描边字号挑出来，点一下能跳到对应图层。 */
+function DesignLintSection() {
+  const s = useEditor();
+  const [expanded, setExpanded] = useState(false);
+  const findings = useMemo(() => lintDoc(s.doc), [s.doc]);
+  const counts = lintSummary(findings);
+  const visible = findings.slice(0, 8);
+
+  if (findings.length === 0) {
+    return (
+      <section className="ins-section lint-section">
+        <div className="ins-title-row">
+          <h3 className="ins-title">设计自查</h3>
+          <span className="lint-badge is-ok">干净</span>
+        </div>
+        <p className="ins-note">没有默认图层名，也没有漏挂样式或变量的填充、描边和字号。</p>
+      </section>
+    );
+  }
+
+  return (
+    <section className="ins-section lint-section">
+      <div className="ins-title-row">
+        <h3 className="ins-title">设计自查</h3>
+        <button type="button" className="mini-action" onClick={() => setExpanded((value) => !value)}>
+          {expanded ? '收起' : `查看 ${findings.length}`}
+        </button>
+      </div>
+      <div className="lint-chips">
+        {(Object.keys(LINT_KIND_LABEL) as Array<keyof typeof LINT_KIND_LABEL>)
+          .filter((kind) => counts[kind] > 0)
+          .map((kind) => (
+            <span key={kind} className="lint-chip">
+              {LINT_KIND_LABEL[kind]} {counts[kind]}
+            </span>
+          ))}
+      </div>
+      {expanded && (
+        <ul className="lint-list">
+          {visible.map((finding) => (
+            <li key={`${finding.nodeId}:${finding.kind}`}>
+              <button type="button" title={`跳到 ${finding.nodeName}`} onClick={() => editor.revealNode(finding.nodeId)}>
+                <span className="lint-kind">{LINT_KIND_LABEL[finding.kind]}</span>
+                <span className="lint-text">
+                  <span className="lint-name">{finding.nodeName}</span>
+                  <span className="lint-msg">{finding.message}</span>
+                </span>
+                <span className="lint-page">{finding.pageName}</span>
+              </button>
+            </li>
+          ))}
+          {findings.length > visible.length && (
+            <li className="lint-more">还有 {findings.length - visible.length} 条未列出</li>
+          )}
+        </ul>
+      )}
+      <p className="ins-note">只报告能一键修的问题：挂样式或变量、改图层名即可清掉。</p>
+    </section>
+  );
+}
+
 export function RightPanel() {
   const s = useEditor();
   const [inspectOnly, setInspectOnly] = useState(false);
   const node = s.selectedId ? (s.doc.nodes[s.selectedId] ?? null) : null;
   const multiple = s.selectedIds.length > 1;
-
   if (!s.rightOpen) {
     return (
       <aside className="panel-rail panel-rail-right">
@@ -6758,10 +6819,12 @@ export function RightPanel() {
         ) : (
           <ShapeInspector node={node} />
         )}
+        {!inspectOnly && <DesignLintSection />}
           </>
         )}
       </div>
     </aside>
   );
 }
+
 
