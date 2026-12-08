@@ -8,6 +8,9 @@ export type VariableProp =
   | 'gap'
   | 'padding'
   | 'fontSize'
+  | 'lineHeight'
+  | 'letterSpacing'
+  | 'paragraphSpacing'
   | 'opacity'
   | 'text'
   | 'visible';
@@ -20,6 +23,9 @@ export const VARIABLE_PROP_LABEL: Record<VariableProp, string> = {
   gap: '自动布局间距',
   padding: '内边距',
   fontSize: '字号',
+  lineHeight: '行高',
+  letterSpacing: '字距',
+  paragraphSpacing: '段距',
   opacity: '不透明度',
   text: '文本内容',
   visible: '图层可见性',
@@ -39,6 +45,7 @@ export function variableBindingProps(node: SceneNode): VariableProp[] {
   if (node.type !== 'text') props.push('cornerRadius');
   if (node.layout) props.push('gap', 'padding');
   if (node.fontSize !== undefined) props.push('fontSize');
+  if (node.type === 'text') props.push('lineHeight', 'letterSpacing', 'paragraphSpacing');
   return props;
 }
 
@@ -238,6 +245,30 @@ export function materializeNodeVariables(
     if (typeof value === 'number' && Number.isFinite(value) && value > 0 && next.fontSize !== undefined) {
       const fontSize = Math.round(value);
       if (next.fontSize !== fontSize) next = { ...next, fontSize };
+    }
+  }
+  const lineHeightId = bindings.lineHeight;
+  if (lineHeightId && next.type === 'text') {
+    const value = resolve(lineHeightId);
+    if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+      const lineHeight = Math.round(value * 100) / 100;
+      if (next.lineHeight !== lineHeight) next = { ...next, lineHeight };
+    }
+  }
+  const letterSpacingId = bindings.letterSpacing;
+  if (letterSpacingId && next.type === 'text') {
+    const value = resolve(letterSpacingId);
+    if (typeof value === 'number' && Number.isFinite(value)) {
+      const letterSpacing = Math.round(value * 100) / 100;
+      if (next.letterSpacing !== letterSpacing) next = { ...next, letterSpacing };
+    }
+  }
+  const paragraphSpacingId = bindings.paragraphSpacing;
+  if (paragraphSpacingId && next.type === 'text') {
+    const value = resolve(paragraphSpacingId);
+    if (typeof value === 'number' && Number.isFinite(value) && value >= 0) {
+      const paragraphSpacing = Math.round(value * 100) / 100;
+      if (next.paragraphSpacing !== paragraphSpacing) next = { ...next, paragraphSpacing };
     }
   }
   const opacityId = bindings.opacity;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createDoc } from './doc';
 import { validateDoc } from './schema';
-import { activeModeId, applyVariableMode, applyVariableValue, canAliasVariable, canBindVariable, effectiveVariableModes, materializeVariables, stripVariableModes, stripVariableRefs, variableBindingProps, variableById, variableDependsOnCollection, variableValue } from './variables';
+import { activeModeId, applyVariableMode, applyVariableValue, canAliasVariable, canBindVariable, effectiveVariableModes, materializeNodeVariables, materializeVariables, stripVariableModes, stripVariableRefs, variableBindingProps, variableById, variableDependsOnCollection, variableValue } from './variables';
 import type { GromaDoc, SceneNode, VariableCollection } from './types';
 
 function themedDoc(): GromaDoc {
@@ -115,6 +115,37 @@ describe('Variables 与多 Mode 一期', () => {
     expect(after.layout?.gap).toBe(18);
     expect(after.layout?.padding).toEqual({ top: 18, right: 18, bottom: 18, left: 18 });
     expect(validateDoc(next.doc).ok).toBe(true);
+  });
+
+  it('行高、字距与段距可绑定数值变量并随 Mode 物化', () => {
+    const doc = themedDoc();
+    const theme = doc.variables?.theme as VariableCollection;
+    theme.variables['lh'] = {
+      id: 'lh', name: '行高', type: 'number', collectionId: 'theme',
+      values: { 'mode-a': 1.2, 'mode-b': 1.6 },
+    };
+    theme.variables['ls'] = {
+      id: 'ls', name: '字距', type: 'number', collectionId: 'theme',
+      values: { 'mode-a': 0, 'mode-b': 2.5 },
+    };
+    theme.variables['ps'] = {
+      id: 'ps', name: '段距', type: 'number', collectionId: 'theme',
+      values: { 'mode-a': 8, 'mode-b': 16 },
+    };
+    const text = {
+      id: 'text-1', type: 'text', name: '正文', parentId: null,
+      children: [], x: 0, y: 0, w: 200, h: 24, rotation: 0, opacity: 1,
+      visible: true, locked: false, clipContent: false, fills: [], strokes: [],
+      cornerRadius: 0, text: '正文', fontSize: 14, fontWeight: 400,
+      lineHeight: 1.2, letterSpacing: 0, paragraphSpacing: 8,
+      variableBindings: { fontSize: 'radius-card', lineHeight: 'lh', letterSpacing: 'ls', paragraphSpacing: 'ps' },
+    } as unknown as SceneNode;
+    expect(variableBindingProps(text)).toEqual(expect.arrayContaining(['lineHeight', 'letterSpacing', 'paragraphSpacing']));
+    const next = materializeNodeVariables(doc, text, { theme: 'mode-b' });
+    expect(next.fontSize).toBe(18);
+    expect(next.lineHeight).toBe(1.6);
+    expect(next.letterSpacing).toBe(2.5);
+    expect(next.paragraphSpacing).toBe(16);
   });
 
   it('schema 拒绝无效 Mode、类型错配与失效绑定', () => {

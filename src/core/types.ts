@@ -428,6 +428,9 @@ export interface VariableBindings {
   gap?: string;
   padding?: string;
   fontSize?: string;
+  lineHeight?: string;
+  letterSpacing?: string;
+  paragraphSpacing?: string;
   opacity?: string;
   text?: string;
   visible?: string;

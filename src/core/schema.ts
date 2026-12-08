@@ -887,7 +887,7 @@ function validateNode(node: SceneNode, key: string, assets: Record<string, Image
     if (!isRecord(node.variableBindings)) {
       issues.push(`节点 ${key} 的 variableBindings 必须是对象`);
     } else {
-      const allowed = new Set(['fill', 'stroke', 'cornerRadius', 'strokeWidth', 'gap', 'padding', 'fontSize', 'opacity', 'text', 'visible']);
+      const allowed = new Set(['fill', 'stroke', 'cornerRadius', 'strokeWidth', 'gap', 'padding', 'fontSize', 'lineHeight', 'letterSpacing', 'paragraphSpacing', 'opacity', 'text', 'visible']);
       for (const [prop, id] of Object.entries(node.variableBindings)) {
         if (!allowed.has(prop) || typeof id !== 'string' || !id) {
           issues.push(`节点 ${key} 的 variableBindings 含非法绑定`);
