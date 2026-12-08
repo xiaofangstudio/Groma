@@ -41,6 +41,7 @@ import { usePenAnchorSelection } from '../state/pen-selection';
 import { absolutePosition, absoluteRect, selectionBounds, topLevelSelection } from '../core/geometry';
 import { countArtboards } from '../core/doc';
 import { lintDoc, lintFixFor, lintSummary, LINT_KIND_LABEL } from '../core/lint';
+import { unusedStyles, unusedVariables } from '../core/designHygiene';
 import { framesInPage, nearestFrame } from '../core/prototype';
 import { libraryComponents, variantFacets, variantLabel, variantMatchesFacet, variantOptions, variantPropertyNames, variantSetOf } from '../core/variants';
 import { componentSourceState, componentTransferIssues, type ComponentSourceState } from '../core/library';
@@ -6709,6 +6710,31 @@ function DesignLintSection() {
   const findings = useMemo(() => lintDoc(s.doc), [s.doc]);
   const counts = lintSummary(findings);
   const visible = findings.slice(0, 8);
+  const idleStyles = useMemo(() => unusedStyles(s.doc), [s.doc]);
+  const idleVariables = useMemo(() => unusedVariables(s.doc), [s.doc]);
+
+  const idleNote = (idleStyles.length > 0 || idleVariables.length > 0) ? (
+    <div className="lint-idle">
+      <span>
+        未使用：样式 {idleStyles.length} · 变量 {idleVariables.length}
+      </span>
+      {idleStyles.length > 0 && (
+        <button
+          type="button"
+          className="mini-action"
+          title="删掉没有任何图层在用的样式（可撤销）"
+          onClick={() => {
+            for (const style of idleStyles) editor.deleteStyle(style.id);
+            window.dispatchEvent(
+              new CustomEvent('groma:toast', { detail: `已删除 ${idleStyles.length} 个未用样式 · 可撤销` }),
+            );
+          }}
+        >
+          删未用样式
+        </button>
+      )}
+    </div>
+  ) : null;
 
   if (findings.length === 0) {
     return (
@@ -6717,6 +6743,7 @@ function DesignLintSection() {
           <h3 className="ins-title">设计自查</h3>
           <span className="lint-badge is-ok">干净</span>
         </div>
+        {idleNote}
         <p className="ins-note">没有默认图层名，也没有漏挂样式或变量的填充、描边和字号。</p>
       </section>
     );
@@ -6774,6 +6801,7 @@ function DesignLintSection() {
         </ul>
       )}
       <p className="ins-note">只报告能一键修的问题：挂样式或变量、改图层名即可清掉。</p>
+      {idleNote}
     </section>
   );
 }
