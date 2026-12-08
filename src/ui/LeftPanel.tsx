@@ -350,6 +350,18 @@ export function LeftPanel() {
     [searchOpen, searchQuery, s.doc],
   );
   const queryActive = searchQuery.trim().length > 0;
+  const pageHitCount = useMemo(
+    () => searchResults.filter((hit) => hit.pageId === s.pageId).length,
+    [searchResults, s.pageId],
+  );
+  const selectSearchHits = () => {
+    const ids = searchResults.filter((hit) => hit.pageId === s.pageId).map((hit) => hit.nodeId);
+    if (ids.length === 0) {
+      window.dispatchEvent(new CustomEvent('groma:toast', { detail: '命中都在其他页面 · 先切到对应页' }));
+      return;
+    }
+    editor.selectMany(ids);
+  };
   const replaceQuery = searchQuery.trim();
   const pageTextHits = useMemo(
     () => (replaceQuery ? collectTextReplacements(s.doc, replaceQuery, replaceDraft, s.pageId) : []),
@@ -1427,9 +1439,19 @@ export function LeftPanel() {
           </div>
           <div className="page-search-foot">
             {queryActive ? (
-              <span>{searchResults.length} 个结果 · <kbd>↑</kbd><kbd>↓</kbd> 选择</span>
+              <span>{searchResults.length} 命中 · <kbd>↑</kbd><kbd>↓</kbd></span>
             ) : (
               <span>跨页面</span>
+            )}
+            {queryActive && searchResults.length > 0 && (
+              <button
+                type="button"
+                className="mini-action"
+                title="把本页命中的图层一次全选中"
+                onClick={() => selectSearchHits()}
+              >
+                全选本页 {pageHitCount}
+              </button>
             )}
             <span className="page-search-kbd">
               <kbd>Esc</kbd> 关闭

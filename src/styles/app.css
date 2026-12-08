@@ -10330,3 +10330,24 @@ select:focus-visible {
 .lint-list {
   overflow-x: hidden;
 }
+
+/* 搜索脚注：允许左侧计数省略，按钮与 Esc 不换行 */
+.page-search-foot > span {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.page-search-foot > .mini-action {
+  flex: 0 0 auto;
+  height: 22px;
+  padding: 0 7px;
+  white-space: nowrap;
+}
+
+.page-search-kbd {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
