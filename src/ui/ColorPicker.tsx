@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { hexToHsv, hsvToHex, normalizeHex } from '../core/color';
+import { hexToHsv, hslToRgb, hsvToHex, hsvToRgb, normalizeHex, rgbToHsl, rgbToHsv } from '../core/color';
 import type { Hsv } from '../core/color';
 
 const POPOVER_WIDTH = 232;
@@ -63,6 +63,7 @@ function ratioOf(element: HTMLElement, clientX: number, clientY: number): { x: n
 export function ColorPopover({ anchor, color, opacity, onPreview, onCommit, onOpacity, onClose }: ColorPopoverProps) {
   const [hsv, setHsv] = useState<Hsv>(() => hexToHsv(color));
   const [hexDraft, setHexDraft] = useState(color.toUpperCase());
+  const [mode, setMode] = useState<'hex' | 'rgb' | 'hsl'>('hex');
   const [alpha, setAlpha] = useState(opacity ?? 1);
   const [recent, setRecent] = useState<string[]>(() => getRecent());
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
@@ -93,7 +94,7 @@ export function ColorPopover({ anchor, color, opacity, onPreview, onCommit, onOp
     if (top + height > window.innerHeight - 8) top = Math.max(8, anchor.top - height - 6);
     left = Math.min(Math.max(8, left), Math.max(8, window.innerWidth - box.offsetWidth - 8));
     setPos({ left, top });
-  }, [anchor]);
+  }, [anchor, mode]);
 
   useEffect(() => {
     const onPointerDown = (event: PointerEvent) => {
@@ -165,6 +166,54 @@ export function ColorPopover({ anchor, color, opacity, onPreview, onCommit, onOp
     width: POPOVER_WIDTH,
     visibility: pos ? ('visible' as const) : ('hidden' as const),
   };
+
+  const rgbValue = hsvToRgb(hsv);
+  const hslValue = rgbToHsl(rgbValue);
+
+  /** 数字通道失焦才提交；非法输入回填当前值，不写历史。 */
+  function commitChannel(axis: 'r' | 'g' | 'b' | 'h' | 's' | 'l', raw: string, input: HTMLInputElement) {
+    const fallback =
+      axis === 'r' ? rgbValue.r : axis === 'g' ? rgbValue.g : axis === 'b' ? rgbValue.b : axis === 'h' ? hslValue.h : axis === 's' ? hslValue.s * 100 : hslValue.l * 100;
+    const parsed = Number(raw.trim());
+    if (!Number.isFinite(parsed)) {
+      input.value = String(Math.round(fallback));
+      return;
+    }
+    if (axis === 'r' || axis === 'g' || axis === 'b') {
+      const value = Math.max(0, Math.min(255, Math.round(parsed)));
+      input.value = String(value);
+      setColor(rgbToHsv({ ...rgbValue, [axis]: value }), true);
+      return;
+    }
+    const max = axis === 'h' ? 360 : 100;
+    const value = Math.max(0, Math.min(max, Math.round(parsed)));
+    input.value = String(value);
+    const next = { ...hslValue, [axis]: axis === 'h' ? value : value / 100 };
+    setColor(rgbToHsv(hslToRgb(next)), true);
+  }
+
+  function channelInput(axis: 'r' | 'g' | 'b' | 'h' | 's' | 'l', label: string, max: number, value: number) {
+    return (
+      <label className="color-pop-channel" key={`${mode}-${axis}-${currentHex}`}>
+        <input
+          defaultValue={String(Math.round(value))}
+          inputMode="numeric"
+          aria-label={`${label} 通道`}
+          maxLength={max}
+          onFocus={(event) => event.currentTarget.select()}
+          onBlur={(event) => commitChannel(axis, event.currentTarget.value, event.currentTarget)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') event.currentTarget.blur();
+            if (event.key === 'Escape') {
+              event.currentTarget.value = String(Math.round(value));
+              event.currentTarget.blur();
+            }
+          }}
+        />
+        <span aria-hidden="true">{label}</span>
+      </label>
+    );
+  }
 
   return createPortal(
     <div className="color-popover" ref={boxRef} style={style} role="dialog" aria-label="取色器">
@@ -277,32 +326,62 @@ export function ColorPopover({ anchor, color, opacity, onPreview, onCommit, onOp
           <span className="color-pop-unit">%</span>
         </div>
       ) : null}
-      <div className="color-pop-row">
-        <input
-          className="color-pop-hex"
-          value={hexDraft}
-          spellCheck={false}
-          aria-label="十六进制色值"
-          onChange={(event) => setHexDraft(event.target.value.toUpperCase())}
-          onFocus={(event) => event.currentTarget.select()}
-          onBlur={() => {
-            const next = normalizeHex(hexDraft);
-            if (!next) {
-              setHexDraft(currentHex);
-              return;
-            }
-            setColor(hexToHsv(next), true);
-          }}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') event.currentTarget.blur();
-            if (event.key === 'Escape') {
-              setHexDraft(currentHex);
-              event.currentTarget.blur();
-            }
-          }}
-        />
-        <span className="color-pop-hint">HEX</span>
+      <div className="color-pop-modes" role="tablist" aria-label="颜色数值格式">
+        {(['hex', 'rgb', 'hsl'] as const).map((item) => (
+          <button
+            key={item}
+            type="button"
+            role="tab"
+            aria-selected={mode === item}
+            className={`color-pop-mode ${mode === item ? 'is-on' : ''}`}
+            onClick={() => setMode(item)}
+          >
+            {item.toUpperCase()}
+          </button>
+        ))}
       </div>
+      {mode === 'hex' ? (
+        <div className="color-pop-row">
+          <input
+            className="color-pop-hex"
+            value={hexDraft}
+            spellCheck={false}
+            aria-label="十六进制色值"
+            onChange={(event) => setHexDraft(event.target.value.toUpperCase())}
+            onFocus={(event) => event.currentTarget.select()}
+            onBlur={() => {
+              const next = normalizeHex(hexDraft);
+              if (!next) {
+                setHexDraft(currentHex);
+                return;
+              }
+              setColor(hexToHsv(next), true);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') event.currentTarget.blur();
+              if (event.key === 'Escape') {
+                setHexDraft(currentHex);
+                event.currentTarget.blur();
+              }
+            }}
+          />
+          <span className="color-pop-hint">HEX</span>
+        </div>
+      ) : (
+        <div className="color-pop-channels">
+          {mode === 'rgb'
+            ? [
+                channelInput('r', 'R', 3, rgbValue.r),
+                channelInput('g', 'G', 3, rgbValue.g),
+                channelInput('b', 'B', 3, rgbValue.b),
+              ]
+            : [
+                channelInput('h', 'H', 3, hslValue.h),
+                channelInput('s', 'S', 3, hslValue.s * 100),
+                channelInput('l', 'L', 3, hslValue.l * 100),
+              ]}
+        </div>
+      )}
       <div className="color-recent" aria-label="最近使用颜色">
         {recent.length === 0 ? (
           <span className="color-recent-empty">用过的颜色会存这里</span>

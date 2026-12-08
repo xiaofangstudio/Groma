@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hexToHsv, hexToRgb, hsvToHex, hsvToRgb, normalizeHex, parsePercent, rgbToHex } from './color';
+import { hexToHsv, hexToRgb, hslToRgb, hsvToHex, hsvToRgb, normalizeHex, parsePercent, rgbToHex, rgbToHsl } from './color';
 
 describe('颜色换算', () => {
   it('HEX 解析支持带井号、三位缩写与大小写', () => {
@@ -29,6 +29,18 @@ describe('颜色换算', () => {
   it('任意颜色 HEX → HSV → HEX 稳定', () => {
     for (const hex of ['#221C00', '#FDF3D3', '#6D685E', '#123456', '#ABCDEF']) {
       expect(hsvToHex(hexToHsv(hex))).toBe(hex);
+    }
+  });
+
+  it('HSL 换算覆盖纯色、灰阶与往返', () => {
+    expect(rgbToHsl({ r: 255, g: 0, b: 0 })).toEqual({ h: 0, s: 1, l: 0.5 });
+    expect(rgbToHsl({ r: 0, g: 255, b: 0 })).toEqual({ h: 120, s: 1, l: 0.5 });
+    expect(rgbToHsl({ r: 0, g: 0, b: 255 })).toEqual({ h: 240, s: 1, l: 0.5 });
+    expect(rgbToHsl({ r: 128, g: 128, b: 128 })).toEqual({ h: 0, s: 0, l: 128 / 255 });
+    expect(hslToRgb({ h: 0, s: 1, l: 0.5 })).toEqual({ r: 255, g: 0, b: 0 });
+    expect(hslToRgb({ h: 210, s: 1, l: 0.5 })).toEqual({ r: 0, g: 128, b: 255 });
+    for (const hex of ['#221C00', '#FDF3D3', '#6D685E', '#123456', '#ABCDEF']) {
+      expect(rgbToHex(hslToRgb(rgbToHsl(hexToRgb(hex))))).toBe(hex);
     }
   });
 
