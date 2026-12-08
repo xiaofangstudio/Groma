@@ -6617,6 +6617,30 @@ function InspectPanel({ node }: { node: SceneNode }) {
     ...(node.type === 'text'
       ? [{ label: '文字', value: `${node.fontFamily ?? 'Inter'} · ${fmt(node.fontSize ?? 16)}px · ${node.fontWeight ?? 400}` }]
       : []),
+    ...(node.type === 'text' && node.text
+      ? [{ label: '文本内容', value: node.text.length > 34 ? `${node.text.slice(0, 34)}…` : node.text }]
+      : []),
+    ...(node.layout
+      ? [{
+          label: '自动布局',
+          value: `${node.layout.mode === 'grid' ? '网格' : node.layout.mode === 'vertical' ? '纵向' : '横向'} · 间距 ${fmt(node.layout.gap)} · 内边距 ${fmt(node.layout.padding.top)}/${fmt(node.layout.padding.right)}/${fmt(node.layout.padding.bottom)}/${fmt(node.layout.padding.left)}${node.layout.wrap ? ' · 换行' : ''}`,
+        }]
+      : []),
+    ...(node.layout
+      ? [{ label: '主轴/交叉轴', value: `${node.layout.justify} / ${node.layout.align}` }]
+      : []),
+    ...(node.constraints
+      ? [{ label: '约束', value: `${node.constraints.horizontal} / ${node.constraints.vertical}` }]
+      : []),
+    ...(node.blendMode && node.blendMode !== 'normal'
+      ? [{ label: '混合模式', value: node.blendMode }]
+      : []),
+    ...(stroke
+      ? [{ label: '描边对齐', value: `${stroke.align ?? 'center'}${stroke.dash && stroke.dash.length > 0 ? ` · 虚线 ${stroke.dash.join(' ') }` : ''}` }]
+      : []),
+    ...(node.imageFill
+      ? [{ label: '图片填充', value: `${node.imageFill.mode} · 焦点 ${Math.round(node.imageFill.focusX * 100)}% / ${Math.round(node.imageFill.focusY * 100)}%${node.imageFill.mode === 'tile' ? ` · 平铺 ${node.imageFill.tileScale ?? 100}%` : ''}` }]
+      : []),
     ...(node.type === 'text'
       ? [
           { label: '字体', value: node.fontFamily ?? 'Inter' },
