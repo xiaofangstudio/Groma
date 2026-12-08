@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { editor, useEditor } from '../state/editor';
 import { IconSearch } from './icons';
-import { copySelectionCss, copySelectionCssTree, copySelectionPng, copySelectionReact, copySelectionSwiftUi, copySelectionSvg } from './copyExport';
+import { copySelectionCss, copySelectionCssTree, copySelectionPng, copySelectionReact, copySelectionSwiftUi, copySelectionCompose, copySelectionSvg } from './copyExport';
 import { copyText } from './clipboard';
 import { orphanAssetIds } from '../core/assets';
 import { exportAssets } from '../io/project';
@@ -426,6 +426,14 @@ export function QuickActions({ onClose, selectedIds }: { onClose: () => void; se
       enabled: selected === 1,
       disabledReason: '只选中一个画板或图层时可用',
       run: () => { void copySelectionSwiftUi(); },
+    },
+    {
+      id: 'copy-as-compose',
+      label: '复制为 Compose',
+      hint: '生成 Jetpack Compose 代码，Box + Modifier.offset 保留位置',
+      enabled: selected === 1,
+      disabledReason: '只选中一个画板或图层时可用',
+      run: () => { void copySelectionCompose(); },
     },
     {
       id: 'batch-rename',

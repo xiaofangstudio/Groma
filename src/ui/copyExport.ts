@@ -4,6 +4,7 @@ import { renderFrameSvg, renderNodeSvg } from '../render/svg';
 import { nodeCssText, nodeCssTreeText } from '../render/html';
 import { nodeReactText } from '../render/reactCode';
 import { nodeSwiftUiText } from '../render/swiftuiCode';
+import { nodeComposeText } from '../render/composeCode';
 import { copyPng, copyText } from './clipboard';
 
 const FRAME_LIKE = new Set(['frame', 'section']);
@@ -111,6 +112,25 @@ export async function copySelectionSwiftUi(): Promise<'ok' | 'empty' | 'fail'> {
   }
   const ok = await copyText(code.text);
   toast(ok ? `已复制 SwiftUI · ${node.name}（${code.count} 层）` : '复制为 SwiftUI 失败：剪贴板不可用');
+  return ok ? 'ok' : 'fail';
+}
+
+/** 把选中容器导出成 Jetpack Compose 代码（Box + Modifier.offset）。 */
+export async function copySelectionCompose(): Promise<'ok' | 'empty' | 'fail'> {
+  const s = getState();
+  const id = s.selectedId;
+  const node = id ? s.doc.nodes[id] : null;
+  if (!node || node.type === 'page' || node.type === 'slice') {
+    toast('复制为 Compose 不可用：先选中一个画板或图层');
+    return 'empty';
+  }
+  const code = nodeComposeText(s.doc, node.id);
+  if (!code) {
+    toast(`复制为 Compose 失败：${node.name} 没有可导出的子树`);
+    return 'fail';
+  }
+  const ok = await copyText(code.text);
+  toast(ok ? `已复制 Compose · ${node.name}（${code.count} 层）` : '复制为 Compose 失败：剪贴板不可用');
   return ok ? 'ok' : 'fail';
 }
 

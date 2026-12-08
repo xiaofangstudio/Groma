@@ -52,7 +52,7 @@ import { imageCropOf, MIN_IMAGE_CROP } from '../core/image';
 import { isAutoLayoutChild } from '../core/autoLayout';
 import { linearGradientOffsetAt, linearGradientPoint, moveLinearGradient, setGradientStopOffset, setLinearGradientEndpoint } from '../core/paint';
 import { vectorActionEligibility, type BooleanOp } from '../core/boolean';
-import { copySelectionCss, copySelectionCssTree, copySelectionPng, copySelectionReact, copySelectionSwiftUi, copySelectionSvg } from './copyExport';
+import { copySelectionCss, copySelectionCssTree, copySelectionPng, copySelectionReact, copySelectionSwiftUi, copySelectionCompose, copySelectionSvg } from './copyExport';
 import { spacingHints, type SpacingHint } from '../core/spacing';
 import { multiResizeEligible, scaleSelectionRects } from '../core/selectionResize';
 
@@ -3865,6 +3865,11 @@ export function CanvasView() {
                   {ctxNode ? (
                     <button type="button" className="canvas-context-item" onClick={() => { setContextMenu(null); void copySelectionSwiftUi(); }}>
                       <span>复制为 SwiftUI</span>
+                    </button>
+                  ) : null}
+                  {ctxNode ? (
+                    <button type="button" className="canvas-context-item" onClick={() => { setContextMenu(null); void copySelectionCompose(); }}>
+                      <span>复制为 Compose</span>
                     </button>
                   ) : null}
                   {ctxNode && editor.canGoToMain(ctxNode.id) ? (
