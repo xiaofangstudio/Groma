@@ -1,6 +1,7 @@
 import type { FrameStatus, GromaDoc, Page, Rect, SceneNode } from '../core/types';
 import { fillStack, isPaintVisible } from '../core/fills';
 import { absoluteRect, rotationPivot, selectionBounds } from '../core/geometry';
+import { arrowPathData, strokeArrowPoints } from '../core/strokeArrows';
 import { nodePathContours, penPathData, roundedBooleanContourPathData, roundedContourPathData } from '../core/pen';
 import { booleanRectShape, nodeWorldRings } from '../core/boolean';
 import { maskIndexForParent, maskNeedsPixels, maskRenderType } from '../core/mask';
@@ -1111,9 +1112,22 @@ function drawVectorPath(
       }
     }
     if (paintStroke(ctx, node) && allData) {
-      ctx.stroke(new Path2D(allData));
-      const head = node.shapeKind === 'arrow' ? node.arrowHeadData : undefined;
       const stroke = node.strokes?.[0];
+      ctx.stroke(new Path2D(allData));
+      if (stroke && (stroke.startArrow || stroke.endArrow)) {
+        ctx.fillStyle = stroke.color;
+        ctx.globalAlpha = node.opacity * (stroke.opacity ?? 1);
+        for (const contour of contours) {
+          if (contour.closed || contour.anchors.length < 2) continue;
+          for (const where of ['start', 'end'] as const) {
+            if (!(where === 'start' ? stroke.startArrow : stroke.endArrow)) continue;
+            const points = strokeArrowPoints(contour.anchors, where, stroke.width);
+            if (points) ctx.fill(new Path2D(arrowPathData(points)));
+          }
+        }
+        ctx.globalAlpha = node.opacity;
+      }
+      const head = node.shapeKind === 'arrow' ? node.arrowHeadData : undefined;
       if (head && stroke) {
         ctx.fillStyle = stroke.color;
         ctx.fill(new Path2D(head));
@@ -1131,9 +1145,19 @@ function drawVectorPath(
     }
   }
   if (paintStroke(ctx, node)) {
-    ctx.stroke(path);
-    const head = node.shapeKind === 'arrow' ? node.arrowHeadData : undefined;
     const stroke = node.strokes?.[0];
+    ctx.stroke(path);
+    if (stroke && node.pathAnchors?.length && (stroke.startArrow || stroke.endArrow)) {
+      ctx.fillStyle = stroke.color;
+      ctx.globalAlpha = node.opacity * (stroke.opacity ?? 1);
+      for (const where of ['start', 'end'] as const) {
+        if (!(where === 'start' ? stroke.startArrow : stroke.endArrow)) continue;
+        const points = strokeArrowPoints(node.pathAnchors, where, stroke.width);
+        if (points) ctx.fill(new Path2D(arrowPathData(points)));
+      }
+      ctx.globalAlpha = node.opacity;
+    }
+    const head = node.shapeKind === 'arrow' ? node.arrowHeadData : undefined;
     if (head && stroke) {
       ctx.fillStyle = stroke.color;
       ctx.fill(new Path2D(head));

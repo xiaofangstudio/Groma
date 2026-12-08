@@ -5805,6 +5805,28 @@ function ShapeInspector({ node }: { node: SceneNode }) {
                   onChange={(value) => patchStroke({ join: value as StrokeJoin })}
                 />
               </div>
+              {node.type === 'path' && penContours.some((contour) => !contour.closed) && (
+                <div className="stroke-arrow-row">
+                  <button
+                    type="button"
+                    className={`text-toggle${stroke.startArrow ? ' is-on' : ''}`}
+                    aria-pressed={Boolean(stroke.startArrow)}
+                    disabled={node.locked}
+                    onClick={() => patchStroke({ startArrow: stroke.startArrow ? undefined : true })}
+                  >
+                    起点箭头
+                  </button>
+                  <button
+                    type="button"
+                    className={`text-toggle${stroke.endArrow ? ' is-on' : ''}`}
+                    aria-pressed={Boolean(stroke.endArrow)}
+                    disabled={node.locked}
+                    onClick={() => patchStroke({ endArrow: stroke.endArrow ? undefined : true })}
+                  >
+                    终点箭头
+                  </button>
+                </div>
+              )}
             </div>
             {(node.type === 'rect' || node.type === 'frame' || node.type === 'image') && (
               <>

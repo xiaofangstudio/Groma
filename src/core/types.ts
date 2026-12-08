@@ -99,6 +99,10 @@ export interface Stroke {
   sideWidths?: StrokeSideWidths;
   /** 虚线相位偏移（像素），正数让虚线起点提前。 */
   dashOffset?: number;
+  /** 开放路径起点的三角箭头。 */
+  startArrow?: boolean;
+  /** 开放路径终点的三角箭头。 */
+  endArrow?: boolean;
 }
 
 /** 逐边描边线宽，顺序与 StrokeSides 一致。 */

@@ -3,6 +3,7 @@ import { fillStack } from '../core/fills';
 import { patternGeometry } from '../core/pattern';
 import { absoluteRect, rotationPivot } from '../core/geometry';
 import { nodePathContours, penPathData, roundedBooleanContourPathData, roundedContourPathData } from '../core/pen';
+import { arrowPathData, strokeArrowPoints } from '../core/strokeArrows';
 import { booleanRectShape, nodeWorldRings } from '../core/boolean';
 import { maskIndexForParent, maskRenderType } from '../core/mask';
 import { imageCropOf, isFullImageCrop } from '../core/image';
@@ -592,20 +593,58 @@ function emitNode(
         const open = openData
           ? `<path d="${esc(openData)}" transform="${transform}" fill="none"${strokeAttrs(node)} />`
           : '';
-        return `${filled}${strokeClosed}${open}${head}`;
+        const arrowStroke = node.strokes?.[0];
+        const arrowMarkup =
+          arrowStroke && (arrowStroke.startArrow || arrowStroke.endArrow)
+            ? contours
+                .filter((contour) => !contour.closed && contour.anchors.length >= 2)
+                .map((contour) => {
+                  const parts: string[] = [];
+                  if (arrowStroke.startArrow) {
+                    const points = strokeArrowPoints(contour.anchors, 'start', arrowStroke.width);
+                    if (points) parts.push(arrowPathData(points));
+                  }
+                  if (arrowStroke.endArrow) {
+                    const points = strokeArrowPoints(contour.anchors, 'end', arrowStroke.width);
+                    if (points) parts.push(arrowPathData(points));
+                  }
+                  return parts
+                    .map(
+                      (data) =>
+                        `<path d="${data}" transform="${transform}" fill="${esc(arrowStroke.color)}" fill-opacity="${n(arrowStroke.opacity ?? 1)}" />`,
+                    )
+                    .join('');
+                })
+                .join('')
+            : '';
+        return `${filled}${strokeClosed}${open}${arrowMarkup}${head}`;
       }
+      const anchorStroke = node.strokes?.[0];
+      const anchorPoints = node.pathAnchors ?? [];
+      const anchorArrowMarkup =
+        anchorStroke && anchorPoints.length > 0 && (anchorStroke.startArrow || anchorStroke.endArrow)
+          ? (['start', 'end'] as const)
+              .filter((where) => (where === 'start' ? anchorStroke.startArrow : anchorStroke.endArrow))
+              .map((where) => {
+                const points = strokeArrowPoints(anchorPoints, where, anchorStroke.width);
+                return points
+                  ? `<path d="${arrowPathData(points)}" transform="${transform}" fill="${esc(anchorStroke.color)}" fill-opacity="${n(anchorStroke.opacity ?? 1)}" />`
+                  : '';
+              })
+              .join('')
+          : '';
       const imageBody = node.imageFill
         ? imageFillMarkup(doc, node, defs, sourceW, sourceH, `<path d="${esc(node.pathData)}" fill-rule="${node.fillRule ?? 'nonzero'}" />`)
         : null;
       if (imageBody) {
-        return `<g transform="${transform}">${imageBody}<path d="${esc(node.pathData)}" fill="none"${strokeAttrs(node)} /></g>${head}`;
+        return `<g transform="${transform}">${imageBody}<path d="${esc(node.pathData)}" fill="none"${strokeAttrs(node)} /></g>${anchorArrowMarkup}${head}`;
       }
       return `${paintStack(
         node,
         defs,
         (attrs) => `<path d="${esc(node.pathData ?? '')}" transform="${transform}" fill-rule="${node.fillRule ?? 'nonzero'}" ${attrs} />`,
         false,
-      )}${strokeAttrs(node) ? `<path d="${esc(node.pathData)}" transform="${transform}" fill="none"${strokeAttrs(node)} />` : ''}${head}`;
+      )}${strokeAttrs(node) ? `<path d="${esc(node.pathData)}" transform="${transform}" fill="none"${strokeAttrs(node)} />` : ''}${anchorArrowMarkup}${head}`;
     }
     if (node.type === 'image') {
       const asset = node.assetId ? doc.assets?.[node.assetId] : undefined;

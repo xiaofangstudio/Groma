@@ -27,6 +27,34 @@ function rectNode(id: string, parentId: string): SceneNode {
 }
 
 describe('SVG 导出', () => {
+  it('开放路径的描边箭头导出为填充三角', () => {
+    const doc = createDoc('SVG 箭头', 400, 300);
+    const page = doc.pages[0];
+    const frameId = doc.nodes[page.rootId].children[0];
+    const anchors = [
+      { x: 0, y: 50, inX: 0, inY: 50, outX: 0, outY: 50, vertexId: 'a' },
+      { x: 120, y: 10, inX: 120, inY: 10, outX: 120, outY: 10, vertexId: 'b' },
+    ];
+    doc.nodes['arrow-p'] = {
+      ...rectNode('arrow-p', frameId),
+      type: 'path',
+      fills: [],
+      pathData: 'M 0 50 L 120 10',
+      pathW: 140,
+      pathH: 80,
+      pathAnchors: anchors,
+      pathClosed: false,
+      strokes: [
+        { color: '#2E6BE6', opacity: 1, width: 4, dash: [], align: 'center', cap: 'round', join: 'round', endArrow: true },
+      ],
+    };
+    doc.nodes[frameId].children = ['arrow-p'];
+    const result = renderNodeSvg(doc, 'arrow-p', false);
+    expect(result?.svg).toContain('fill="#2E6BE6"');
+    expect(result?.svg.match(/<path /g)?.length ?? 0).toBeGreaterThanOrEqual(2);
+  });
+
+
   it('椭圆弧导出为 path，完整椭圆仍导出 ellipse', () => {
     const doc = createDoc('SVG 弧', 400, 300);
     const page = doc.pages[0];

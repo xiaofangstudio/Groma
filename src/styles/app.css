@@ -10443,3 +10443,12 @@ select:focus-visible {
   min-width: 42px;
   padding: 0 8px;
 }
+
+.stroke-arrow-row {
+  display: flex;
+  gap: 8px;
+  padding-top: 2px;
+}
+.stroke-arrow-row .text-toggle {
+  flex: 1;
+}
