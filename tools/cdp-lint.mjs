@@ -45,8 +45,16 @@ async function main() {
       const kind = b.querySelector('.lint-kind')?.textContent?.trim() ?? '';
       return kind + '|' + name + '|' + msg;
     });
+    const fixes = [...section.querySelectorAll('.lint-fix')].map((b) => b.textContent.trim());
+    const beforeChips = chips.join(',');
+    const skipFix = ${process.env.SKIP_FIX === '1'};
+    const firstFix = skipFix ? null : section.querySelector('.lint-fix');
+    if (firstFix) firstFix.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 800));
+    const afterChips = [...section.querySelectorAll('.lint-chip')].map((c) => c.textContent.trim()).join(',');
+    const toast = document.querySelector('.toast, .toast-stack')?.textContent?.trim() ?? '';
     section.scrollIntoView({ block: 'center' });
-    return { ok: true, label, chips, items };
+    return { ok: true, label, chips, beforeChips, afterChips, fixes, toast, items };
   })()`);
   console.log('LINT', JSON.stringify(result));
   ws.close();

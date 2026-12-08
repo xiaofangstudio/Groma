@@ -104,3 +104,48 @@ export function lintSummary(findings: LintFinding[]): Record<LintKind, number> {
   for (const finding of findings) counts[finding.kind] += 1;
   return counts;
 }
+
+export interface LintFixSuggestion {
+  styleId: string;
+  styleName: string;
+  patch: { styleRefs: Record<string, string> };
+}
+
+function solidKey(paints: Array<{ type: string; color?: string; opacity?: number }>): string {
+  return paints
+    .map((paint) => (paint.type === 'solid' ? `${paint.color}@${paint.opacity ?? 1}` : paint.type))
+    .sort()
+    .join('|');
+}
+
+/**
+ * 找到取值完全一致的现成样式，可以一键挂上把自查条目消掉。
+ * 只做「值一模一样」的匹配，不猜设计意图；文本样式会连带改行高字重，故不给自动修。
+ */
+export function lintFixFor(doc: GromaDoc, finding: LintFinding): LintFixSuggestion | null {
+  if (finding.kind !== 'fill' && finding.kind !== 'stroke') return null;
+  const node = doc.nodes[finding.nodeId];
+  if (!node) return null;
+  const styles = Object.values(doc.styles ?? {});
+
+  const suggestion = (kind: 'fill' | 'stroke', styleId: string, styleName: string): LintFixSuggestion => ({
+    styleId,
+    styleName,
+    patch: { styleRefs: { ...(node.styleRefs ?? {}), [kind]: styleId } as Record<string, string> },
+  });
+
+  if (finding.kind === 'fill') {
+    const key = solidKey(node.fills);
+    const match = styles.find((style) => style.kind === 'fill' && solidKey(style.fills) === key);
+    return match ? suggestion('fill', match.id, match.name) : null;
+  }
+
+  const strokes = node.strokes ?? [];
+  const strokeKey = strokes.map((stroke) => `${stroke.color}@${stroke.opacity}w${stroke.width}`).sort().join('|');
+  const match = styles.find(
+    (style) =>
+      style.kind === 'stroke' &&
+      style.strokes.map((stroke) => `${stroke.color}@${stroke.opacity}w${stroke.width}`).sort().join('|') === strokeKey,
+  );
+  return match ? suggestion('stroke', match.id, match.name) : null;
+}

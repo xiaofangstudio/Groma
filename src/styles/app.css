@@ -10259,3 +10259,74 @@ select:focus-visible {
 .lint-list {
   max-height: none;
 }
+
+/* 自查行：左半跳转、右半一键挂样式 */
+.lint-row {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+}
+
+.lint-row .lint-main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.lint-fix {
+  flex: 0 0 auto;
+  align-self: center;
+  margin-right: 6px;
+  padding: 1px 7px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg-panel);
+  color: var(--ink-muted);
+  font: inherit;
+  font-size: var(--fs-11, 11px);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.lint-fix:hover {
+  color: var(--ink);
+  border-color: var(--line-strong);
+  background: var(--bg-hover);
+}
+
+.lint-fix {
+  width: auto;
+}
+
+/* 更具体的规则压住 .lint-list button 的 width:100% */
+.lint-row .lint-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
+}
+
+.lint-row .lint-fix {
+  flex: 0 0 auto;
+  width: auto;
+  align-self: center;
+  margin: 0 6px 0 0;
+  padding: 1px 7px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg-panel);
+  color: var(--ink-muted);
+  font-family: inherit;
+  font-size: var(--fs-11, 11px);
+  line-height: 1.5;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.lint-row .lint-fix:hover {
+  color: var(--ink);
+  border-color: var(--line-strong);
+  background: var(--bg-hover);
+}
+
+.lint-list {
+  overflow-x: hidden;
+}

@@ -40,7 +40,7 @@ import { cropPercent, imageCropOf, isFullImageCrop } from '../core/image';
 import { usePenAnchorSelection } from '../state/pen-selection';
 import { absolutePosition, absoluteRect, selectionBounds, topLevelSelection } from '../core/geometry';
 import { countArtboards } from '../core/doc';
-import { lintDoc, lintSummary, LINT_KIND_LABEL } from '../core/lint';
+import { lintDoc, lintFixFor, lintSummary, LINT_KIND_LABEL } from '../core/lint';
 import { framesInPage, nearestFrame } from '../core/prototype';
 import { libraryComponents, variantFacets, variantLabel, variantMatchesFacet, variantOptions, variantPropertyNames, variantSetOf } from '../core/variants';
 import { componentSourceState, componentTransferIssues, type ComponentSourceState } from '../core/library';
@@ -6741,18 +6741,33 @@ function DesignLintSection() {
       </div>
       {expanded && (
         <ul className="lint-list">
-          {visible.map((finding) => (
-            <li key={`${finding.nodeId}:${finding.kind}`}>
-              <button type="button" title={`跳到 ${finding.nodeName}`} onClick={() => editor.revealNode(finding.nodeId)}>
-                <span className="lint-kind">{LINT_KIND_LABEL[finding.kind]}</span>
-                <span className="lint-text">
-                  <span className="lint-name">{finding.nodeName}</span>
-                  <span className="lint-msg">{finding.message}</span>
-                </span>
-                <span className="lint-page">{finding.pageName}</span>
-              </button>
-            </li>
-          ))}
+          {visible.map((finding) => {
+            const fix = lintFixFor(s.doc, finding);
+            return (
+              <li key={`${finding.nodeId}:${finding.kind}`}>
+                <div className="lint-row">
+                  <button type="button" className="lint-main" title={`跳到 ${finding.nodeName}`} onClick={() => editor.revealNode(finding.nodeId)}>
+                    <span className="lint-kind">{LINT_KIND_LABEL[finding.kind]}</span>
+                    <span className="lint-text">
+                      <span className="lint-name">{finding.nodeName}</span>
+                      <span className="lint-msg">{finding.message}</span>
+                    </span>
+                    <span className="lint-page">{fix ? '' : finding.pageName}</span>
+                  </button>
+                  {fix && (
+                    <button
+                      type="button"
+                      className="lint-fix"
+                      title={`给 ${finding.nodeName} 挂上样式「${fix.styleName}」`}
+                      onClick={() => editor.applyPatch(finding.nodeId, fix.patch)}
+                    >
+                      挂 {fix.styleName}
+                    </button>
+                  )}
+                </div>
+              </li>
+            );
+          })}
           {findings.length > visible.length && (
             <li className="lint-more">还有 {findings.length - visible.length} 条未列出</li>
           )}
