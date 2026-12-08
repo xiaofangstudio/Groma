@@ -9,7 +9,7 @@ import { externalStyles, type ExternalStyle } from '../core/styleLibrary';
 import { STYLE_KIND_LABEL } from '../core/styles';
 import { listProjects, loadProject } from '../io/project';
 import type { GromaDoc, NodeType, Page, SceneNode } from '../core/types';
-import { PageThumbnail } from './PageThumbnail';import { copySelectionCss, copySelectionCssTree, copySelectionPng, copySelectionSvg } from './copyExport';
+import { PageThumbnail } from './PageThumbnail';import { copySelectionCss, copySelectionCssTree, copySelectionPng, copySelectionReact, copySelectionSvg } from './copyExport';
 import {
   IconChevronLeft,
   IconChevronRight,
@@ -1657,6 +1657,13 @@ export function LeftPanel() {
             onClick={() => { setLayerMenu(null); void copySelectionCssTree(); }}
           >
             复制子树 CSS
+          </button>
+          <button
+            role="menuitem"
+            disabled={!layerMenu}
+            onClick={() => { setLayerMenu(null); void copySelectionReact(); }}
+          >
+            复制为 React
           </button>
           <button role="menuitem" onClick={() => { setLayerMenu(null); window.dispatchEvent(new CustomEvent('groma:batch-rename')); }}>
             批量重命名…

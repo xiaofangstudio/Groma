@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { editor, useEditor } from '../state/editor';
 import { IconSearch } from './icons';
-import { copySelectionCss, copySelectionCssTree, copySelectionPng, copySelectionSvg } from './copyExport';
+import { copySelectionCss, copySelectionCssTree, copySelectionPng, copySelectionReact, copySelectionSvg } from './copyExport';
 import { copyText } from './clipboard';
 import { orphanAssetIds } from '../core/assets';
 import { exportAssets } from '../io/project';
@@ -410,6 +410,14 @@ export function QuickActions({ onClose, selectedIds }: { onClose: () => void; se
       enabled: selected === 1 && singleContainer,
       disabledReason: '只选中一个画板或容器时可用',
       run: () => { void copySelectionCssTree(); },
+    },
+    {
+      id: 'copy-as-react',
+      label: '复制为 React',
+      hint: '把选中画板导成函数组件，每层用内联 style，直接粘进项目',
+      enabled: selected === 1,
+      disabledReason: '只选中一个画板或图层时可用',
+      run: () => { void copySelectionReact(); },
     },
     {
       id: 'batch-rename',

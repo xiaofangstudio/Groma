@@ -2,6 +2,7 @@ import { getState } from '../state/editor';
 import { renderFramePng, renderNodePng } from '../render/draw';
 import { renderFrameSvg, renderNodeSvg } from '../render/svg';
 import { nodeCssText, nodeCssTreeText } from '../render/html';
+import { nodeReactText } from '../render/reactCode';
 import { copyPng, copyText } from './clipboard';
 
 const FRAME_LIKE = new Set(['frame', 'section']);
@@ -71,6 +72,25 @@ export async function copySelectionCss(): Promise<'ok' | 'empty' | 'fail'> {
   const ok = await copyText(rules.join('\n\n'));
   const label = nodes.length === 1 ? nodes[0].name : `${nodes.length} 个图层`;
   toast(ok ? `已复制 CSS · ${label}` : '复制 CSS 失败：剪贴板不可用');
+  return ok ? 'ok' : 'fail';
+}
+
+/** 把选中容器导出成可直接粘进项目的 React 函数组件（内联 style）。 */
+export async function copySelectionReact(): Promise<'ok' | 'empty' | 'fail'> {
+  const s = getState();
+  const id = s.selectedId;
+  const node = id ? s.doc.nodes[id] : null;
+  if (!node || node.type === 'page' || node.type === 'slice') {
+    toast('复制为 React 不可用：先选中一个画板或图层');
+    return 'empty';
+  }
+  const code = nodeReactText(s.doc, node.id);
+  if (!code) {
+    toast(`复制为 React 失败：${node.name} 没有可导出的子树`);
+    return 'fail';
+  }
+  const ok = await copyText(code.text);
+  toast(ok ? `已复制 React · ${node.name}（${code.count} 层）` : '复制为 React 失败：剪贴板不可用');
   return ok ? 'ok' : 'fail';
 }
 
