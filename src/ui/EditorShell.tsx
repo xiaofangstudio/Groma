@@ -15,6 +15,7 @@ import { RenameDialog } from './RenameDialog';
 import { FindReplaceDialog } from './FindReplaceDialog';
 import { NudgeDialog } from './NudgeDialog';
 import { FontsDialog } from './FontsDialog';
+import { BatchRenameDialog } from './BatchRenameDialog';
 import { QuickActions } from './QuickActions';
 import { RULER } from '../render/draw';
 import { screenToWorld } from '../core/viewport';
@@ -34,6 +35,7 @@ export function EditorShell() {
   const [quickOpen, setQuickOpen] = useState(false);
   const [findOpen, setFindOpen] = useState(false);
   const [fontsOpen, setFontsOpen] = useState(false);
+  const [batchRenameOpen, setBatchRenameOpen] = useState(false);
   const [dropActive, setDropActive] = useState(false);
   const [dropBusy, setDropBusy] = useState(false);
   const opacityBuffer = useRef('');
@@ -50,17 +52,20 @@ export function EditorShell() {
     const onQuick = () => setQuickOpen(true);
     const onFind = () => setFindOpen(true);
     const onFonts = () => setFontsOpen(true);
+    const onBatchRename = () => setBatchRenameOpen(true);
     window.addEventListener('groma:rename', onRename);
     window.addEventListener('groma:nudge', onNudge);
     window.addEventListener('groma:quick-actions', onQuick);
     window.addEventListener('groma:find-replace', onFind);
     window.addEventListener('groma:fonts', onFonts);
+    window.addEventListener('groma:batch-rename', onBatchRename);
     return () => {
       window.removeEventListener('groma:rename', onRename);
       window.removeEventListener('groma:nudge', onNudge);
       window.removeEventListener('groma:quick-actions', onQuick);
       window.removeEventListener('groma:find-replace', onFind);
       window.removeEventListener('groma:fonts', onFonts);
+      window.removeEventListener('groma:batch-rename', onBatchRename);
     };
   }, []);
 
@@ -488,6 +493,7 @@ export function EditorShell() {
   {findOpen && <FindReplaceDialog onClose={() => setFindOpen(false)} />}
       {nudgeOpen && <NudgeDialog onClose={() => setNudgeOpen(false)} />}
       {fontsOpen && <FontsDialog onClose={() => setFontsOpen(false)} />}
+      {batchRenameOpen && <BatchRenameDialog onClose={() => setBatchRenameOpen(false)} />}
       {quickOpen && <QuickActions selectedIds={s.selectedIds} onClose={() => setQuickOpen(false)} />}
     </div>
   );

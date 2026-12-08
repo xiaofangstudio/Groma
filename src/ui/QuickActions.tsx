@@ -403,6 +403,14 @@ export function QuickActions({ onClose, selectedIds }: { onClose: () => void; se
       disabledReason: '只选中一个图层时可用',
       run: () => { void copySelectionCss(); },
     },
+    {
+      id: 'batch-rename',
+      label: '批量重命名…',
+      hint: '模板或用查找替换一次改多个图层名，# 会递增',
+      enabled: selected >= 1,
+      disabledReason: '先选中图层',
+      run: () => window.dispatchEvent(new CustomEvent('groma:batch-rename')),
+    },
   ], [selected, singleContainer, s.doc, s.projectId, selectedIds, orphanAssets, assetCount, pageGuides]);
 
   const filtered = useMemo(() => {

@@ -34,6 +34,7 @@ import { prototypeStart } from '../core/prototype';
 import { pageOfNode } from '../core/variants';
 import { ancestorInstance, instancePath, mainComponentOf, mergeInstanceOverride, nodeAtPath, overrideFromPatch } from '../core/instance';
 import { componentPropertyOwner } from '../core/componentProperties';
+import { planBatchRename, renameWarning, type RenameOptions } from '../core/batchRename';
 import { collectSelectionColors, countLayersWithColor, replaceColorInSubtree } from '../core/selectionColors';
 import { countOccurrences, findText as findTextInDoc, replaceText as replaceTextInDoc } from '../core/findReplace';
 import { hasImageAdjust, imageAdjustOf, uniqueImagePresetName, type ImageAdjust } from '../core/imageAdjust';
@@ -1280,6 +1281,33 @@ export const editor = {
         future: [],
       };
     });
+  },
+
+  /** 批量重命名选中图层；重名或没变化时把提示回给调用方。 */
+  renameSelectedBatch(options: RenameOptions): { count: number; warning: string | null } {
+    const state = getState();
+    const ids = state.selectedIds.filter((id) => {
+      const node = state.doc.nodes[id];
+      return node && node.type !== 'page';
+    });
+    if (ids.length === 0) return { count: 0, warning: '先选中要重命的图层' };
+    const plan = planBatchRename(ids.map((id) => state.doc.nodes[id].name), options);
+    const warning = renameWarning(plan);
+    if (plan.every((item) => item.to === item.from)) return { count: 0, warning };
+    set((s) => {
+      const result = patchItems(
+        s.doc,
+        plan.map((item, index) => ({ id: ids[index], patch: { name: item.to } as NodePatch })),
+      );
+      if (result.items.length === 0) return s;
+      return {
+        ...s,
+        doc: result.doc,
+        past: [...s.past, { kind: 'batch', items: result.items } as HistoryEntry].slice(-200),
+        future: [],
+      };
+    });
+    return { count: ids.length, warning };
   },
 
   createStyle(kind: StyleKind, nodeId?: string): string | null {

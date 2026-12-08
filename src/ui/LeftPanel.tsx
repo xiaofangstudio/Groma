@@ -1651,6 +1651,9 @@ export function LeftPanel() {
           <button role="menuitem" onClick={() => { setLayerMenu(null); void copySelectionCss(); }}>
             复制为 CSS
           </button>
+          <button role="menuitem" onClick={() => { setLayerMenu(null); window.dispatchEvent(new CustomEvent('groma:batch-rename')); }}>
+            批量重命名…
+          </button>
           {layerMenu && editor.canGoToMain(layerMenu.nodeId) ? (
             <button role="menuitem" onClick={() => { setLayerMenu(null); editor.goToMainComponent(); }}>
               跳到主组件
