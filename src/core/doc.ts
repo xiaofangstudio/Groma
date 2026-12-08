@@ -91,3 +91,22 @@ export function countArtboards(doc: GromaDoc, rootId: string): number {
   };
   return walk(rootId);
 }
+
+/**
+ * 图层列表当前的可见行顺序（顶层在上，展开的子层紧跟父层）。
+ * Shift 点击做区间多选时要按这条顺序切片，而不是按节点创建顺序。
+ */
+export function visibleLayerOrder(doc: GromaDoc, rootId: string, expanded: Set<string>): string[] {
+  const order: string[] = [];
+  const walk = (ids: string[]) => {
+    for (const id of [...ids].reverse()) {
+      const node = doc.nodes[id];
+      if (!node) continue;
+      order.push(id);
+      if (expanded.has(id) && node.children.length) walk(node.children);
+    }
+  };
+  const root = doc.nodes[rootId];
+  if (root) walk(root.children);
+  return order;
+}

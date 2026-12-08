@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { childrenOf, countArtboards, createDoc } from './doc';
+import { childrenOf, countArtboards, createDoc, visibleLayerOrder } from './doc';
 
 describe('createDoc', () => {
   it('新建工程包含一页、一个根节点和一个 1440×900 画板', () => {
@@ -86,5 +86,30 @@ describe('createDoc', () => {
         expect(doc.nodes[childId].parentId).toBe(node.id);
       }
     }
+  });
+});
+
+describe('visibleLayerOrder', () => {
+  it('顶层在上，折叠的子层不出现', () => {
+    const doc = createDoc();
+    const page = doc.pages[0];
+    const root = doc.nodes[page.rootId];
+    doc.nodes.a = { ...doc.nodes[root.children[0]], id: 'a', parentId: root.id, children: [] };
+    doc.nodes.b = { ...doc.nodes[root.children[0]], id: 'b', parentId: root.id, children: [] };
+    root.children = ['a', 'b'];
+    expect(visibleLayerOrder(doc, root.id, new Set())).toEqual(['b', 'a']);
+  });
+
+  it('展开的子层紧跟父层，顺序同样自顶向下', () => {
+    const doc = createDoc();
+    const page = doc.pages[0];
+    const root = doc.nodes[page.rootId];
+    const frame = doc.nodes[root.children[0]];
+    doc.nodes.c1 = { ...frame, id: 'c1', type: 'rect' as const, parentId: frame.id, children: [], fills: [] };
+    doc.nodes.c2 = { ...frame, id: 'c2', type: 'rect' as const, parentId: frame.id, children: [], fills: [] };
+    frame.children = ['c1', 'c2'];
+    root.children = [frame.id];
+    expect(visibleLayerOrder(doc, root.id, new Set())).toEqual([frame.id]);
+    expect(visibleLayerOrder(doc, root.id, new Set([frame.id]))).toEqual([frame.id, 'c2', 'c1']);
   });
 });

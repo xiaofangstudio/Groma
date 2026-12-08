@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import { editor, useEditor } from '../state/editor';
-import { childrenOf, countArtboards } from '../core/doc';
+import { childrenOf, countArtboards, visibleLayerOrder } from '../core/doc';
 import { searchPageNodes, type NodeSearchHit } from '../core/search';
 import { libraryComponents } from '../core/variants';
 import { externalComponents, type ExternalComponent } from '../core/library';
@@ -131,6 +131,7 @@ const LayerNode = memo(function LayerNode({
   clickAdditive,
   onToggle,
   onMenu,
+  onSelect,
 }: {
   node: SceneNode;
   depth: number;
@@ -141,6 +142,7 @@ const LayerNode = memo(function LayerNode({
   clickAdditive: boolean;
   onToggle: (id: string) => void;
   onMenu: (e: ReactMouseEvent<HTMLDivElement>, node: SceneNode) => void;
+  onSelect: (node: SceneNode, e: ReactMouseEvent<HTMLDivElement>) => void;
 }) {
   const children = [...childrenOf(doc, node.id)].reverse();
   const dim = dimmed || !node.visible;
@@ -154,7 +156,7 @@ const LayerNode = memo(function LayerNode({
         data-node-id={node.id}
         draggable={!node.locked}
         style={{ paddingLeft: 6 + depth * 14 }}
-        onClick={(e) => editor.select(node.id, e.shiftKey || e.ctrlKey || e.metaKey || clickAdditive)}
+        onClick={(e) => onSelect(node, e)}
         onContextMenu={(e) => onMenu(e, node)}
         role="button"
         tabIndex={0}
@@ -249,6 +251,7 @@ const LayerNode = memo(function LayerNode({
           clickAdditive={clickAdditive}
           onToggle={onToggle}
           onMenu={onMenu}
+          onSelect={onSelect}
         />
       ))}
     </>
@@ -274,6 +277,32 @@ export function LeftPanel() {
   const total = countLayers(s.doc, page.rootId);
   const selectedIds = useMemo(() => new Set(s.selectedIds), [s.selectedIds]);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  /** 展开态下图层列表的真实行顺序，Shift 点击时按它做区间多选。 */
+  const rowOrder = useMemo(
+    () => visibleLayerOrder(s.doc, page.rootId, expanded),
+    [s.doc, page.rootId, expanded],
+  );
+  const lastRowRef = useRef<string | null>(null);
+  const onRowSelect = useCallback(
+    (node: SceneNode, e: ReactMouseEvent<HTMLDivElement>) => {
+      if (e.shiftKey && lastRowRef.current && lastRowRef.current !== node.id) {
+        const from = rowOrder.indexOf(lastRowRef.current);
+        const to = rowOrder.indexOf(node.id);
+        if (from >= 0 && to >= 0) {
+          const lo = Math.min(from, to);
+          const hi = Math.max(from, to);
+          const ids = rowOrder.slice(lo, hi + 1);
+          if (ids.length > 1) {
+            editor.selectMany(ids);
+            return;
+          }
+        }
+      }
+      editor.select(node.id, e.shiftKey || e.ctrlKey || e.metaKey || s.clickAdditive);
+      lastRowRef.current = node.id;
+    },
+    [rowOrder, s.clickAdditive],
+  );
   const [renameId, setRenameId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
   const [menu, setMenu] = useState<{ pageId: string; x: number; y: number } | null>(null);
@@ -1500,6 +1529,7 @@ export function LeftPanel() {
             clickAdditive={s.clickAdditive}
             onToggle={toggleLayer}
             onMenu={openLayerMenu}
+            onSelect={onRowSelect}
           />
         ))}
 
