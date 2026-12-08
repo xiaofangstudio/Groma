@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { editor, useEditor } from '../state/editor';
 import { IconSearch } from './icons';
-import { copySelectionPng, copySelectionSvg } from './copyExport';
+import { copySelectionCss, copySelectionPng, copySelectionSvg } from './copyExport';
 import { copyText } from './clipboard';
 import { orphanAssetIds } from '../core/assets';
 import { exportAssets } from '../io/project';
@@ -394,6 +394,14 @@ export function QuickActions({ onClose, selectedIds }: { onClose: () => void; se
       enabled: selected === 1,
       disabledReason: '只选中一个图层时可用',
       run: () => { void copySelectionPng(); },
+    },
+    {
+      id: 'copy-as-css',
+      label: '复制为 CSS',
+      hint: '把选中图层的圆角、描边、阴影、字体等导出成一条 CSS 规则',
+      enabled: selected === 1,
+      disabledReason: '只选中一个图层时可用',
+      run: () => { void copySelectionCss(); },
     },
   ], [selected, singleContainer, s.doc, s.projectId, selectedIds, orphanAssets, assetCount, pageGuides]);
 

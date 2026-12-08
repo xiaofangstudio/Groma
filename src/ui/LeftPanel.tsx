@@ -9,7 +9,7 @@ import { externalStyles, type ExternalStyle } from '../core/styleLibrary';
 import { STYLE_KIND_LABEL } from '../core/styles';
 import { listProjects, loadProject } from '../io/project';
 import type { GromaDoc, NodeType, Page, SceneNode } from '../core/types';
-import { PageThumbnail } from './PageThumbnail';import { copySelectionPng, copySelectionSvg } from './copyExport';
+import { PageThumbnail } from './PageThumbnail';import { copySelectionCss, copySelectionPng, copySelectionSvg } from './copyExport';
 import {
   IconChevronLeft,
   IconChevronRight,
@@ -1648,6 +1648,14 @@ export function LeftPanel() {
           <button role="menuitem" onClick={() => { setLayerMenu(null); void copySelectionPng(); }}>
             复制为 PNG 2x
           </button>
+          <button role="menuitem" onClick={() => { setLayerMenu(null); void copySelectionCss(); }}>
+            复制为 CSS
+          </button>
+          {layerMenu && editor.canGoToMain(layerMenu.nodeId) ? (
+            <button role="menuitem" onClick={() => { setLayerMenu(null); editor.goToMainComponent(); }}>
+              跳到主组件
+            </button>
+          ) : null}
           <button role="menuitem" onClick={() => { setLayerMenu(null); window.dispatchEvent(new CustomEvent('groma:find-replace')); }}>
             查找与替换文本…<span className="page-menu-key">Ctrl+Shift+F</span>
           </button>

@@ -2691,12 +2691,36 @@ function ComponentPropertySection({ node }: { node: SceneNode }) {
     : [];
 
   if (node.componentOf) {
-    if (instanceProperties.length === 0) return <CodeConnectSection node={node} />;
+    if (instanceProperties.length === 0) {
+      const main = s.doc.nodes[node.componentOf];
+      return (
+        <>
+          <section className="ins-section main-component-section">
+            <div className="ins-title-row">
+              <h3 className="ins-title">主组件</h3>
+              <span className="style-count main-component-name">{main?.name ?? '已丢失'}</span>
+            </div>
+            <button className="wide-action go-main-component" onClick={() => { editor.goToMainComponent(); }}>
+              跳到主组件
+            </button>
+            <p className="ins-note">会先切到主组件所在页面，再选中并居中到它。</p>
+          </section>
+          <CodeConnectSection node={node} />
+        </>
+      );
+    }
     return (
       <>
       <section className="ins-section component-property-section">
         <div className="ins-title-row">
           <h3 className="ins-title">组件属性</h3>
+          <button
+            className="mini-action go-main-component"
+            title="选中并跳到这个实例的主组件"
+            onClick={() => { editor.goToMainComponent(); }}
+          >
+            跳到主组件
+          </button>
           <span className="style-count">{instanceProperties.length} 项</span>
         </div>
         {instanceProperties.map((property) => {

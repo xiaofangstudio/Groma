@@ -15,6 +15,36 @@ const OVERRIDE_KEYS: Array<keyof InstanceOverride> = [
   'cornerRadius',
 ];
 
+/** 节点所在页面 id；节点不在任何页面时返回 null。 */
+function pageIdOfNode(doc: GromaDoc, nodeId: string): string | null {
+  let cursor: SceneNode | undefined = doc.nodes[nodeId];
+  const guard = new Set<string>();
+  while (cursor && !guard.has(cursor.id)) {
+    guard.add(cursor.id);
+    if (cursor.type === 'page') return cursor.id;
+    if (!cursor.parentId) return null;
+    cursor = doc.nodes[cursor.parentId];
+  }
+  return null;
+}
+
+/**
+ * 找节点对应的主组件（自身是实例根，或祖先里有实例）。
+ * 返回主组件 id 与它所在的页面，供「跳到主组件」使用。
+ */
+export function mainComponentOf(doc: GromaDoc, nodeId: string): { id: string; pageId: string } | null {
+  const node = doc.nodes[nodeId];
+  if (!node || node.type === 'page') return null;
+  const instance = node.componentOf ? node : ancestorInstance(doc, nodeId);
+  if (!instance?.componentOf) return null;
+  const main = doc.nodes[instance.componentOf];
+  if (!main || main.type === 'page') return null;
+  const pageNodeId = pageIdOfNode(doc, main.id);
+  // 页面节点 id 与 doc.pages 里的条目 id 不同，对外统一给 pages 里的 id。
+  const pageId = pageNodeId ? doc.pages.find((page) => page.id === pageNodeId || page.rootId === pageNodeId)?.id ?? null : null;
+  return pageId ? { id: main.id, pageId } : null;
+}
+
 /** 从节点向上找最近的组件实例根；节点自身就是实例根时返回 null。 */
 export function ancestorInstance(doc: GromaDoc, nodeId: string): SceneNode | null {
   let current = doc.nodes[nodeId];

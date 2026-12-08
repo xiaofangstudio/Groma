@@ -234,8 +234,112 @@ function nodeMarkup(doc: GromaDoc, node: SceneNode, rootX: number, rootY: number
   return `<div class="groma-node" data-node="${esc(node.id)}" style="${common}${node.clipContent ? 'overflow:hidden;' : ''}${fillBackground(node)}">${imageFillMarkup(doc, node, node.w, node.h)}${children}</div>`;
 }
 
-function shell(title: string, width: number, height: number, body: string, transparent: boolean): string {
-  return `<!doctype html>
+/** 把图层名转成 CSS 类选择器，Figma 的 Copy as CSS 也是这个套路。 */
+export function cssSelectorFor(name: string): string {
+  const slug = name
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_]+/g, '-')
+    .replace(/[^0-9a-z\u4e00-\u9fa5-]+/g, '')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '');
+  return `.${slug || 'layer'}`;
+}
+
+/** 单图层的 CSS 声明表：顺序与 Figma 的 Copy as CSS 接近，方便直接粘进代码。 */
+export function nodeCssDeclarations(doc: GromaDoc, id: string): [string, string][] {
+  const node = doc.nodes[id];
+  if (!node) return [];
+  const out: [string, string][] = [];
+  const push = (prop: string, value: string) => {
+    if (value) out.push([prop, value]);
+  };
+  push('position', 'absolute');
+  push('left', `${num(node.x)}px`);
+  push('top', `${num(node.y)}px`);
+  push('width', `${num(node.w)}px`);
+  push('height', `${num(node.h)}px`);
+  push('opacity', node.opacity === 1 ? '' : num(node.opacity));
+  if (node.flipX || node.flipY) {
+    push('transform', `scale(${node.flipX ? -1 : 1}, ${node.flipY ? -1 : 1})`);
+  }
+  if (node.rotation) {
+    const pivot = rotationPivot(node);
+    push('transform', `rotate(${num(node.rotation)}deg)`);
+    push('transform-origin', `${num(pivot.x * 100)}% ${num(pivot.y * 100)}%`);
+  }
+  const fills = visibleFills(node.fills);
+  const top = fills[0];
+  if (!node.imageFill && fills.length > 0) {
+    if (fills.length === 1 && top?.type === 'solid') push('background-color', rgba(top.color, top.opacity));
+    else push('background-image', fills.map((paint) => gradientLayer(paint)).join(', '));
+  }
+  if (node.type === 'ellipse') push('border-radius', '50%');
+  else {
+    const radii = cornerRadiiOf(node);
+    if (radii.some((radius) => radius > 0)) {
+      const uniform = radii.every((radius) => Math.abs(radius - radii[0]) < 0.01);
+      push('border-radius', uniform ? `${num(radii[0])}px` : radii.map((radius) => `${num(radius)}px`).join(' '));
+    }
+    if (cornerSmoothingOf(node) > 0 && radii.some((radius) => radius > 0)) {
+      const d = smoothedCornerPathData(0, 0, node.w, node.h, radii, cornerSmoothingOf(node));
+      push('clip-path', `path('${d}')`);
+    }
+  }
+  const stroke = node.strokes?.[0];
+  if (stroke && node.type !== 'text' && node.type !== 'path' && node.type !== 'boolean' && stroke.width > 0 && stroke.opacity > 0) {
+    if (!isPartialStroke(stroke)) push('border', `${num(stroke.width)}px solid ${rgba(stroke.color, stroke.opacity)}`);
+    else {
+      const sides = strokeSidesOf(stroke);
+      const widths = STROKE_SIDES.map((side) => (sides[side] ? strokeSideWidth(stroke, side) : 0));
+      if (widths.some((width) => width > 0)) push('border-width', widths.map((width) => `${num(width)}px`).join(' '));
+      push('border-style', 'solid');
+      push('border-color', rgba(stroke.color, stroke.opacity));
+    }
+  }
+  const shadows = activeEffects(node)
+    .filter((effect) => effect.type === 'inner-shadow')
+    .map((effect) => (effect.type === 'inner-shadow'
+      ? `inset ${num(effect.x)}px ${num(effect.y)}px ${num(effect.blur)}px ${num(effect.spread ?? 0)}px ${rgba(effect.color, effect.opacity)}`
+      : ''));
+  if (shadows.length > 0) push('box-shadow', shadows.join(', '));
+  const filter = effectFilter(node);
+  if (filter) push('filter', filter.replace(/^filter:/, '').replace(/;$/, ''));
+  const backdrop = effectBackdrop(node);
+  if (backdrop) push('backdrop-filter', backdrop.replace(/^backdrop-filter:/, '').replace(/;.*$/, ''));
+  if (node.blendMode && node.blendMode !== 'normal' && node.blendMode !== 'pass-through') push('mix-blend-mode', node.blendMode);
+  if (node.clipContent) push('overflow', 'hidden');
+  if (node.type === 'text') {
+    const size = textFontSize(node);
+    push('font-family', node.fontFamily ?? '"Segoe UI", "Microsoft YaHei UI", sans-serif');
+    push('font-size', `${num(size)}px`);
+    push('font-weight', String(node.fontWeight ?? 500));
+    push('font-style', node.italic ? 'italic' : '');
+    push('line-height', `${num(size * (node.lineHeight ?? 1.3))}px`);
+    push('letter-spacing', node.letterSpacing ? `${num(node.letterSpacing)}px` : '');
+    push('text-align', node.align ?? 'left');
+    push('text-transform', node.letterCase === 'upper' ? 'uppercase' : node.letterCase === 'lower' ? 'lowercase' : node.letterCase === 'capitalize' ? 'capitalize' : '');
+    push('color', top && top.type === 'solid' ? rgba(top.color, top.opacity) : '');
+    const textStroke = node.strokes?.[0];
+    if (textStroke && textStroke.width > 0 && textStroke.opacity > 0) {
+      push('-webkit-text-stroke', `${num(textStroke.width)}px ${rgba(textStroke.color, textStroke.opacity)}`);
+      push('paint-order', 'stroke fill');
+    }
+  }
+  return out;
+}
+
+/** 复制到剪贴板的 CSS 文本：`/* 图层名 *\/ .selector { prop: value; }`。 */
+export function nodeCssText(doc: GromaDoc, id: string): string | null {
+  const node = doc.nodes[id];
+  if (!node) return null;
+  const declarations = nodeCssDeclarations(doc, id);
+  if (declarations.length === 0) return null;
+  const body = declarations.map(([prop, value]) => `  ${prop}: ${value};`).join('\n');
+  return `/* ${node.name} */\n${cssSelectorFor(node.name)} {\n${body}\n}`;
+}
+
+function shell(title: string, width: number, height: number, body: string, transparent: boolean): string {  return `<!doctype html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8" />

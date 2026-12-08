@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createDoc } from './doc';
 import { applyCommand, masterOfEditedNode, syncInstancesOfMaster } from './commands';
 import { validateDoc } from './schema';
-import { ancestorInstance, applyInstanceOverrides, instancePath } from './instance';
+import { ancestorInstance, applyInstanceOverrides, instancePath, mainComponentOf } from './instance';
 import type { GromaDoc, SceneNode } from './types';
 
 let seq = 0;
@@ -54,6 +54,17 @@ describe('实例覆盖', () => {
     expect(ancestorInstance(doc, childId)?.id).toBe(instance);
     expect(instancePath(doc, instance, childId)).toBe('0');
     expect(ancestorInstance(doc, instance)).toBeNull();
+  });
+
+  it('能解析实例（含子层）指向的主组件与所在页面', () => {
+    const { doc, master, instance } = instanceDoc();
+    const childId = doc.nodes[instance].children[0];
+    const pageId = doc.pages[0].id;
+    expect(mainComponentOf(doc, instance)).toEqual({ id: master, pageId });
+    expect(mainComponentOf(doc, childId)).toEqual({ id: master, pageId });
+    expect(mainComponentOf(doc, master)).toBeNull();
+    expect(mainComponentOf(doc, pageId)).toBeNull();
+    expect(mainComponentOf(doc, 'missing-node')).toBeNull();
   });
 
   it('同步主组件后保留文字覆盖', () => {

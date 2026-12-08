@@ -32,7 +32,7 @@ import { measureTextBox } from '../core/textFit';
 import { defaultOverlaySettings } from '../core/overlay';
 import { prototypeStart } from '../core/prototype';
 import { pageOfNode } from '../core/variants';
-import { ancestorInstance, instancePath, mergeInstanceOverride, nodeAtPath, overrideFromPatch } from '../core/instance';
+import { ancestorInstance, instancePath, mainComponentOf, mergeInstanceOverride, nodeAtPath, overrideFromPatch } from '../core/instance';
 import { componentPropertyOwner } from '../core/componentProperties';
 import { collectSelectionColors, countLayersWithColor, replaceColorInSubtree } from '../core/selectionColors';
 import { countOccurrences, findText as findTextInDoc, replaceText as replaceTextInDoc } from '../core/findReplace';
@@ -1151,6 +1151,48 @@ export const editor = {
       if (s.pageId === pageId || !s.doc.pages.some((page) => page.id === pageId)) return s;
       return pageViewportState({ ...withSelection(s, []), pageId }, pageId);
     });
+  },
+
+  /** 选中并居中到指定图层（必要时先切到它所在页面）；「跳到主组件」用它。 */
+  revealNode(nodeId: string): boolean {
+    const state = getState();
+    const node = state.doc.nodes[nodeId];
+    if (!node || node.type === 'page') return false;
+    const page = pageOfNode(state.doc, nodeId);
+    if (!page) return false;
+    if (state.pageId !== page.id) this.setPage(page.id);
+    set((s) => ({ ...s, selectedId: nodeId, selectedIds: [nodeId], focusedId: nodeId }));
+    const bounds = selectionBounds(getState().doc, [nodeId]);
+    const view = getState().viewSize;
+    if (bounds && view.w > 0 && view.h > 0) {
+      const fit = fitRect(bounds, view.w, view.h);
+      // 小图层不要放到满屏那么大，保持 1:1 居中即可。
+      const target = fit.scale > 1
+        ? { scale: 1, x: view.w / 2 - (bounds.x + bounds.w / 2), y: view.h / 2 - (bounds.y + bounds.h / 2) }
+        : fit;
+      animateViewportTo(target);
+    }
+    return true;
+  },
+
+  /** 当前选中是否挂在一个可跳转的主组件上。 */
+  canGoToMain(nodeId?: string): boolean {
+    const id = nodeId ?? getState().selectedId;
+    if (!id) return false;
+    return mainComponentOf(getState().doc, id) !== null;
+  },
+
+  /** 跳到选中实例的主组件；失败时给出原因。 */
+  goToMainComponent(): boolean {    const state = getState();
+    const id = state.selectedId;
+    if (!id) return false;
+    const main = mainComponentOf(state.doc, id);
+    if (!main) return false;
+    const ok = this.revealNode(main.id);
+    if (ok) {
+      window.dispatchEvent(new CustomEvent('groma:toast', { detail: `已跳到主组件 · ${state.doc.nodes[main.id]?.name ?? main.id}` }));
+    }
+    return ok;
   },
 
   addPage(): string {

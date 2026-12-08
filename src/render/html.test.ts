@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createDoc } from '../core/doc';
 import type { SceneNode } from '../core/types';
-import { renderFrameHtml, renderNodeHtml } from './html';
+import { renderFrameHtml, renderNodeHtml, nodeCssText } from './html';
 
 function rectNode(id: string, parentId: string): SceneNode {
   return {
@@ -234,5 +234,53 @@ describe('HTML 导出', () => {
     // group 相对画板 30/10；child 相对 group 6/8（父层已在 30/10 的盒子里）
     expect(result?.html).toContain('data-node="group-a" style="position:absolute;left:30px;top:10px');
     expect(result?.html).toContain('data-node="child-a" style="position:absolute;left:6px;top:8px');
+  });
+});
+
+describe('复制为 CSS', () => {
+  it('矩形导出圆角、超椭圆裁剪、描边与内阴影', () => {
+    const doc = createDoc('CSS 矩形', 400, 300);
+    const page = doc.pages[0];
+    const frameId = doc.nodes[page.rootId].children[0];
+    const node = rectNode('rect-css', frameId);
+    node.strokes = [{ color: '#F2B705', opacity: 1, width: 5 } as never];
+    node.effects = [{ type: 'inner-shadow', x: 0, y: 2, blur: 8, spread: 1, color: '#111827', opacity: 0.4, visible: true }];
+    doc.nodes[node.id] = node;
+    doc.nodes[frameId].children = [node.id];
+    const css = nodeCssText(doc, node.id) ?? '';
+    expect(css).toContain('/* 渐变卡片 */');
+    expect(css).toContain('width: 80px;');
+    expect(css).toContain('border-radius: 12px;');
+    expect(css).toContain("clip-path: path('");
+    expect(css).toContain('border: 5px solid rgba(242, 183, 5, 1);');
+    expect(css).toContain('box-shadow: inset 0px 2px 8px 1px rgba(17, 24, 39, 0.4);');
+    expect(css).toContain('background-image: linear-gradient(');
+  });
+
+  it('文本导出字体、行高与字距', () => {
+    const doc = createDoc('CSS 文本', 400, 300);
+    const page = doc.pages[0];
+    const frameId = doc.nodes[page.rootId].children[0];
+    const text: SceneNode = {
+      ...rectNode('text-css', frameId),
+      type: 'text',
+      fills: [{ type: 'solid', color: '#221C00', opacity: 1 }],
+      fontFamily: '"Noto Serif SC", serif',
+      fontSize: 34,
+      fontWeight: 700,
+      lineHeight: 1.4,
+      letterSpacing: 1.5,
+      align: 'center',
+    };
+    doc.nodes[text.id] = text;
+    doc.nodes[frameId].children = [text.id];
+    const css = nodeCssText(doc, text.id) ?? '';
+    expect(css).toContain('font-family: "Noto Serif SC", serif;');
+    expect(css).toContain('font-size: 34px;');
+    expect(css).toContain('font-weight: 700;');
+    expect(css).toContain('line-height: 47.6px;');
+    expect(css).toContain('letter-spacing: 1.5px;');
+    expect(css).toContain('text-align: center;');
+    expect(css).toContain('color: rgba(34, 28, 0, 1);');
   });
 });

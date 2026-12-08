@@ -52,7 +52,7 @@ import { imageCropOf, MIN_IMAGE_CROP } from '../core/image';
 import { isAutoLayoutChild } from '../core/autoLayout';
 import { linearGradientOffsetAt, linearGradientPoint, moveLinearGradient, setGradientStopOffset, setLinearGradientEndpoint } from '../core/paint';
 import { vectorActionEligibility, type BooleanOp } from '../core/boolean';
-import { copySelectionPng, copySelectionSvg } from './copyExport';
+import { copySelectionCss, copySelectionPng, copySelectionSvg } from './copyExport';
 import { spacingHints, type SpacingHint } from '../core/spacing';
 import { multiResizeEligible, scaleSelectionRects } from '../core/selectionResize';
 
@@ -3849,6 +3849,14 @@ export function CanvasView() {
                   <button type="button" className="canvas-context-item" onClick={() => { setContextMenu(null); void copySelectionPng(); }}>
                     <span>复制为 PNG 2x</span>
                   </button>
+                  <button type="button" className="canvas-context-item" onClick={() => { setContextMenu(null); void copySelectionCss(); }}>
+                    <span>复制为 CSS</span>
+                  </button>
+                  {ctxNode && editor.canGoToMain(ctxNode.id) ? (
+                    <button type="button" className="canvas-context-item" onClick={() => { setContextMenu(null); editor.goToMainComponent(); }}>
+                      <span>跳到主组件</span>
+                    </button>
+                  ) : null}
                 </>
               ) : null}
               {ctxNode?.type === 'text' ? (
