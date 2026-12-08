@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { editor, useEditor } from '../state/editor';
 import { IconSearch } from './icons';
-import { copySelectionCss, copySelectionCssTree, copySelectionPng, copySelectionReact, copySelectionSvg } from './copyExport';
+import { copySelectionCss, copySelectionCssTree, copySelectionPng, copySelectionReact, copySelectionSwiftUi, copySelectionSvg } from './copyExport';
 import { copyText } from './clipboard';
 import { orphanAssetIds } from '../core/assets';
 import { exportAssets } from '../io/project';
@@ -418,6 +418,14 @@ export function QuickActions({ onClose, selectedIds }: { onClose: () => void; se
       enabled: selected === 1,
       disabledReason: '只选中一个画板或图层时可用',
       run: () => { void copySelectionReact(); },
+    },
+    {
+      id: 'copy-as-swiftui',
+      label: '复制为 SwiftUI',
+      hint: '生成 SwiftUI 视图代码，ZStack 叠加、offset 保留层级位置',
+      enabled: selected === 1,
+      disabledReason: '只选中一个画板或图层时可用',
+      run: () => { void copySelectionSwiftUi(); },
     },
     {
       id: 'batch-rename',

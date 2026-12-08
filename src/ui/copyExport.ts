@@ -3,6 +3,7 @@ import { renderFramePng, renderNodePng } from '../render/draw';
 import { renderFrameSvg, renderNodeSvg } from '../render/svg';
 import { nodeCssText, nodeCssTreeText } from '../render/html';
 import { nodeReactText } from '../render/reactCode';
+import { nodeSwiftUiText } from '../render/swiftuiCode';
 import { copyPng, copyText } from './clipboard';
 
 const FRAME_LIKE = new Set(['frame', 'section']);
@@ -91,6 +92,25 @@ export async function copySelectionReact(): Promise<'ok' | 'empty' | 'fail'> {
   }
   const ok = await copyText(code.text);
   toast(ok ? `已复制 React · ${node.name}（${code.count} 层）` : '复制为 React 失败：剪贴板不可用');
+  return ok ? 'ok' : 'fail';
+}
+
+/** 把选中容器导出成 SwiftUI 视图（ZStack + offset 保留层级位置）。 */
+export async function copySelectionSwiftUi(): Promise<'ok' | 'empty' | 'fail'> {
+  const s = getState();
+  const id = s.selectedId;
+  const node = id ? s.doc.nodes[id] : null;
+  if (!node || node.type === 'page' || node.type === 'slice') {
+    toast('复制为 SwiftUI 不可用：先选中一个画板或图层');
+    return 'empty';
+  }
+  const code = nodeSwiftUiText(s.doc, node.id);
+  if (!code) {
+    toast(`复制为 SwiftUI 失败：${node.name} 没有可导出的子树`);
+    return 'fail';
+  }
+  const ok = await copyText(code.text);
+  toast(ok ? `已复制 SwiftUI · ${node.name}（${code.count} 层）` : '复制为 SwiftUI 失败：剪贴板不可用');
   return ok ? 'ok' : 'fail';
 }
 
