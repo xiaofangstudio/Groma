@@ -45,6 +45,18 @@ export function mainComponentOf(doc: GromaDoc, nodeId: string): { id: string; pa
   return pageId ? { id: main.id, pageId } : null;
 }
 
+/** 收集主组件的全部实例（含嵌套实例），返回实例 id 与所在页面，供「使用位置」列表。 */
+export function instancesOfMain(doc: GromaDoc, mainId: string): { id: string; pageId: string; name: string }[] {
+  const found: { id: string; pageId: string; name: string }[] = [];
+  for (const node of Object.values(doc.nodes)) {
+    if (node.componentOf !== mainId) continue;
+    const pageNodeId = pageIdOfNode(doc, node.id);
+    const pageId = pageNodeId ? doc.pages.find((page) => page.id === pageNodeId || page.rootId === pageNodeId)?.id : null;
+    if (pageId) found.push({ id: node.id, pageId, name: node.name });
+  }
+  return found;
+}
+
 /** 从节点向上找最近的组件实例根；节点自身就是实例根时返回 null。 */
 export function ancestorInstance(doc: GromaDoc, nodeId: string): SceneNode | null {
   let current = doc.nodes[nodeId];

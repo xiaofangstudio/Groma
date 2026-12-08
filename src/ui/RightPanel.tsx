@@ -43,7 +43,7 @@ import { countArtboards } from '../core/doc';
 import { framesInPage, nearestFrame } from '../core/prototype';
 import { libraryComponents, variantFacets, variantLabel, variantMatchesFacet, variantOptions, variantPropertyNames, variantSetOf } from '../core/variants';
 import { componentSourceState, componentTransferIssues, type ComponentSourceState } from '../core/library';
-import { ancestorInstance, instancePath, overrideLabels } from '../core/instance';
+import { ancestorInstance, instancePath, instancesOfMain, overrideLabels } from '../core/instance';
 import { componentPropertyOwner, instancePropertyValue, propertiesForInstance } from '../core/componentProperties';
 import { activeModeId, canBindVariable, effectiveVariableModes, VARIABLE_PROP_LABEL, variableBindingProps, variableById, variableCollections, variableTypeLabel, variableValue, type VariableProp } from '../core/variables';
 import { cornerRadiiOf, cornerSmoothingOf, type CornerRadii } from '../core/corners';
@@ -4565,7 +4565,25 @@ function ComponentSection({ node }: { node: SceneNode }) {
         <h3 className="ins-title">组件</h3>
         <span className="style-count">主组件</span>
       </div>
-      <Row label="实例" value={`${instanceCount} 个`} />
+      <details className="component-instances">
+        <summary>
+          <span>实例 {instanceCount} 个</span>
+          {instanceCount > 0 && <em>查看使用位置</em>}
+        </summary>
+        {instanceCount > 0 && (
+          <ul>
+            {instancesOfMain(s.doc, node.id).slice(0, 40).map((item) => (
+              <li key={item.id}>
+                <button type="button" onClick={() => editor.revealNode(item.id)} title="切到该实例所在页面并选中">
+                  <span>{item.name}</span>
+                  <em>{s.doc.pages.find((page) => page.id === item.pageId)?.name ?? '页面'}</em>
+                </button>
+              </li>
+            ))}
+            {instanceCount > 40 && <li className="component-instance-more">还有 {instanceCount - 40} 个实例未列出</li>}
+          </ul>
+        )}
+      </details>
       <label className="component-description-field">
         <span className="component-description-label">
           <span>组件描述</span>

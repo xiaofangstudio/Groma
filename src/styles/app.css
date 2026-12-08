@@ -10036,3 +10036,51 @@ select:focus-visible {
   white-space: nowrap;
 }
 
+
+.component-instances {
+  margin: 10px 0 4px;
+  font-size: var(--fs-11);
+  color: var(--ink-muted);
+}
+.component-instances summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  cursor: pointer;
+  list-style: none;
+}
+.component-instances summary::-webkit-details-marker { display: none; }
+.component-instances summary em { font-style: normal; color: var(--ink-muted); opacity: 0.8; }
+.component-instances ul {
+  margin: 6px 0 0;
+  padding: 4px;
+  list-style: none;
+  max-height: 180px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+.component-instances li button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.component-instances li button:hover { background: var(--bg-sunken); }
+.component-instances li em { font-style: normal; opacity: 0.7; }
+.component-instance-more { padding: 5px 8px; opacity: 0.7; }
+
