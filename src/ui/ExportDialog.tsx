@@ -501,7 +501,7 @@ export function ExportDialog({ onClose, onDone }: Props) {
               <div className="export-label">倍数</div>
               <div className="export-scale-row">
                 <div className="export-seg export-seg-scale" role="group" aria-label="导出倍数">
-                  {[1, 2, 3].map((n) => (
+                  {[0.5, 1, 1.5, 2, 3, 4].map((n) => (
                     <button
                       key={n}
                       className={`export-seg-btn${scale === n ? ' is-on' : ''}`}

@@ -10414,3 +10414,32 @@ select:focus-visible {
   stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
 }
+
+.section-tint-hex {
+  width: 84px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 1px solid rgba(27, 26, 23, 0.16);
+  background: #fff;
+  color: var(--ink-body);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+}
+.section-tint-hex::placeholder {
+  color: var(--ink-muted);
+}
+.section-tint-hex:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(46, 107, 230, 0.14);
+}
+
+.export-seg-scale {
+  flex: 0 0 auto;
+}
+.export-seg-scale .export-seg-btn {
+  flex: 0 0 auto;
+  min-width: 42px;
+  padding: 0 8px;
+}

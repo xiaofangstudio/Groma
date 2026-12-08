@@ -3141,7 +3141,7 @@ function SectionLabelSection({ node }: { node: SceneNode }) {
         <h3 className="ins-title">区块色板</h3>
         <span className="ins-title-hint">标题底色</span>
       </div>
-      <div className="section-tint-row" role="group" aria-label="区块标签底色">
+      <div className="section-tint-row">
         {SECTION_TINTS.map((tint) => (
           <button
             key={tint.hex}
@@ -3158,6 +3158,31 @@ function SectionLabelSection({ node }: { node: SceneNode }) {
             }
           />
         ))}
+        <input
+          key={`${node.id}-${current}`}
+          className="section-tint-hex"
+          defaultValue={node.sectionLabelColor ?? ''}
+          placeholder="#RRGGBB"
+          aria-label="自定义区块标题色"
+          spellCheck={false}
+          disabled={disabled}
+          onBlur={(event) => {
+            const raw = event.currentTarget.value.trim();
+            const hex = raw.startsWith('#') ? raw : `#${raw}`;
+            if (!/^#[0-9a-f]{6}$/i.test(hex)) {
+              event.currentTarget.value = node.sectionLabelColor ?? '';
+              return;
+            }
+            if (hex.toLowerCase() !== current) editor.applyPatch(node.id, { sectionLabelColor: hex.toUpperCase() });
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') event.currentTarget.blur();
+            if (event.key === 'Escape') {
+              event.currentTarget.value = node.sectionLabelColor ?? '';
+              event.currentTarget.blur();
+            }
+          }}
+        />
       </div>
       <p className="ins-note">标签底色只影响画布标题，不参与导出；默认灰色与画布网格同色。</p>
     </section>

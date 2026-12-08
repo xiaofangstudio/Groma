@@ -1189,6 +1189,8 @@ export function CanvasView() {
         pencilRef.current = null;
         setPencilPreview(null);
         setInteracting(false);
+      } else if (e.key === 'Escape' && getState().tool === 'pencil') {
+        editor.setTool('move');
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {
@@ -4508,7 +4510,9 @@ export function CanvasView() {
               : selectedPenNode
                 ? '拖动锚点/手柄改形 · 双击锚点切角/平滑 · 点线段加点 · Delete 删锚点 · Alt + 点锚点起分支/点空白加轮廓'
                 : '单击放锚点 · 拖动出手柄 · Enter / 双击收尾 · 点首点闭合'
-            : guideDraft
+            : s.tool === 'pencil'
+              ? '按住拖动画自由曲线 · 松手成矢量路径 · 闭合自动填充 · Esc 退出铅笔'
+              : guideDraft
             ? guideDraft.deleting
               ? '松开删除参考线'
               : guideDraft.mode === 'new'
