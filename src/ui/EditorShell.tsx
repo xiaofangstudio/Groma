@@ -296,6 +296,13 @@ export function EditorShell() {
         return;
       }
 
+      if (!mod && !e.altKey && !e.shiftKey && e.key === 'Enter' && getState().selectedIds.length === 1) {
+        if (editor.selectChildLayer()) {
+          e.preventDefault();
+          return;
+        }
+      }
+
       if (!mod && !e.altKey && e.key === 'Tab' && getState().selectedIds.length === 1) {
         e.preventDefault();
         editor.selectSibling(e.shiftKey ? 'previous' : 'next');

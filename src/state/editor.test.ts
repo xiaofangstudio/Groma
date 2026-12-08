@@ -1567,6 +1567,31 @@ describe('editor 命令与历史', () => {
   });
 });
 
+describe('翻移图层选择', () => {
+  beforeEach(() => {
+    editor.newDoc('层级选择');
+  });
+
+  it('Enter 进入容器时选最上层可见子层，Shift+Enter 回到父层', () => {
+    const frameId = editor.addNode({ type: 'frame', parentId: rootId(), x: 0, y: 0, w: 300, h: 200, name: '卡片' });
+    const first = editor.addNode({ type: 'rect', parentId: frameId, x: 10, y: 10, w: 80, h: 40, name: '底层' });
+    const second = editor.addNode({ type: 'rect', parentId: frameId, x: 20, y: 60, w: 80, h: 40, name: '上层' });
+    editor.select(frameId);
+    expect(editor.selectChildLayer()).toBe(true);
+    expect(getState().selectedIds).toEqual([second]);
+    expect(editor.selectParentLayer()).toBe(true);
+    expect(getState().selectedIds).toEqual([frameId]);
+    expect(first).not.toBe(second);
+  });
+
+  it('叶子层没有子层时 Enter 不改变选择', () => {
+    const rect = editor.addNode({ type: 'rect', parentId: rootId(), x: 0, y: 0, w: 60, h: 60, name: '方块' });
+    editor.select(rect);
+    expect(editor.selectChildLayer()).toBe(false);
+    expect(getState().selectedIds).toEqual([rect]);
+  });
+});
+
 describe('翻转图层', () => {
   beforeEach(() => {
     editor.newDoc('翻转测试');

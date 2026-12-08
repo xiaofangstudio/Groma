@@ -2972,6 +2972,20 @@ export const editor = {
     return true;
   },
 
+  /** 进入容器的第一个子层（Enter）；Figma 取最上面那层，对应 children 末尾。 */
+  selectChildLayer() {
+    if (state.selectedIds.length !== 1) return false;
+    const node = state.doc.nodes[state.selectedIds[0]];
+    if (!node || node.children.length === 0) return false;
+    const visible = node.children.filter((id) => {
+      const child = state.doc.nodes[id];
+      return child && child.visible !== false && !child.locked;
+    });
+    const target = visible.length > 0 ? visible[visible.length - 1] : node.children[node.children.length - 1];
+    this.select(target);
+    return true;
+  },
+
   /** 在图层树里切到下一个/上一个兄弟层（Tab / Shift+Tab），按面板显示顺序循环。 */
   selectSibling(direction: 'next' | 'previous') {
     if (state.selectedIds.length !== 1) return false;
