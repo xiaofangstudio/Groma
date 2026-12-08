@@ -97,6 +97,8 @@ export interface Stroke {
   sides?: StrokeSides;
   /** 逐边线宽；缺省每边用 width，0 表示该边不画。 */
   sideWidths?: StrokeSideWidths;
+  /** 虚线相位偏移（像素），正数让虚线起点提前。 */
+  dashOffset?: number;
 }
 
 /** 逐边描边线宽，顺序与 StrokeSides 一致。 */

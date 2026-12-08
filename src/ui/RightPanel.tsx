@@ -5742,6 +5742,20 @@ function ShapeInspector({ node }: { node: SceneNode }) {
                   />
                 </div>
               )}
+              {stroke.dash.length > 0 && (
+                <div className="stroke-dash-custom">
+                  <NumField
+                    label="偏移"
+                    value={stroke.dashOffset ?? 0}
+                    min={-1000}
+                    max={1000}
+                    disabled={node.locked}
+                    onCommit={(value) =>
+                      patchStroke({ dashOffset: value === 0 ? undefined : value })
+                    }
+                  />
+                </div>
+              )}
               <div className="stroke-select-grid">
                 <SelectField
                   label="端点"

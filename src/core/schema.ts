@@ -90,6 +90,9 @@ function validateStroke(value: unknown): boolean {
   if (!Array.isArray(value.dash) || !value.dash.every((item) => isFiniteNumber(item) && item >= 0)) {
     return false;
   }
+  if (value.dashOffset !== undefined && (!isFiniteNumber(value.dashOffset) || Math.abs(value.dashOffset) > 100000)) {
+    return false;
+  }
   if (value.cap !== undefined && !['butt', 'round', 'square'].includes(String(value.cap))) return false;
   if (value.join !== undefined && !['miter', 'round', 'bevel'].includes(String(value.join))) return false;
   if (value.align !== undefined && !['inside', 'center', 'outside'].includes(String(value.align))) return false;

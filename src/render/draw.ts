@@ -454,7 +454,10 @@ function paintStroke(ctx: CanvasRenderingContext2D, node: SceneNode): boolean {
   ctx.lineWidth = stroke.width;
   ctx.lineCap = stroke.cap;
   ctx.lineJoin = stroke.join;
-  if (stroke.dash.length > 0) ctx.setLineDash(stroke.dash);
+  if (stroke.dash.length > 0) {
+    ctx.setLineDash(stroke.dash);
+    ctx.lineDashOffset = stroke.dashOffset ?? 0;
+  }
   return true;
 }
 
@@ -466,7 +469,10 @@ function applyScaledStroke(ctx: CanvasRenderingContext2D, node: SceneNode, scale
   ctx.lineWidth = stroke.width * scale;
   ctx.lineCap = stroke.cap;
   ctx.lineJoin = stroke.join;
-  if (stroke.dash.length > 0) ctx.setLineDash(stroke.dash.map((dash) => dash * scale));
+  if (stroke.dash.length > 0) {
+    ctx.setLineDash(stroke.dash.map((dash) => dash * scale));
+    ctx.lineDashOffset = (stroke.dashOffset ?? 0) * scale;
+  }
   return stroke;
 }
 

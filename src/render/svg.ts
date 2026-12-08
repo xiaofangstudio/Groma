@@ -133,7 +133,9 @@ function strokeAttrs(node: SceneNode): string {
   const stroke = node.strokes?.[0];
   if (!stroke || stroke.width <= 0 || stroke.opacity <= 0) return '';
   const dash = stroke.dash.length > 0 ? ` stroke-dasharray="${stroke.dash.map(n).join(' ')}"` : '';
-  return ` stroke="${esc(stroke.color)}" stroke-opacity="${n(stroke.opacity)}" stroke-width="${n(stroke.width)}" stroke-linecap="${stroke.cap}" stroke-linejoin="${stroke.join}"${dash}`;
+  const dashOffset =
+    stroke.dash.length > 0 && stroke.dashOffset ? ` stroke-dashoffset="${n(stroke.dashOffset)}"` : '';
+  return ` stroke="${esc(stroke.color)}" stroke-opacity="${n(stroke.opacity)}" stroke-width="${n(stroke.width)}" stroke-linecap="${stroke.cap}" stroke-linejoin="${stroke.join}"${dash}${dashOffset}`;
 }
 
 function rectAttrs(x: number, y: number, w: number, h: number, radius: number): string {
