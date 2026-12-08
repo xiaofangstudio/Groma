@@ -377,6 +377,16 @@ export function IconPen(props: IconProps) {
   );
 }
 
+export function IconPencil(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <path d="M2.6 13.4 3.6 9.9 10.9 2.6 13.4 5.1 6.1 12.4Z" />
+      <path d="M3.6 9.9 6.1 12.4" />
+      <path d="M9.2 4.3 11.7 6.8" />
+    </svg>
+  );
+}
+
 export function IconText(props: IconProps) {
   return (
     <svg {...base(props)}>

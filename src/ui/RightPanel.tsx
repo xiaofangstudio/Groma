@@ -5297,7 +5297,7 @@ function ShapeInspector({ node }: { node: SceneNode }) {
 
       {isPen && (
         <section className="ins-section">
-          <h3 className="ins-title">钢笔路径</h3>
+          <h3 className="ins-title">{node.name.startsWith('铅笔') ? '铅笔路径' : '钢笔路径'}</h3>
           <Row label="轮廓" value={`${penContours.length} 条`} />
           <Row label="锚点" value={`${penAnchorTotal} 个`} />
           <Row label="路径" value={penPathState} />

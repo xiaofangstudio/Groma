@@ -25,6 +25,7 @@ import {
   IconLine,
   IconMinus,
   IconPen,
+  IconPencil,
   IconPlay,
   IconPlus,
   IconPolygon,
@@ -98,6 +99,7 @@ const TOOL_GROUPS: ToolGroup[] = [
 const BARE_TOOLS: ToolItem[] = [
   { tool: 'text', label: '文字工具', key: 'T', icon: <IconText size={15} /> },
   { tool: 'pen', label: '钢笔工具', key: 'P', icon: <IconPen size={15} /> },
+  { tool: 'pencil', label: '铅笔工具', key: 'Shift P', icon: <IconPencil size={15} /> },
   { tool: 'eyedropper', label: '吸管工具', key: 'I', icon: <IconEyedropper size={15} /> },
 ];
 

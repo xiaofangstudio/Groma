@@ -42,7 +42,7 @@ import { hasImageAdjust, imageAdjustOf, uniqueImagePresetName, type ImageAdjust 
 import { activeModeId, canAliasVariable, canBindVariable, defaultValueForType, effectiveVariableModes, materializeNodeVariables, materializeVariables, stripVariableModes, stripVariableRefs, variableById, type VariableProp } from '../core/variables';
 import { applyVariableImport, type VariableImport, type VariableImportResult } from '../core/variablePort';
 
-export type Tool = 'move' | 'hand' | 'scale' | 'eyedropper' | 'frame' | 'section' | 'rect' | 'ellipse' | 'text' | 'line' | 'arrow' | 'polygon' | 'star' | 'slice' | 'pen';
+export type Tool = 'move' | 'hand' | 'scale' | 'eyedropper' | 'frame' | 'section' | 'rect' | 'ellipse' | 'text' | 'line' | 'arrow' | 'polygon' | 'star' | 'slice' | 'pen' | 'pencil';
 export type PrototypeMode = 'present' | 'inline';
 export type SaveState = 'local' | 'saving' | 'saved' | 'error';
 
@@ -1956,6 +1956,8 @@ export const editor = {
     shapeSides?: number;
     shapeInnerRatio?: number;
     arrowHeadData?: string;
+    /** 铅笔（自由手绘）生成的路径，仅用于图层命名。 */
+    pencil?: boolean;
     strokes?: Stroke[];
     /** 文本节点内容；从系统剪贴板粘贴纯文本时直接带上。 */
     text?: string;
@@ -1974,7 +1976,8 @@ export const editor = {
         isPen
           ? parent.children
               .map((cid) => s.doc.nodes[cid])
-              .filter((n) => n && n.type === 'path' && (n.pathAnchors?.length ?? 0) > 0).length
+              .filter((n) => n && n.type === 'path' && (n.pathAnchors?.length ?? 0) > 0)
+              .filter((n) => (input.pencil ? n.name.startsWith('铅笔') : !n.name.startsWith('铅笔'))).length
           : input.type === 'path' && input.shapeKind
             ? parent.children
                 .map((cid) => s.doc.nodes[cid])
@@ -1993,7 +1996,9 @@ export const editor = {
                   ? '切片'
                   : input.type === 'path'
                     ? isPen
-                      ? '钢笔'
+                      ? input.pencil
+                        ? '铅笔'
+                        : '钢笔'
                       : input.shapeKind === 'polygon'
                         ? '多边形'
                         : input.shapeKind === 'star'

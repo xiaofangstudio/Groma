@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
-import { RULER, drawEditor, drawRulers, drawSelectionLayer, invalidateOverviewFrameCache, supportsCornerRadiusHandle, type DrawStats } from '../render/draw';import { screenToWorld, zoomAt, type Viewport } from '../core/viewport';
+import { RULER, drawEditor, drawRulers, drawSelectionLayer, invalidateOverviewFrameCache, supportsCornerRadiusHandle, type DrawStats } from '../render/draw';import { screenToWorld, worldToScreen, zoomAt, type Viewport } from '../core/viewport';
 import { hitTestGuide, guideScreenPosition } from '../core/guides';
 import { ellipseArcOf, isFullEllipse } from '../core/ellipseArc';
 import { arrowGeometry } from '../core/arrow';
@@ -18,6 +18,7 @@ import {
   type PenContour,
 } from '../core/pen';
 import { shapePath } from '../core/shapes';
+import { pencilAnchors, simplifyStroke, smoothStroke, type StrokePoint } from '../core/pencil';
 import {
   absolutePosition,
   absoluteRect,
@@ -498,6 +499,12 @@ export function CanvasView() {
   const rotateRef = useRef<RotateDrag | null>(null);
   const rotationOriginRef = useRef<RotationOriginDrag | null>(null);
   const drawRef = useRef<DrawDrag | null>(null);
+  const pencilRef = useRef<{
+    pointerId: number;
+    points: StrokePoint[];
+    parentId: string;
+    parentAbs: { x: number; y: number };
+  } | null>(null);
   const penRef = useRef<PenSession | null>(null);
   const penHandleRef = useRef<PenHandleDrag | null>(null);
   const penEditRef = useRef<PenEditDrag | null>(null);
@@ -524,6 +531,7 @@ export function CanvasView() {
   const [spaceDown, setSpaceDown] = useState(false);
   const [interacting, setInteracting] = useState(false);
   const [preview, setPreview] = useState<Preview | null>(null);
+  const [pencilPreview, setPencilPreview] = useState<StrokePoint[] | null>(null);
   const [linePreview, setLinePreview] = useState<{ x1: number; y1: number; x2: number; y2: number } | null>(null);
   const [penHover, setPenHover] = useState<{ x: number; y: number } | null>(null);
   const [penAnchorIndex, setPenAnchorIndex] = useState<PenAnchorRef | null>(null);
@@ -1176,6 +1184,11 @@ export function CanvasView() {
       if (e.key === 'Escape' && drawRef.current) {
         drawRef.current = null;
         setPreview(null);
+      }
+      if (e.key === 'Escape' && pencilRef.current) {
+        pencilRef.current = null;
+        setPencilPreview(null);
+        setInteracting(false);
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {
@@ -2350,6 +2363,16 @@ export function CanvasView() {
       return;
     }
 
+    if (current.tool === 'pencil') {
+      const parent = deepestFrame(current.doc, statePage, world.x, world.y) ?? root;
+      const parentAbs = parent.type === 'page' ? { x: 0, y: 0 } : absolutePosition(current.doc, parent.id);
+      pencilRef.current = { pointerId: e.pointerId, points: [{ x: world.x, y: world.y }], parentId: parent.id, parentAbs };
+      setPencilPreview([{ x: p.x, y: p.y }]);
+      setInteracting(true);
+      e.currentTarget.setPointerCapture(e.pointerId);
+      return;
+    }
+
     if (current.tool === 'text') {
       const parent = deepestFrame(current.doc, statePage, world.x, world.y) ?? root;
       const parentAbs = parent.type === 'page' ? { x: 0, y: 0 } : absolutePosition(current.doc, parent.id);
@@ -2422,6 +2445,23 @@ export function CanvasView() {
       } else if (e.currentTarget.style.cursor === 'grab') {
         e.currentTarget.style.cursor = '';
       }
+    }
+    const pencil = pencilRef.current;
+    if (pencil && pencil.pointerId === e.pointerId) {
+      const p = contentPoint(e);
+      const world = screenToWorld(current.viewport, p.x, p.y);
+      const last = pencil.points[pencil.points.length - 1];
+      const step = 1.2 / Math.max(0.25, current.viewport.scale);
+      if (Math.hypot(world.x - last.x, world.y - last.y) >= step) {
+        pencil.points.push({ x: world.x, y: world.y });
+        setPencilPreview(
+          pencil.points.map((point) => {
+            const screen = worldToScreen(current.viewport, point.x, point.y);
+            return { x: screen.x, y: screen.y };
+          }),
+        );
+      }
+      return;
     }
     const arcDrag = arcRef.current;
     if (arcDrag && arcDrag.pointerId === e.pointerId) {
@@ -3157,6 +3197,60 @@ export function CanvasView() {
     }
 
     const marq = marqueeRef.current;
+    const pencilStroke = pencilRef.current;
+    if (pencilStroke && pencilStroke.pointerId === e.pointerId) {
+      pencilRef.current = null;
+      setPencilPreview(null);
+      setInteracting(false);
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+      const raw = pencilStroke.points;
+      let length = 0;
+      for (let index = 1; index < raw.length; index += 1) {
+        length += Math.hypot(raw[index].x - raw[index - 1].x, raw[index].y - raw[index - 1].y);
+      }
+      if (raw.length >= 2 && length > 2) {
+        const scale = Math.max(0.25, getState().viewport.scale);
+        const tolerance = 1.5 / scale;
+        const closeGap = 10 / scale;
+        const simplified = simplifyStroke(smoothStroke(raw), tolerance);
+        const { anchors, closed } = pencilAnchors(simplified, closeGap);
+        const geometry = penGeometry(anchors, closed);
+        if (geometry) {
+          editor.addNode({
+            type: 'path',
+            parentId: pencilStroke.parentId,
+            x: Math.round(geometry.x - pencilStroke.parentAbs.x),
+            y: Math.round(geometry.y - pencilStroke.parentAbs.y),
+            w: geometry.w,
+            h: geometry.h,
+            pathData: geometry.pathData,
+            pathW: geometry.pathW,
+            pathH: geometry.pathH,
+            pathAnchors: geometry.anchors,
+            pathClosed: geometry.closed,
+            pencil: true,
+            fill: closed ? '#1B1A17' : undefined,
+            strokes: closed
+              ? []
+              : [
+                  {
+                    color: '#1B1A17',
+                    opacity: 1,
+                    width: 2,
+                    dash: [],
+                    align: 'center',
+                    cap: 'round',
+                    join: 'round',
+                  },
+                ],
+          });
+        }
+      }
+      return;
+    }
+
     if (marq && marq.pointerId === e.pointerId) {
       const current = getState();
       const statePage = current.doc.pages.find((pg) => pg.id === current.pageId) ?? current.doc.pages[0];
@@ -4356,6 +4450,18 @@ export function CanvasView() {
               rx={preview.tool === 'frame' ? 1 : 0}
             />
           )}
+        </svg>
+      )}
+      {pencilPreview && pencilPreview.length > 1 && (
+        <svg
+          className="pencil-preview"
+          style={{ left: RULER, top: RULER, width: '100%', height: '100%' }}
+          aria-hidden="true"
+        >
+          <polyline
+            points={pencilPreview.map((point) => `${point.x},${point.y}`).join(' ')}
+            fill="none"
+          />
         </svg>
       )}
       {marquee && (

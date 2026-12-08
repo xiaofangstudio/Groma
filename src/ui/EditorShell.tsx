@@ -460,7 +460,7 @@ export function EditorShell() {
       else if (key === 'a') editor.setTool('arrow');
       else if (key === 'g') editor.setTool('polygon');
       else if (key === 'y') editor.setTool('star');
-      else if (key === 'p') editor.setTool('pen');
+      else if (key === 'p') editor.setTool(e.shiftKey ? 'pencil' : 'pen');
       else if (key === 'k') editor.setTool('scale');
       else if (key === 't') editor.setTool('text');
       else if (key === 'h') editor.setTool('hand');

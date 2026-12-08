@@ -10400,3 +10400,17 @@ select:focus-visible {
   opacity: 0.45;
   cursor: default;
 }
+
+.pencil-preview {
+  position: absolute;
+  pointer-events: none;
+  overflow: visible;
+  z-index: 3;
+}
+.pencil-preview polyline {
+  stroke: #1b1a17;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
