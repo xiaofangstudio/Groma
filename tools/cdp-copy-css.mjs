@@ -38,19 +38,21 @@ async function main() {
   console.log('PAGE', JSON.stringify(switched));
 
   const result = await evaluate(`(async () => {
-    const canvas = document.querySelector('.canvas-host canvas');
-    if (!canvas) return { ok: false, why: 'no canvas' };
-    const box = canvas.getBoundingClientRect();
-    canvas.dispatchEvent(new MouseEvent('contextmenu', {
-      bubbles: true, cancelable: true, button: 2, buttons: 2,
-      clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 - 27,
-    }));
+    const rows = [...document.querySelectorAll('.layer-row')];
+    if (rows.length < 2) return { ok: false, why: 'not enough layers' };
+    rows[0].dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 200));
+    rows[1].dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
     await new Promise((r) => setTimeout(r, 400));
-    const css = [...document.querySelectorAll('.canvas-context-item')].find((b) => b.textContent.includes('复制为 CSS'));
-    if (!css) return { ok: false, why: 'no css item' };
+    const row = document.querySelector('.layer-row.is-selected');
+    const box = row.getBoundingClientRect();
+    row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: box.left + 40, clientY: box.top + 12 }));
+    await new Promise((r) => setTimeout(r, 400));
+    const css = [...document.querySelectorAll('[role="menuitem"]')].find((b) => b.textContent.includes('复制为 CSS'));
+    if (!css) return { ok: false, why: 'no css item', selected: document.querySelectorAll('.layer-row.is-selected').length };
     css.click();
     await new Promise((r) => setTimeout(r, 700));
-    return { ok: true, toast: document.querySelector('.toast')?.textContent?.trim() ?? '', right: document.querySelector('.ins-title')?.textContent?.trim() ?? '' };
+    return { ok: true, selected: document.querySelectorAll('.layer-row.is-selected').length, toast: document.querySelector('.toast')?.textContent?.trim() ?? '' };
   })()`);
   console.log('CSS', JSON.stringify(result));
   ws.close();

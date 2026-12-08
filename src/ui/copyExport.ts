@@ -52,21 +52,24 @@ export async function copySelectionPng(): Promise<'ok' | 'empty' | 'fail'> {
   return ok ? 'ok' : 'fail';
 }
 
-/** 把当前选中的单个图层导出成 CSS 规则文本，可直接粘进前端项目。 */
+/** 把当前选中的单个图层导出成 CSS 规则文本（多选时一次给出多条规则）。 */
 export async function copySelectionCss(): Promise<'ok' | 'empty' | 'fail'> {
   const s = getState();
-  const id = s.selectedId;
-  const node = id ? s.doc.nodes[id] : null;
-  if (!node || node.type === 'page') {
+  const ids = s.selectedIds.length > 0 ? s.selectedIds : s.selectedId ? [s.selectedId] : [];
+  const nodes = ids.map((id) => s.doc.nodes[id]).filter((node) => node && node.type !== 'page');
+  if (nodes.length === 0) {
     toast('复制 CSS 不可用：先选中一个图层');
     return 'empty';
   }
-  const css = nodeCssText(s.doc, node.id);
-  if (!css) {
-    toast(`复制 CSS 失败：${node.name} 没有可用的样式`);
+  const rules = nodes
+    .map((node) => nodeCssText(s.doc, node.id))
+    .filter((css): css is string => Boolean(css));
+  if (rules.length === 0) {
+    toast(`复制 CSS 失败：${nodes[0].name} 没有可用的样式`);
     return 'fail';
   }
-  const ok = await copyText(css);
-  toast(ok ? `已复制 CSS · ${node.name}` : '复制 CSS 失败：剪贴板不可用');
+  const ok = await copyText(rules.join('\n\n'));
+  const label = nodes.length === 1 ? nodes[0].name : `${nodes.length} 个图层`;
+  toast(ok ? `已复制 CSS · ${label}` : '复制 CSS 失败：剪贴板不可用');
   return ok ? 'ok' : 'fail';
 }

@@ -398,9 +398,9 @@ export function QuickActions({ onClose, selectedIds }: { onClose: () => void; se
     {
       id: 'copy-as-css',
       label: '复制为 CSS',
-      hint: '把选中图层的圆角、描边、阴影、字体等导出成一条 CSS 规则',
-      enabled: selected === 1,
-      disabledReason: '只选中一个图层时可用',
+      hint: '把选中图层的圆角、描边、阴影、字体等导出成 CSS 规则（多选就是多条）',
+      enabled: selected >= 1,
+      disabledReason: '先选中图层',
       run: () => { void copySelectionCss(); },
     },
     {
