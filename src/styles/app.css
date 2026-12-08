@@ -10084,3 +10084,47 @@ select:focus-visible {
 .component-instances li em { font-style: normal; opacity: 0.7; }
 .component-instance-more { padding: 5px 8px; opacity: 0.7; }
 
+
+/* 搜索面板里的文本批量替换行 */
+.page-search-replace {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px 8px;
+  border-top: 1px solid var(--line);
+  flex: 0 0 auto;
+}
+
+.page-search-replace .page-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* 替换行宽度有限，输入独占一行、两个按钮平分下一行 */
+.page-search-replace {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+
+.page-search-replace .page-search-input {
+  flex: 1 1 100%;
+}
+
+.page-search-replace .mini-action {
+  flex: 1 1 0;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.page-search-text-hint {
+  color: var(--ink-muted);
+  border-bottom: 1px dashed var(--line);
+}
+
+.page-search-replace .page-search-input {
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--bg-panel);
+}

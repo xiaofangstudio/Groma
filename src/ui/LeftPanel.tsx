@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type DragEvent
 import { editor, useEditor } from '../state/editor';
 import { childrenOf, countArtboards, visibleLayerOrder } from '../core/doc';
 import { searchPageNodes, type NodeSearchHit } from '../core/search';
+import { collectTextReplacements } from '../core/textReplace';
 import { libraryComponents } from '../core/variants';
 import { externalComponents, type ExternalComponent } from '../core/library';
 import { publishCandidates, publishedComponents, sourceUpdateCandidates } from '../core/libraryBatch';
@@ -311,6 +312,7 @@ export function LeftPanel() {
   const [dropLine, setDropLine] = useState<{ y: number; left: number; width: number } | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [replaceDraft, setReplaceDraft] = useState('');
   const [searchActive, setSearchActive] = useState(0);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [libraryQuery, setLibraryQuery] = useState('');
@@ -348,6 +350,15 @@ export function LeftPanel() {
     [searchOpen, searchQuery, s.doc],
   );
   const queryActive = searchQuery.trim().length > 0;
+  const replaceQuery = searchQuery.trim();
+  const pageTextHits = useMemo(
+    () => (replaceQuery ? collectTextReplacements(s.doc, replaceQuery, replaceDraft, s.pageId) : []),
+    [s.doc, replaceQuery, replaceDraft, s.pageId],
+  );
+  const allTextHits = useMemo(
+    () => (replaceQuery ? collectTextReplacements(s.doc, replaceQuery, replaceDraft) : []),
+    [s.doc, replaceQuery, replaceDraft],
+  );
   useEffect(() => {
     setSearchActive(0);
   }, [searchQuery, searchOpen]);
@@ -1344,13 +1355,53 @@ export function LeftPanel() {
               }}
             />
           </div>
+          <div className="page-search-replace">
+            <input
+              className="page-search-input"
+              value={replaceDraft}
+              placeholder="替换为（留空则删除）"
+              aria-label="替换文本内容"
+              spellCheck={false}
+              onChange={(e) => setReplaceDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && pageTextHits.length > 0) {
+                  e.preventDefault();
+                  editor.replaceTextContent(replaceQuery, replaceDraft, 'page');
+                }
+              }}
+            />
+            <button
+              type="button"
+              className="mini-action"
+              disabled={pageTextHits.length === 0}
+              title="替换当前页所有文本图层里的匹配内容"
+              onClick={() => editor.replaceTextContent(replaceQuery, replaceDraft, 'page')}
+            >
+              {replaceDraft ? `本页 ${pageTextHits.length}` : `删本页 ${pageTextHits.length}`}
+            </button>
+            <button
+              type="button"
+              className="mini-action"
+              disabled={allTextHits.length === 0}
+              title="替换整个工程所有页面里的匹配内容"
+              onClick={() => editor.replaceTextContent(replaceQuery, replaceDraft, 'doc')}
+            >
+              {replaceDraft ? `全文 ${allTextHits.length}` : `删全文 ${allTextHits.length}`}
+            </button>
+          </div>
           <div className="page-search-results" role="listbox" aria-label="搜索结果">
+            {queryActive && allTextHits.length > 0 && (
+              <div className="page-search-hint page-search-text-hint">
+                文本内容命中 {allTextHits.length} 处 · 用下方按钮批量替换
+              </div>
+            )}
             {!queryActive ? (
               <div className="page-search-hint">输入图层名称或标注，跨页面查找</div>
             ) : searchResults.length === 0 ? (
               <div className="page-search-hint">没有匹配的图层或标注</div>
             ) : (
-              searchResults.map((hit, index) => (
+              <>
+                {searchResults.map((hit, index) => (
                 <button
                   key={`${hit.pageId}:${hit.nodeId}`}
                   id={`search-hit-${index}`}
@@ -1370,7 +1421,8 @@ export function LeftPanel() {
                   </span>
                   <span className="page-search-page">{hit.pageName}</span>
                 </button>
-              ))
+              ))}
+              </>
             )}
           </div>
           <div className="page-search-foot">

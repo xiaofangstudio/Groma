@@ -19,6 +19,7 @@ import type { ProjectUiState } from './project-ui';
 import type { ImportedNode, SvgImport } from '../io/importSvg';
 import { alignDeltas, alignToAreaDeltas, alignToParentDeltas, distributeDeltas, distributeGapDeltas, type AlignMode, type DistributeMode } from '../core/align';
 import { buildLayerNames, matchLayerName } from '../core/rename';
+import { collectTextReplacements, textReplacePatch } from '../core/textReplace';
 import { pickStyle, type NodeStyle, type StyleKey } from '../core/style';
 import { orphanAssetIds } from '../core/assets';
 import { absolutePosition, absoluteRect, deepestFrame, selectionBounds, topLevelSelection } from '../core/geometry';
@@ -1281,6 +1282,23 @@ export const editor = {
         future: [],
       };
     });
+  },
+
+  /** 全页/全文把文本图层里的字面量替换掉，整批记成一条历史。 */
+  replaceTextContent(query: string, replacement: string, scope: 'page' | 'doc'): number {
+    const current = getState();
+    const pageId = scope === 'page' ? current.pageId : undefined;
+    const hits = collectTextReplacements(current.doc, query, replacement, pageId);
+    if (hits.length === 0) return 0;
+    editor.beginTransaction(hits.map((hit) => hit.nodeId));
+    editor.updateManySilent(hits.map(textReplacePatch));
+    editor.endTransaction();
+    window.dispatchEvent(
+      new CustomEvent('groma:toast', {
+        detail: `已替换 ${hits.length} 处文本 · ${scope === 'page' ? '当前页' : '整个工程'}`,
+      }),
+    );
+    return hits.length;
   },
 
   /** 批量重命名选中图层；重名或没变化时把提示回给调用方。 */
