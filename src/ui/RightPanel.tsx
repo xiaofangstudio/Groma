@@ -17,7 +17,7 @@ import { evalEquation } from '../core/numeric';
 import { collectSelectionColors } from '../core/selectionColors';
 import { copyText } from './clipboard';
 import { ColorPopover } from './ColorPicker';
-import { DEFAULT_BACKGROUND_BLUR, DEFAULT_DROP_SHADOW, DEFAULT_INNER_SHADOW, DEFAULT_LAYER_BLUR, activeEffects } from '../core/effects';
+import { DEFAULT_BACKGROUND_BLUR, DEFAULT_DROP_SHADOW, DEFAULT_INNER_SHADOW, DEFAULT_LAYER_BLUR, DEFAULT_NOISE, activeEffects } from '../core/effects';
 import { codeConnectForNode, unknownCodeConnectTokens } from '../core/codeConnect';
 import { parseCodeConnectSource, parseCodeConnectStorybook } from '../core/codeConnectSource';
 import {
@@ -1702,7 +1702,9 @@ function EffectsEditor({ node }: { node: SceneNode }) {
                     ? '内阴影'
                     : effect.type === 'layer-blur'
                       ? '整层模糊'
-                      : '背景模糊'}
+                      : effect.type === 'noise'
+                        ? '噪点'
+                        : '背景模糊'}
               </span>
               <button
                 className="mini-action"
@@ -1760,6 +1762,36 @@ function EffectsEditor({ node }: { node: SceneNode }) {
                   />
                 </div>
               </>
+            ) : effect.type === 'noise' ? (
+              <>
+                <ColorField
+                  color={effect.color}
+                  opacity={effect.opacity}
+                  disabled={disabled}
+                  onCommit={(hex) => patchEffect(index, { ...effect, color: hex })}
+                  onOpacity={(value) => patchEffect(index, { ...effect, opacity: value })}
+                />
+                <div className="field-grid">
+                  <NumField
+                    label="颗粒"
+                    value={effect.size}
+                    min={1}
+                    max={64}
+                    disabled={disabled}
+                    onCommit={(n) => patchEffect(index, { ...effect, size: Math.max(1, Math.min(64, n)) })}
+                  />
+                  <NumField
+                    label="密度%"
+                    value={Math.round(effect.density * 100)}
+                    min={0}
+                    max={100}
+                    disabled={disabled}
+                    onCommit={(n) =>
+                      patchEffect(index, { ...effect, density: Math.max(0, Math.min(100, n)) / 100 })
+                    }
+                  />
+                </div>
+              </>
             ) : (
               <div className="field-grid">
                 <NumField
@@ -1803,6 +1835,13 @@ function EffectsEditor({ node }: { node: SceneNode }) {
             onClick={() => addEffect({ ...DEFAULT_BACKGROUND_BLUR })}
           >
             ＋ 背景模糊
+          </button>
+          <button
+            className="mini-action"
+            disabled={disabled}
+            onClick={() => addEffect({ ...DEFAULT_NOISE })}
+          >
+            ＋ 噪点
           </button>
         </div>
       </div>

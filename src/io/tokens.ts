@@ -53,6 +53,8 @@ function styleValue(style: Style): string {
     for (const effect of effects) {
       if (effect.type === 'layer-blur' || effect.type === 'background-blur') {
         parts.push(`blur(${Math.round(effect.blur * 100) / 100}px)`);
+      } else if (effect.type === 'noise') {
+        parts.push(`noise ${Math.round(effect.size * 100) / 100}px ${Math.round(effect.density * 100)}% ${alpha(effect.color, effect.opacity)}`);
       } else {
         const spread = effectSpread(effect);
         const spreadPart = spread === 0 ? '' : ` ${Math.round(spread * 100) / 100}px`;

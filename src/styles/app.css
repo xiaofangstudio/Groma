@@ -10369,3 +10369,8 @@ select:focus-visible {
   flex: none;
   height: 22px;
 }
+
+/* 效果按钮成对排布；条目为奇数时最后一个占满整行，避免落单半格。 */
+.effect-add-row .mini-action:last-child:nth-child(odd) {
+  flex: 1 1 100%;
+}

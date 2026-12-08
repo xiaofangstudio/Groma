@@ -32,6 +32,16 @@ export const DEFAULT_BACKGROUND_BLUR: Effect = {
   visible: true,
 };
 
+/** 噪点默认：细颗粒、半覆盖、浅灰，叠在填充上看得出颗粒但不脏。 */
+export const DEFAULT_NOISE: Effect = {
+  type: 'noise',
+  size: 2,
+  density: 0.55,
+  opacity: 0.18,
+  color: '#000000',
+  visible: true,
+};
+
 /** 只有可见效果参与渲染；旧工程没有 effects 时返回空表。 */
 export function activeEffects(node: SceneNode): Effect[] {
   return (node.effects ?? []).filter((effect) => effect.visible);

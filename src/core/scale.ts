@@ -46,7 +46,9 @@ function stylePatch(node: SceneNode, factor: number): NodePatch {
             blur: effect.blur * factor,
             ...(effect.spread ? { spread: effect.spread * factor } : {}),
           }
-        : { ...effect, blur: effect.blur * factor },
+        : effect.type === 'noise'
+          ? { ...effect, size: Math.max(1, Math.min(512, effect.size * factor)) }
+          : { ...effect, blur: effect.blur * factor },
     );
   }
   if (node.fontSize !== undefined) patch.fontSize = node.fontSize * factor;

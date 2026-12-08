@@ -122,8 +122,22 @@ function validateLayoutGrid(value: unknown): boolean {
 
 function validateEffect(value: unknown): boolean {
   if (!isRecord(value)) return false;
-  if (!isFiniteNumber(value.blur) || value.blur < 0 || value.blur > 1000) return false;
   if (typeof value.visible !== 'boolean') return false;
+  if (value.type === 'noise') {
+    return (
+      isFiniteNumber(value.size) &&
+      value.size >= 1 &&
+      value.size <= 512 &&
+      isFiniteNumber(value.density) &&
+      value.density >= 0 &&
+      value.density <= 1 &&
+      isFiniteNumber(value.opacity) &&
+      value.opacity >= 0 &&
+      value.opacity <= 1 &&
+      typeof value.color === 'string'
+    );
+  }
+  if (!isFiniteNumber(value.blur) || value.blur < 0 || value.blur > 1000) return false;
   if (value.type === 'layer-blur' || value.type === 'background-blur') return true;
   if (value.type !== 'drop-shadow' && value.type !== 'inner-shadow') return false;
   if (

@@ -12,6 +12,7 @@ import { pixelGridRange } from '../core/pixelGrid';
 import { activeEffects, effectSpread, effectsFilter, effectsPadding, shadowColor } from '../core/effects';
 import { patternTileCanvas } from '../core/pattern';
 import { applyMaskMorphology } from './alphaMorphology';
+import { noiseTileCanvas } from './noiseRaster';
 import { minimapFit, minimapViewportRect, visibleWorldRect, type MinimapFit } from './minimap';
 import type { Viewport } from '../core/viewport';
 import { getAssetImage, requestImageAsset } from '../io/images';
@@ -1572,6 +1573,22 @@ function drawNodeWithEffects(
   layer.setTransform(scale, 0, 0, scale, 0, 0);
   layer.translate(-left, -top);
   drawNodeCore(layer, doc, node, ox, oy, v, { ...opts, effectsLayer: true }, bounds, depth);
+
+  // 噪点：铺一层颗粒，用 source-atop 只落在节点已画出的像素上（含圆角与描边）。
+  for (const effect of effects) {
+    if (effect.type !== 'noise' || effect.opacity <= 0) continue;
+    const tile = noiseTileCanvas({ size: effect.size, density: effect.density, color: effect.color });
+    if (!tile) continue;
+    const pattern = layer.createPattern(tile, 'repeat');
+    if (!pattern) continue;
+    layer.save();
+    layer.globalCompositeOperation = 'source-atop';
+    layer.globalAlpha = Math.max(0, Math.min(1, effect.opacity));
+    layer.fillStyle = pattern;
+    layer.fillRect(left, top, width, height);
+    layer.restore();
+    opts.stats.shadowPasses += 1;
+  }
 
   const layerBlur = effectsFilter(effects);
   const innerLayers: HTMLCanvasElement[] = [];

@@ -1,4 +1,4 @@
-import type { GromaDoc, Paint, SceneNode } from '../core/types';
+import type { Effect, GromaDoc, Paint, SceneNode } from '../core/types';
 import { fillStack } from '../core/fills';
 import { patternGeometry } from '../core/pattern';
 import { absoluteRect, rotationPivot } from '../core/geometry';
@@ -308,7 +308,8 @@ function effectsFilterId(node: SceneNode, defs: Defs): string | null {
     .reduce((radius, effect) => Math.max(radius, effect.blur), 0);
   const shadows = effects.filter((effect) => effect.type === 'drop-shadow');
   const innerShadows = effects.filter((effect) => effect.type === 'inner-shadow');
-  if (layerBlur <= 0 && shadows.length === 0 && innerShadows.length === 0) return null;
+  const noises = effects.filter((effect): effect is Extract<Effect, { type: 'noise' }> => effect.type === 'noise' && effect.opacity > 0);
+  if (layerBlur <= 0 && shadows.length === 0 && innerShadows.length === 0 && noises.length === 0) return null;
 
   defs.seq += 1;
   const id = `groma-effect-${defs.seq}`;
@@ -342,6 +343,20 @@ function effectsFilterId(node: SceneNode, defs: Defs): string | null {
   if (layerBlur > 0) {
     parts.push(`<feGaussianBlur in="SourceGraphic" stdDeviation="${n(layerBlur / 2)}" result="eff-main" />`);
   }
+  // 噪点：原生 feTurbulence 生成灰噪声，按颗粒大小定频率，再乘透明度、铸色、裁到节点 alpha 内。
+  const noiseResults = noises.map((effect, index) => {
+    const result = `eff-noise-${index}`;
+    const frequency = n(1 / Math.max(2, effect.size * 2));
+    parts.push(
+      `<feTurbulence type="fractalNoise" baseFrequency="${frequency}" numOctaves="1" stitchTiles="stitch" result="${result}-field" />`,
+      `<feColorMatrix in="${result}-field" type="saturate" values="0" result="${result}-mono" />`,
+      `<feComponentTransfer in="${result}-mono" result="${result}-alpha"><feFuncA type="linear" slope="${n(effect.opacity)}" intercept="0" /></feComponentTransfer>`,
+      `<feFlood flood-color="${esc(effect.color)}" flood-opacity="1" result="${result}-color" />`,
+      `<feComposite in="${result}-color" in2="${result}-alpha" operator="in" result="${result}-tinted" />`,
+      `<feComposite in="${result}-tinted" in2="${base}" operator="in" result="${result}" />`,
+    );
+    return result;
+  });
   const innerResults = innerShadows.map((effect, index) => {
     const result = `eff-inner-${index}`;
     const spread = effectSpread(effect);
@@ -367,6 +382,7 @@ function effectsFilterId(node: SceneNode, defs: Defs): string | null {
   const mergeNodes = [
     ...shadowResults.map((result) => `<feMergeNode in="${result}" />`),
     `<feMergeNode in="${main}" />`,
+    ...noiseResults.map((result) => `<feMergeNode in="${result}" />`),
     ...innerResults.map((result) => `<feMergeNode in="${result}" />`),
   ].join('');
   parts.push(`<feMerge>${mergeNodes}</feMerge>`);

@@ -172,7 +172,16 @@ export interface ImageCrop {
   h: number;
 }
 
-/** 图层效果：投影、内阴影、整层模糊与背景模糊。 */
+/** 噪点效果参数；颗粒按 size 像素铺，density 控制覆盖比例。 */
+export interface NoiseEffect {
+  size: number;
+  density: number;
+  opacity: number;
+  color: string;
+  visible: boolean;
+}
+
+/** 图层效果：投影、内阴影、整层模糊、背景模糊与噪点。 */
 export type Effect =
   | {
       type: 'drop-shadow';
@@ -197,7 +206,9 @@ export type Effect =
       visible: boolean;
     }
   | { type: 'layer-blur'; blur: number; visible: boolean }
-  | { type: 'background-blur'; blur: number; visible: boolean };
+  | { type: 'background-blur'; blur: number; visible: boolean }
+  /** 噪点（Figma Noise）：size 颗粒像素、density 0–1 覆盖率、opacity 0–1、单色颗粒。 */
+  | ({ type: 'noise' } & NoiseEffect);
 
 /** 约束：子图层在父画板缩放时如何跟随。 */
 export type HorizontalConstraint = 'left' | 'right' | 'center' | 'leftRight' | 'scale';
