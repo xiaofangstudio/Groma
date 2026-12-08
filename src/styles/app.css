@@ -10452,3 +10452,9 @@ select:focus-visible {
 .stroke-arrow-row .text-toggle {
   flex: 1;
 }
+
+.text-meta .text-toggle {
+  flex: 0 0 auto;
+  min-width: 52px;
+  padding: 0 10px;
+}

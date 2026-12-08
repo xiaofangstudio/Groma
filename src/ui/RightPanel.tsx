@@ -5570,12 +5570,12 @@ function ShapeInspector({ node }: { node: SceneNode }) {
           <LinkField node={node} disabled={node.locked} />
           <div className="field-grid text-meta">
             <NumField
-              label="行高"
-              value={node.lineHeight ?? 1.3}
-              min={0.8}
-              max={3}
+              label="行高 %"
+              value={Math.round((node.lineHeight ?? 1.3) * 100)}
+              min={80}
+              max={300}
               disabled={node.locked}
-              onCommit={(n) => editor.applyPatch(node.id, { lineHeight: n })}
+              onCommit={(n) => editor.applyPatch(node.id, { lineHeight: n / 100 })}
             />
             <button
               type="button"
@@ -6811,7 +6811,7 @@ function InspectPanel({ node }: { node: SceneNode }) {
           { label: '字体', value: node.fontFamily ?? 'Inter' },
           { label: '字号', value: `${fmt(node.fontSize ?? 16)}px` },
           { label: '字重', value: String(node.fontWeight ?? 400) },
-          { label: '行高', value: `${fmt(node.lineHeight ?? 1.3)}×` },
+          { label: '行高', value: `${Math.round((node.lineHeight ?? 1.3) * 100)}%` },
           { label: '字距', value: `${fmt(node.letterSpacing ?? 0)}px` },
           { label: '段落对齐', value: alignName[node.align ?? 'left'] ?? '左对齐' },
           { label: '大小写', value: caseName[node.letterCase ?? ''] ?? '默认' },
