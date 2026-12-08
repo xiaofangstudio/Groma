@@ -143,6 +143,7 @@ export function ExportDialog({ onClose, onDone }: Props) {
   const [device, setDevice] = useState<DeviceFrameId>(prefs.device ?? 'none');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [estimate, setEstimate] = useState('');
   const running = useRef(false);
 
   useEffect(() => {
@@ -211,6 +212,48 @@ export function ExportDialog({ onClose, onDone }: Props) {
       : single
         ? `${format.toUpperCase()} · ${outputScale}× · ${Math.round(single.w * outputScale)} × ${Math.round(single.h * outputScale)}${frameSuffix}${qualitySuffix}`
         : '当前没有可导出的画板、区块或切片';
+
+  // 导出体积预估：只对单个位图目标离屏渲一次，换算成文件大小，避免用户导出后才发现太大。
+  useEffect(() => {
+    if (!single || format === 'svg' || format === 'html' || format === 'pdf') {
+      setEstimate('');
+      return;
+    }
+    let alive = true;
+    setEstimate('估算中…');
+    const timer = setTimeout(async () => {
+      try {
+        await preloadDocImages(s.doc);
+        const frameLike = single.type === 'frame' || single.type === 'section';
+        const q = quality / 100;
+        const rendered = format === 'jpg'
+          ? frameLike
+            ? renderFrameJpg(s.doc, single.id, scale, false, q)
+            : renderNodeJpg(s.doc, single.id, scale, q)
+          : format === 'webp'
+            ? frameLike
+              ? renderFrameWebp(s.doc, single.id, scale, transparent, q)
+              : renderNodeWebp(s.doc, single.id, scale, transparent, q)
+            : frameLike
+              ? renderFramePng(s.doc, single.id, scale, transparent)
+              : renderNodePng(s.doc, single.id, scale, transparent);
+        if (!alive) return;
+        if (!rendered) {
+          setEstimate('');
+          return;
+        }
+        const base64 = rendered.dataUrl.split(',')[1] ?? '';
+        const bytes = Math.round((base64.length * 3) / 4);
+        setEstimate(bytes >= 1048576 ? `≈ ${(bytes / 1048576).toFixed(1)} MB` : `≈ ${Math.max(1, Math.round(bytes / 1024))} KB`);
+      } catch {
+        if (alive) setEstimate('');
+      }
+    }, 300);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [single?.id, single?.type, format, scale, quality, transparent, s.doc]);
 
   async function run() {
     if (running.current) return;
@@ -472,6 +515,7 @@ export function ExportDialog({ onClose, onDone }: Props) {
                 </div>
                 <span className="export-output-size">
                   {single ? `${Math.round(single.w * scale)} × ${Math.round(single.h * scale)}` : '逐块输出'}
+                  {estimate && <em className="export-estimate"> · {estimate}</em>}
                 </span>
               </div>
             </div>
@@ -537,7 +581,9 @@ export function ExportDialog({ onClose, onDone }: Props) {
           )}
 
           <div className="export-summary">
-            <span>{outputSummary}</span>
+            <span>
+              {outputSummary}
+            </span>
             <button type="button" className="export-reset" onClick={resetPrefs} disabled={busy}>
               恢复默认
             </button>
