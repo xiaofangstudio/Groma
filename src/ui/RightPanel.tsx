@@ -3120,6 +3120,50 @@ function AutoLayoutSection({ node }: { node: SceneNode }) {
   );
 }
 
+/** Figma Section 的八色标签板；第一个是默认灰。 */
+const SECTION_TINTS = [
+  { hex: '#8A857C', name: '灰' },
+  { hex: '#D64545', name: '红' },
+  { hex: '#DE8A2B', name: '橙' },
+  { hex: '#C9A227', name: '黄' },
+  { hex: '#2F855A', name: '绿' },
+  { hex: '#2E6BE6', name: '蓝' },
+  { hex: '#7B5BD6', name: '紫' },
+  { hex: '#C94C8B', name: '粉' },
+];
+
+function SectionLabelSection({ node }: { node: SceneNode }) {
+  const disabled = node.locked;
+  const current = (node.sectionLabelColor ?? SECTION_TINTS[0].hex).toLowerCase();
+  return (
+    <section className="ins-section">
+      <div className="ins-title-row">
+        <h3 className="ins-title">区块色板</h3>
+        <span className="ins-title-hint">标题底色</span>
+      </div>
+      <div className="section-tint-row" role="group" aria-label="区块标签底色">
+        {SECTION_TINTS.map((tint) => (
+          <button
+            key={tint.hex}
+            className={`section-tint${current === tint.hex.toLowerCase() ? ' is-on' : ''}`}
+            style={{ background: tint.hex }}
+            title={tint.name}
+            aria-label={tint.name}
+            aria-pressed={current === tint.hex.toLowerCase()}
+            disabled={disabled}
+            onClick={() =>
+              editor.applyPatch(node.id, {
+                sectionLabelColor: tint.hex === SECTION_TINTS[0].hex ? undefined : tint.hex,
+              })
+            }
+          />
+        ))}
+      </div>
+      <p className="ins-note">标签底色只影响画布标题，不参与导出；默认灰色与画布网格同色。</p>
+    </section>
+  );
+}
+
 function LayoutGridSection({ node }: { node: SceneNode }) {
   if (node.type !== 'frame' && node.type !== 'section') return null;
   const grids = node.layoutGrids ?? [];
@@ -5219,6 +5263,7 @@ function ShapeInspector({ node }: { node: SceneNode }) {
 
       <PrototypeSection node={node} />
 
+      {node.type === 'section' && <SectionLabelSection node={node} />}
       {node.type === 'section' && <AutoLayoutSection node={node} />}
       {node.type === 'section' && <LayoutGridSection node={node} />}
       <LayoutChildSection node={node} />

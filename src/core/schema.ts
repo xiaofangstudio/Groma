@@ -368,6 +368,12 @@ function validateNode(node: SceneNode, key: string, assets: Record<string, Image
   if (node.frameStatus !== undefined && !['ready', 'progress', 'review', 'blocked'].includes(node.frameStatus)) {
     issues.push(`节点 ${key} 的 frameStatus 必须是 ready / progress / review / blocked`);
   }
+  if (
+    node.sectionLabelColor !== undefined &&
+    (typeof node.sectionLabelColor !== 'string' || !/^#([0-9a-f]{6})$/i.test(node.sectionLabelColor))
+  ) {
+    issues.push(`节点 ${key} 的区块标签底色必须是 #rrggbb`);
+  }
   if (node.parentId !== null && typeof node.parentId !== 'string') {
     issues.push(`节点 ${key} 的 parentId 必须是字符串或 null`);
   }

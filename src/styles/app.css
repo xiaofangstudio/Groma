@@ -10374,3 +10374,29 @@ select:focus-visible {
 .effect-add-row .mini-action:last-child:nth-child(odd) {
   flex: 1 1 100%;
 }
+
+/* 区块标签色板 */
+.section-tint-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 2px 0 4px;
+}
+
+.section-tint {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid rgba(27, 26, 23, 0.16);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.section-tint.is-on {
+  box-shadow: 0 0 0 2px #fff, 0 0 0 3px rgba(27, 26, 23, 0.55);
+}
+
+.section-tint:disabled {
+  opacity: 0.45;
+  cursor: default;
+}

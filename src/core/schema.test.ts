@@ -35,6 +35,23 @@ describe('场景校验', () => {
     expect(firstError(wrong)).toContain('标注');
   });
 
+  it('区块标签底色只接受 #rrggbb', () => {
+    const doc = brokenDoc();
+    const root = doc.nodes[doc.pages[0].rootId];
+    const node = doc.nodes[root.children[0]];
+    node.type = 'section';
+    node.sectionLabelColor = '#2E6BE6';
+    expect(validateDoc(doc).ok).toBe(true);
+
+    const wrong = structuredClone(doc);
+    wrong.nodes[root.children[0]].sectionLabelColor = 'blue';
+    expect(firstError(wrong)).toContain('区块标签底色');
+
+    const short = structuredClone(doc);
+    short.nodes[root.children[0]].sectionLabelColor = '#2E6BE';
+    expect(firstError(short)).toContain('区块标签底色');
+  });
+
   it('接受合法自动布局并拒绝非法方向与负间距', () => {
     const doc = brokenDoc();
     const root = doc.nodes[doc.pages[0].rootId];

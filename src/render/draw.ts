@@ -349,6 +349,18 @@ function pageRootOf(doc: GromaDoc, nodeId: string): SceneNode | null {
   return node && node.type === 'page' ? node : null;
 }
 
+/** 深色标签底上用白字、浅色底上用深字，保证区块名始终读得清。 */
+function labelInk(color: string): string {
+  const match = /^#?([0-9a-f]{6})$/i.exec(color.trim());
+  if (!match) return '#FFFFFF';
+  const value = match[1];
+  const r = parseInt(value.slice(0, 2), 16);
+  const g = parseInt(value.slice(2, 4), 16);
+  const b = parseInt(value.slice(4, 6), 16);
+  const luminance = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+  return luminance > 0.62 ? '#1B1A17' : '#FFFFFF';
+}
+
 function withAlpha(color: string, alpha: number): string {
   const a = Math.max(0, Math.min(1, alpha));
   const match = /^#([0-9a-f]{6})$/i.exec(color.trim());
@@ -704,15 +716,25 @@ function drawSection(
   if (!opts.hideChrome && !opts.effectsLayer && v.scale >= 0.15 && w > 24) {
     ctx.globalAlpha = 1;
     ctx.font = '600 12px "Segoe UI", "Microsoft YaHei UI", sans-serif';
-    ctx.fillStyle = '#6D685E';
-    ctx.textBaseline = 'alphabetic';
+    ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
-    ctx.fillText(node.name, x, y - 7);
+    const label = node.name;
+    const textW = ctx.measureText(label).width;
+    const padX = 8;
+    const pillH = 20;
+    const pillY = y - pillH - 6;
+    const pillW = textW + padX * 2;
+    const bg = node.sectionLabelColor ?? '#8A857C';
+    ctx.fillStyle = bg;
+    ctx.beginPath();
+    ctx.roundRect(x, pillY, pillW, pillH, 6);
+    ctx.fill();
+    ctx.fillStyle = labelInk(bg);
+    ctx.fillText(label, x + padX, pillY + pillH / 2 + 0.5);
     if (node.annotation) {
-      const nameWidth = ctx.measureText(node.name).width;
-      ctx.fillStyle = '#0F766E';
+      ctx.fillStyle = labelInk(bg);
       ctx.beginPath();
-      ctx.arc(x + nameWidth + 12, y - 11, 3.2, 0, Math.PI * 2);
+      ctx.arc(x + pillW + 9, pillY + pillH / 2, 3.2, 0, Math.PI * 2);
       ctx.fill();
     }
   }

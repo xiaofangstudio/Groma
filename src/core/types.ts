@@ -509,6 +509,8 @@ export interface SceneNode {
   clipContent: boolean;
   /** 画板状态徽标；缺省不显示。 */
   frameStatus?: FrameStatus;
+  /** 区块标签底色；缺省灰。仅 section 节点使用，不参与导出。 */
+  sectionLabelColor?: string;
   /** 父画板缩放时子图层的跟随规则；缺省为左上固定。 */
   constraints?: Constraints;
   /** 容器自动布局；缺省无，手动坐标生效。 */
