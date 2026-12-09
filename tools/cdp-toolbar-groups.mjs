@@ -52,7 +52,7 @@ async function main() {
   }))()`);
   console.log('TOOL_GROUPS', JSON.stringify(groups));
 
-  await evaluate(`document.querySelector('[aria-label="形状菜单"]')?.click()`);
+  await evaluate(`document.querySelector('[aria-label="形状与绘制菜单"]')?.click()`);
   await sleep(350);
   const shapeMenu = await evaluate(`(() => [...document.querySelectorAll('.tool-menu-shape [role="menuitem"]')].map((el) => ({ text: el.innerText.replace(/\\s+/g, ' ').trim(), tool: el.getAttribute('data-tool') })))()`);
   console.log('SHAPE_MENU', JSON.stringify(shapeMenu));
@@ -61,7 +61,7 @@ async function main() {
   await evaluate(`document.querySelector('.tool-menu-shape [role="menuitem"][data-tool="ellipse"]')?.click()`);
   await sleep(400);
   const after = await evaluate(`(() => ({
-    shapeMain: document.querySelector('[aria-label="形状菜单"]')?.parentElement?.querySelector('.tool-split-main')?.getAttribute('aria-label'),
+    shapeMain: document.querySelector('[aria-label="形状与绘制菜单"]')?.parentElement?.querySelector('.tool-split-main')?.getAttribute('aria-label'),
     menuOpen: Boolean(document.querySelector('.tool-menu-shape')),
   }))()`);
   console.log('AFTER_ELLIPSE', JSON.stringify(after));

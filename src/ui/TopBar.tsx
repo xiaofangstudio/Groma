@@ -73,6 +73,7 @@ const MOVE_TOOLS: ToolItem[] = [
   { tool: 'move', label: '移动工具', key: 'V', icon: <IconCursor size={15} /> },
   { tool: 'hand', label: '抓手工具', key: 'H', icon: <IconHand size={15} /> },
   { tool: 'scale', label: '缩放工具', key: 'K', icon: <IconScale size={15} /> },
+  { tool: 'eyedropper', label: '吸管工具', key: 'I', icon: <IconEyedropper size={15} /> },
 ];
 
 const FRAME_TOOLS: ToolItem[] = [
@@ -88,19 +89,15 @@ const SHAPE_TOOLS: ToolItem[] = [
   { tool: 'ellipse', label: '椭圆工具', key: 'O', icon: <IconEllipse size={15} /> },
   { tool: 'polygon', label: '多边形工具', key: 'G', icon: <IconPolygon size={15} /> },
   { tool: 'star', label: '星形工具', key: 'Y', icon: <IconStar size={15} /> },
-];
-
-const TOOL_GROUPS: ToolGroup[] = [
-  { id: 'move', label: '移动、抓手与缩放', tools: MOVE_TOOLS },
-  { id: 'frame', label: '画板与区块', tools: FRAME_TOOLS },
-  { id: 'shape', label: '形状', tools: SHAPE_TOOLS },
-];
-
-const BARE_TOOLS: ToolItem[] = [
   { tool: 'text', label: '文字工具', key: 'T', icon: <IconText size={15} /> },
   { tool: 'pen', label: '钢笔工具', key: 'P', icon: <IconPen size={15} /> },
   { tool: 'pencil', label: '铅笔工具', key: 'Shift P', icon: <IconPencil size={15} /> },
-  { tool: 'eyedropper', label: '吸管工具', key: 'I', icon: <IconEyedropper size={15} /> },
+];
+
+const TOOL_GROUPS: ToolGroup[] = [
+  { id: 'move', label: '移动、抓手、缩放与吸管', tools: MOVE_TOOLS },
+  { id: 'frame', label: '画板与区块', tools: FRAME_TOOLS },
+  { id: 'shape', label: '形状与绘制', tools: SHAPE_TOOLS },
 ];
 
 export function TopBar() {
@@ -489,17 +486,6 @@ export function TopBar() {
               </span>
             );
           })}
-          {BARE_TOOLS.map((item) => (
-            <button
-              key={item.tool}
-              className={`tool-btn${s.tool === item.tool ? ' is-active' : ''}`}
-              title={`${item.label} ${item.key}`}
-              aria-label={item.label}
-              onClick={() => editor.setTool(item.tool)}
-            >
-              {item.icon}
-            </button>
-          ))}
           <span className="tool-sep" />
           <button
             className="tool-btn"
