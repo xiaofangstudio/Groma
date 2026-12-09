@@ -74,7 +74,8 @@ export function contourPolyline(contour: PathContour, step = 8): PathRoute {
       continue;
     }
     const rough = Math.hypot(p0.x - p1.x, p0.y - p1.y) + Math.hypot(p1.x - p2.x, p1.y - p2.y) + Math.hypot(p2.x - p3.x, p2.y - p3.y);
-    const steps = Math.max(2, Math.min(256, Math.ceil(rough / Math.max(1, step))));
+    // 可变宽描边会直接放大折线；上限给足，避免 200% 以上看到多边形棱角。
+    const steps = Math.max(2, Math.min(2048, Math.ceil(rough / Math.max(1, step))));
     for (let sub = 1; sub <= steps; sub += 1) {
       const point = cubicAt(p0, p1, p2, p3, sub / steps);
       if (!samePoint(points[points.length - 1], point)) points.push(point);

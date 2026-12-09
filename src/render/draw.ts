@@ -2,7 +2,7 @@ import type { FrameStatus, GromaDoc, Page, PathContour, Rect, SceneNode } from '
 import { fillStack, isPaintVisible } from '../core/fills';
 import { absoluteRect, rotationPivot, selectionBounds } from '../core/geometry';
 import { arrowPathData, strokeArrowPoints } from '../core/strokeArrows';
-import { variableStrokePathData } from '../core/strokeProfile';
+import { profileRatioAt, variableStrokePathData } from '../core/strokeProfile';
 import { nodePathContours, penPathData, roundedBooleanContourPathData, roundedContourPathData } from '../core/pen';
 import { booleanRectShape, nodeWorldRings } from '../core/boolean';
 import { maskIndexForParent, maskNeedsPixels, maskRenderType } from '../core/mask';
@@ -1180,7 +1180,10 @@ function drawVectorPath(
           if (contour.closed || contour.anchors.length < 2) continue;
           for (const where of ['start', 'end'] as const) {
             if (!(where === 'start' ? stroke.startArrow : stroke.endArrow)) continue;
-            const points = strokeArrowPoints(contour.anchors, where, stroke.width);
+            const arrowWidth = stroke.widthProfile
+              ? stroke.width * profileRatioAt(stroke.widthProfile, where === 'start' ? 0 : 1)
+              : stroke.width;
+            const points = strokeArrowPoints(contour.anchors, where, arrowWidth);
             if (points) ctx.fill(new Path2D(arrowPathData(points)));
           }
         }
@@ -1212,7 +1215,10 @@ function drawVectorPath(
       ctx.globalAlpha = node.opacity * (stroke.opacity ?? 1);
       for (const where of ['start', 'end'] as const) {
         if (!(where === 'start' ? stroke.startArrow : stroke.endArrow)) continue;
-        const points = strokeArrowPoints(node.pathAnchors, where, stroke.width);
+        const arrowWidth = stroke.widthProfile
+          ? stroke.width * profileRatioAt(stroke.widthProfile, where === 'start' ? 0 : 1)
+          : stroke.width;
+        const points = strokeArrowPoints(node.pathAnchors, where, arrowWidth);
         if (points) ctx.fill(new Path2D(arrowPathData(points)));
       }
       ctx.globalAlpha = node.opacity;
@@ -1793,8 +1799,9 @@ function materialTraceShape(ctx: CanvasRenderingContext2D, node: SceneNode, x: n
     const sourceH = Math.max(0.01, node.pathH ?? node.h);
     const contours = nodePathContours(node);
     const closed = contours.filter((contour) => contour.closed && contour.anchors.length >= 3);
-    const data = closed.map((contour) => penPathData(contour.anchors, true)).filter(Boolean).join(' ');
-    const fallback = closed.length === 0 && node.pathData ? node.pathData : '';
+    const contourData = closed.map((contour) => penPathData(contour.anchors, true)).filter(Boolean).join(' ');
+    const data = node.pathData ?? contourData;
+    const fallback = node.pathData ?? '';
     if (!data && !fallback) {
       // 开放路径没有可填充面积，退回包围盒，避免材质整块消失。
       nodeRoundRect(ctx, node, x, y, w, h, scale);
@@ -1803,7 +1810,7 @@ function materialTraceShape(ctx: CanvasRenderingContext2D, node: SceneNode, x: n
     const pivot = rotationPivot(node);
     ctx.save();
     ctx.translate(x + w * pivot.x, y + h * pivot.y);
-    ctx.scale(node.w / sourceW, node.h / sourceH);
+    ctx.scale(w / sourceW, h / sourceH);
     ctx.translate(-pivot.x * sourceW, -pivot.y * sourceH);
     ctx.fill(new Path2D(data || fallback), node.fillRule ?? 'nonzero');
     ctx.restore();

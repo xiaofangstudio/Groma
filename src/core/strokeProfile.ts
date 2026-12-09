@@ -67,9 +67,38 @@ function hasVariableProfile(stroke: Stroke): boolean {
   return profile.some((stop) => Math.abs(stop.ratio - first) > 0.001);
 }
 
+function capArcPoints(
+  center: { x: number; y: number },
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  through: { x: number; y: number },
+  radius: number,
+): Array<{ x: number; y: number }> {
+  const start = Math.atan2(from.y - center.y, from.x - center.x);
+  const end = Math.atan2(to.y - center.y, to.x - center.x);
+  const normalize = (value: number) => {
+    let angle = value;
+    while (angle <= -Math.PI) angle += Math.PI * 2;
+    while (angle > Math.PI) angle -= Math.PI * 2;
+    return angle;
+  };
+  let delta = normalize(end - start);
+  const mid = start + delta * 0.5;
+  if (Math.cos(mid) * through.x + Math.sin(mid) * through.y < 0) {
+    delta = delta > 0 ? delta - Math.PI * 2 : delta + Math.PI * 2;
+  }
+  const steps = 10;
+  const points: Array<{ x: number; y: number }> = [];
+  for (let index = 1; index < steps; index += 1) {
+    const angle = start + (delta * index) / steps;
+    points.push({ x: center.x + Math.cos(angle) * radius, y: center.y + Math.sin(angle) * radius });
+  }
+  return points;
+}
+
 /**
  * 生成可变宽描边的填充轮廓。沿折线求左右法线，宽度按弧长插值。
- * 只处理中心对齐的实线；虚线/内外对齐仍走普通 stroke。
+ * 虚线/内外对齐仍走普通 stroke；中心实线支持圆头、方头和自定义宽度曲线。
  */
 export function variableStrokePathData(contours: PathContour[], stroke: Stroke): string | null {
   if (!hasVariableProfile(stroke) || stroke.dash.length > 0 || (stroke.align ?? 'center') !== 'center') return null;
@@ -77,7 +106,7 @@ export function variableStrokePathData(contours: PathContour[], stroke: Stroke):
   const profile = stroke.widthProfile!;
   const parts: string[] = [];
   for (const contour of contours) {
-    const route = contourPolyline(contour, 6);
+    const route = contourPolyline(contour, 1.5);
     if (route.points.length < 2 || route.total <= 0) continue;
     let points = route.points;
     if (contour.closed && points.length > 1) {
@@ -106,9 +135,37 @@ export function variableStrokePathData(contours: PathContour[], stroke: Stroke):
     }
     if (left.length < 2) continue;
     const format = (point: { x: number; y: number }) => `${point.x.toFixed(2)} ${point.y.toFixed(2)}`;
-    const forward = left.map((point, index) => `${index === 0 ? 'M' : 'L'}${format(point)}`).join(' ');
-    const backward = [...right].reverse().map((point) => `L${format(point)}`).join(' ');
-    parts.push(`${forward} ${backward} Z`);
+    const first = points[0];
+    const last = points[count - 1];
+    const firstDir = { x: points[1].x - first.x, y: points[1].y - first.y };
+    const lastDir = { x: last.x - points[count - 2].x, y: last.y - points[count - 2].y };
+    const normalize = (vector: { x: number; y: number }) => {
+      const length = Math.max(0.001, Math.hypot(vector.x, vector.y));
+      return { x: vector.x / length, y: vector.y / length };
+    };
+    const d0 = normalize(firstDir);
+    const d1 = normalize(lastDir);
+    const halfStart = (stroke.width * profileRatioAt(profile, 0)) / 2;
+    const halfEnd = (stroke.width * profileRatioAt(profile, 1)) / 2;
+    const cap = stroke.cap ?? 'butt';
+
+    let startPolygon = left;
+    let endPolygon = right;
+    let endCap: Array<{ x: number; y: number }> = [];
+    let startCap: Array<{ x: number; y: number }> = [];
+    if (!contour.closed && cap === 'square') {
+      startPolygon = left.map((point) => ({ x: point.x - d0.x * halfStart, y: point.y - d0.y * halfStart }));
+      endPolygon = right.map((point) => ({ x: point.x + d1.x * halfEnd, y: point.y + d1.y * halfEnd }));
+    } else if (!contour.closed && cap === 'round') {
+      endCap = capArcPoints(last, left[left.length - 1], right[right.length - 1], d1, halfEnd);
+      startCap = capArcPoints(first, right[0], left[0], { x: -d0.x, y: -d0.y }, halfStart);
+    }
+
+    const forward = startPolygon.map((point, index) => `${index === 0 ? 'M' : 'L'}${format(point)}`).join(' ');
+    const endArc = endCap.map((point) => `L${format(point)}`).join(' ');
+    const backward = [...endPolygon].reverse().map((point) => `L${format(point)}`).join(' ');
+    const startArc = startCap.map((point) => `L${format(point)}`).join(' ');
+    parts.push(`${forward} ${endArc} ${backward} ${startArc} Z`);
   }
   return parts.length > 0 ? parts.join(' ') : null;
 }

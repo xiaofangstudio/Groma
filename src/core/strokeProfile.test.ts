@@ -63,4 +63,15 @@ describe('strokeProfile', () => {
     inside.align = 'inside';
     expect(variableStrokePathData([lineContour()], inside)).toBeNull();
   });
+
+  it('圆头端点比平头多出弧线采样点', () => {
+    const profile = [{ at: 0, ratio: 0.2 }, { at: 1, ratio: 1 }];
+    const butt = stroke(profile);
+    const round = stroke(profile);
+    round.cap = 'round';
+    const buttData = variableStrokePathData([lineContour()], butt) ?? '';
+    const roundData = variableStrokePathData([lineContour()], round) ?? '';
+    expect(roundData.split('L').length).toBeGreaterThan(buttData.split('L').length + 8);
+    expect(roundData).toContain('Z');
+  });
 });

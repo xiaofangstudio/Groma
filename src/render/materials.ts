@@ -7,8 +7,10 @@ interface MaskField {
   width: number;
   height: number;
   inside: Uint8Array;
+  coverage: Float32Array;
   distance: Float32Array;
   edge: number;
+  canvas: HTMLCanvasElement;
 }
 
 function rgba(hex: string): [number, number, number] {
@@ -30,7 +32,17 @@ function buildMask(width: number, height: number, trace: TraceMaterialShape, x: 
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d');
-  if (!ctx) return { width, height, inside: new Uint8Array(width * height), distance: new Float32Array(width * height), edge: 1 };
+  if (!ctx) {
+    return {
+      width,
+      height,
+      inside: new Uint8Array(width * height),
+      coverage: new Float32Array(width * height),
+      distance: new Float32Array(width * height),
+      edge: 1,
+      canvas,
+    };
+  }
   ctx.setTransform(dpr, 0, 0, dpr, -x * dpr, -y * dpr);
   ctx.fillStyle = '#FFFFFF';
   trace(ctx);
@@ -39,15 +51,17 @@ function buildMask(width: number, height: number, trace: TraceMaterialShape, x: 
   const data = ctx.getImageData(0, 0, width, height).data;
   const count = width * height;
   const inside = new Uint8Array(count);
+  const coverage = new Float32Array(count);
   const distance = new Float32Array(count);
-  let edgePixels = 0;
   for (let i = 0; i < count; i += 1) {
     const alpha = data[i * 4 + 3];
-    inside[i] = alpha > 48 ? 1 : 0;
-    distance[i] = alpha > 48 ? 1e6 : 0;
-    if (alpha > 48) edgePixels += 1;
+    const cover = alpha / 255;
+    coverage[i] = cover;
+    // 用覆盖率而不是硬阈值参与抗锯齿；距离场仍只传播实心区域。
+    inside[i] = cover > 0.02 ? 1 : 0;
+    distance[i] = cover > 0.5 ? 1e6 : 0;
   }
-  // 两遍倒角距离：足够快，也能给出稳定的边缘法线。
+  // 两遍倒角距离：足够快，只用于边缘高光与折射衰减，不再拿来算法线。
   for (let yAxis = 0; yAxis < height; yAxis += 1) {
     for (let xAxis = 0; xAxis < width; xAxis += 1) {
       const i = yAxis * width + xAxis;
@@ -72,8 +86,8 @@ function buildMask(width: number, height: number, trace: TraceMaterialShape, x: 
       distance[i] = best;
     }
   }
-  const edge = Math.max(1, Math.sqrt(edgePixels / Math.max(1, width + height)) * 2.2);
-  return { width, height, inside, distance, edge };
+  const edge = Math.max(1.5, Math.min(6, Math.min(width, height) / 160));
+  return { width, height, inside, coverage, distance, edge, canvas };
 }
 
 function backdropPixels(
@@ -96,7 +110,10 @@ function backdropPixels(
   const sh = Math.max(1, Math.min(sourceHeight, backdrop.height - sy));
   ctx.fillStyle = '#191817';
   ctx.fillRect(0, 0, width, height);
+  // 缩放采样本身是最近邻/双线性混合；先轻微柔化，避免把画布网格或边缘采样带放大成竖纹。
+  ctx.filter = 'blur(1.4px)';
   ctx.drawImage(backdrop, sx, sy, sw, sh, 0, 0, width, height);
+  ctx.filter = 'none';
   return ctx.getImageData(0, 0, width, height);
 }
 
@@ -108,9 +125,19 @@ function sample(
   y: number,
   channel: number,
 ): number {
-  const px = x < 0 ? 0 : x >= width ? width - 1 : x;
-  const py = y < 0 ? 0 : y >= height ? height - 1 : y;
-  return data[(py * width + px) * 4 + channel];
+  const px = Math.floor(x);
+  const py = Math.floor(y);
+  const fx = x - px;
+  const fy = y - py;
+  const x0 = px < 0 ? 0 : px >= width ? width - 1 : px;
+  const y0 = py < 0 ? 0 : py >= height ? height - 1 : py;
+  const x1 = px + 1 < 0 ? 0 : px + 1 >= width ? width - 1 : px + 1;
+  const y1 = py + 1 < 0 ? 0 : py + 1 >= height ? height - 1 : py + 1;
+  const a = data[(y0 * width + x0) * 4 + channel];
+  const b = data[(y0 * width + x1) * 4 + channel];
+  const c = data[(y1 * width + x0) * 4 + channel];
+  const d = data[(y1 * width + x1) * 4 + channel];
+  return a * (1 - fx) * (1 - fy) + b * fx * (1 - fy) + c * (1 - fx) * fy + d * fx * fy;
 }
 
 function liquidGlass(
@@ -127,73 +154,62 @@ function liquidGlass(
   const [tr, tg, tb] = rgba(layer.tint);
   const depth = layer.depth * unit;
   const softening = Math.max(1, layer.roughness * 8 * unit + 1);
-  const grain = layer.grain * 0.16;
-  const lightAngle = (layer.angle * Math.PI) / 180;
-  const lx = Math.cos(lightAngle);
-  const ly = Math.sin(lightAngle);
   const tint = layer.tintStrength;
   const highlight = layer.highlight;
+  // 固定方向的轻微折射：不依赖距离场法线，因此放大也不会出现等距条纹。
+  const lightAngle = (layer.angle * Math.PI) / 180;
+  const shift = Math.min(24, depth * 0.09);
+  const shiftX = Math.cos(lightAngle) * shift;
+  const shiftY = Math.sin(lightAngle) * shift;
 
   for (let yAxis = 0; yAxis < height; yAxis += 1) {
     for (let xAxis = 0; xAxis < width; xAxis += 1) {
       const i = yAxis * width + xAxis;
       if (!inside[i]) continue;
-      const d = distance[i];
+      const d = Math.min(distance[i], edge * 2.5);
       const edgeAlpha = Math.min(1, d / Math.max(1, edge * 0.5));
-      const falloff = Math.exp(-d / Math.max(1, depth * 0.55 + edge));
-      const left = distance[i - (xAxis > 0 ? 1 : 0)];
-      const right = distance[i + (xAxis + 1 < width ? 1 : 0)];
-      const top = distance[i - (yAxis > 0 ? width : 0)];
-      const bottom = distance[i + (yAxis + 1 < height ? width : 0)];
-      let gx = right - left;
-      let gy = bottom - top;
-      const length = Math.hypot(gx, gy) || 1;
-      gx /= length;
-      gy /= length;
-      const shiftX = -gx * depth * 0.9 * falloff;
-      const shiftY = -gy * depth * 0.9 * falloff;
-      let r = 0;
-      let g = 0;
-      let b = 0;
+      let r = 54;
+      let g = 52;
+      let b = 48;
       if (bg) {
+        // 固定半径五点采样，玻璃不再按距离场偏移；距离场只负责边缘高光，
+        // 这样缩小/放大都不会把法线误差放大成竖纹。
         const taps = 5;
+        const radius = (softening * 1.35 + Math.min(16, depth * 0.1)) * Math.max(0.5, layer.scale);
+        r = 0;
+        g = 0;
+        b = 0;
         for (let tap = 0; tap < taps; tap += 1) {
           const angle = (tap / taps) * Math.PI * 2;
-          const radius = softening * 0.55;
-          const sx = Math.round(xAxis + shiftX * (1 + layer.dispersion * 0.35) + Math.cos(angle) * radius);
+          const sx = Math.round(xAxis + shiftX + Math.cos(angle) * radius);
           const sy = Math.round(yAxis + shiftY + Math.sin(angle) * radius);
           r += sample(bg, width, height, sx, sy, 0);
-          g += sample(bg, width, height, Math.round(xAxis + shiftX), Math.round(yAxis + shiftY + Math.sin(angle) * radius), 1);
-          b += sample(bg, width, height, Math.round(xAxis + shiftX * (1 - layer.dispersion * 0.35) + Math.cos(angle) * radius), sy, 2);
+          g += sample(bg, width, height, sx, sy, 1);
+          b += sample(bg, width, height, sx, sy, 2);
         }
         r /= taps;
         g /= taps;
         b /= taps;
-      } else {
-        r = 54;
-        g = 52;
-        b = 48;
+        // 颗粒只做微小高频扰动；不按距离场生成任何带状纹理。
+        if (layer.grain > 0) {
+          const hash = Math.sin(xAxis * 12.9898 + yAxis * 78.233) * 43758.5453;
+          const noise = (hash - Math.floor(hash) - 0.5) * layer.grain * 4;
+          r += noise;
+          g += noise;
+          b += noise;
+        }
+        // 轻微色散只作用在边缘，且用固定偏移，避免 R/B 各走不同采样带。
+        const fringe = (1 - edgeAlpha) * layer.dispersion * 4;
+        if (fringe > 0.35) {
+          r = sample(bg, width, height, xAxis - fringe, yAxis, 0) * 0.22 + r * 0.78;
+          b = sample(bg, width, height, xAxis + fringe, yAxis, 2) * 0.22 + b * 0.78;
+        }
       }
-      // 边缘法线朝外，光从 angle 方向来；靠近上缘时给一条细高光。
-      const outward = -gx * lx + -gy * ly;
-      const rim = Math.exp(-d / Math.max(1, (2.1 + layer.roughness * 5) * unit));
-      const specular = Math.max(0, outward) ** 4 * highlight * 36;
-      const innerShade = (1 - falloff) * 10;
-      const tintMix = tint * (0.55 + falloff * 0.45);
-      r = r * (1 - tintMix) + tr * tintMix;
-      g = g * (1 - tintMix) + tg * tintMix;
-      b = b * (1 - tintMix) + tb * tintMix;
-      r += specular + rim * highlight * 42 - innerShade;
-      g += specular + rim * highlight * 42 - innerShade;
-      b += specular + rim * highlight * 46 - innerShade;
-      if (grain > 0) {
-        const noise = ((xAxis * 73856093) ^ (yAxis * 19349663)) % 17;
-        const grainValue = (noise / 17 - 0.5) * 255 * grain;
-        r += grainValue;
-        g += grainValue;
-        b += grainValue;
-      }
-      const alpha = Math.round(edgeAlpha * 255);
+      const edgeLight = (1 - edgeAlpha) * highlight * 22;
+      r = r * (1 - tint) + tr * tint + edgeLight;
+      g = g * (1 - tint) + tg * tint + edgeLight;
+      b = b * (1 - tint) + tb * tint + edgeLight * 1.08;
+      const alpha = Math.round(mask.coverage[i] * 255);
       const offset = i * 4;
       data[offset] = clampByte(r);
       data[offset + 1] = clampByte(g);
@@ -235,6 +251,10 @@ function frosted(
         r /= 5;
         g /= 5;
         b /= 5;
+      } else {
+        r = 54;
+        g = 52;
+        b = 48;
       }
       r = r * (1 - tint) + tr * tint;
       g = g * (1 - tint) + tg * tint;
@@ -465,7 +485,20 @@ export function drawMaterialStack(
   if (width * height > 2_600_000) return;
   const unit = pixelScale * Math.max(0.05, viewScale);
   const mask = buildMask(width, height, trace, x, y, pixelScale);
-  const backdropImage = backdrop ? backdropPixels(backdrop, x * dpr, y * dpr, Math.max(1, Math.round(w * dpr)), Math.max(1, Math.round(h * dpr)), width, height) : null;
+  const transform = ctx.getTransform();
+  const corners = [
+    new DOMPoint(x, y).matrixTransform(transform),
+    new DOMPoint(x + w, y).matrixTransform(transform),
+    new DOMPoint(x, y + h).matrixTransform(transform),
+    new DOMPoint(x + w, y + h).matrixTransform(transform),
+  ];
+  const sx = Math.min(...corners.map((point) => point.x));
+  const sy = Math.min(...corners.map((point) => point.y));
+  const sw = Math.max(1, Math.max(...corners.map((point) => point.x)) - sx);
+  const sh = Math.max(1, Math.max(...corners.map((point) => point.y)) - sy);
+  const backdropImage = backdrop
+    ? backdropPixels(backdrop, sx, sy, sw, sh, width, height)
+    : null;
   for (const layer of layers) {
     if (!layer.visible || layer.opacity <= 0) continue;
     const canvas = document.createElement('canvas');
@@ -473,11 +506,13 @@ export function drawMaterialStack(
     canvas.height = height;
     const materialCtx = canvas.getContext('2d');
     if (!materialCtx) continue;
-    materialCtx.setTransform(pixelScale, 0, 0, pixelScale, -x * pixelScale, -y * pixelScale);
-    trace(materialCtx);
-    materialCtx.clip();
-    materialCtx.setTransform(1, 0, 0, 1, 0, 0);
     drawOneMaterial(materialCtx, layer, mask, backdropImage, width, height, unit);
+    // 材质本身可能铺满整块画布（磨砂/箔/纸），统一用 coverage mask 裁回真实形状。
+    // 不用 clip()：trace 是 fill 指令，不会留下 current path，clip 会退化成空路径。
+    materialCtx.setTransform(1, 0, 0, 1, 0, 0);
+    materialCtx.globalCompositeOperation = 'destination-in';
+    materialCtx.drawImage(mask.canvas, 0, 0);
+    materialCtx.globalCompositeOperation = 'source-over';
     ctx.save();
     ctx.globalAlpha = Math.max(0, Math.min(1, layer.opacity)) * Math.max(0, Math.min(1, node.opacity));
     ctx.globalCompositeOperation = layer.blend === 'normal' ? 'source-over' : layer.blend;
