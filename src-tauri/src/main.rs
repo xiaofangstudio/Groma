@@ -83,7 +83,6 @@ fn purge_webview_temp() {
     if !root.is_dir() {
         return;
     }
-    let _ = fs::remove_file(root.join("lockfile"));
     let mut stack = vec![root];
     while let Some(dir) = stack.pop() {
         let Ok(entries) = fs::read_dir(&dir) else {
