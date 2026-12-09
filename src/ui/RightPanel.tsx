@@ -1979,6 +1979,7 @@ function MaterialStackSection({ node }: { node: SceneNode }) {
           </div>
         </div>
       )}
+      <p className="ins-note material-export-note">材质会进 PNG / JPG / PDF；SVG 只导出矢量外观，材质近似还在补。</p>
     </section>
   );
 }
@@ -2007,6 +2008,7 @@ function MaterialLibrarySection() {
           </div>
         ))}
       </div>
+      <p className="ins-note material-export-note">材质会进 PNG / JPG / PDF；SVG 只导出矢量外观，材质近似还在补。</p>
     </section>
   );
 }

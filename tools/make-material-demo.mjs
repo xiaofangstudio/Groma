@@ -30,6 +30,9 @@ glass1.strokes = [{ color: '#FFFFFF', opacity: 0.45, width: 1.5, align: 'inside'
 glass1.appearanceStack = [{
   id: 'mat-demo-glass', kind: 'liquid-glass', name: '液态玻璃', visible: true, opacity: 1, blend: 'normal',
   tint: '#FFFFFF', tintStrength: 0.08, depth: 52, roughness: 0.03, grain: 0.015, scale: 1, angle: 132, dispersion: 0.62, highlight: 1.45,
+}, {
+  id: 'mat-demo-glass-holo', kind: 'holographic-foil', name: '全息箔', visible: true, opacity: 0.62, blend: 'screen',
+  tint: '#FFFFFF', tintStrength: 0.04, depth: 6, roughness: 0.1, grain: 0.04, scale: 1, angle: 35, dispersion: 0.9, highlight: 1,
 }];
 
 const frost = base('glass-2', 'rect', '磨砂亚克力', 830, 460, 260, 180, null, 36);
@@ -55,14 +58,39 @@ holo.appearanceStack = [{
 
 const caption = base('text-3', 'text', '材质演示标题', 470, 490, 620, 60, '#2A2418');
 Object.assign(caption, {
-  text: '空间材质栈 · 液态玻璃 / 磨砂 / 霓虹 / 全息',
+  text: '空间材质栈 · 8 种材质都能叠',
   fontSize: 26,
   fontWeight: 600,
   fills: [{ type: 'solid', color: '#2A2418', opacity: 1 }],
 });
 
-for (const node of [bg1, bg2, bg3, glass1, frost, neon, holo, caption]) scene.nodes[node.id] = node;
-frame.children = ['rect-1', 'bg-1', 'bg-2', 'bg-3', 'ellipse-1', 'text-1', 'text-2', 'rect-2', 'glass-1', 'glass-2', 'neon-1', 'holo-1', 'text-3'];
+const shelf = [
+  ['metal-1', '拉丝金属', 300, 'brushed-metal', '#B9B7AF', { tint: '#D8D5CC', tintStrength: 0.35, depth: 4, roughness: 0.14, grain: 0.2, scale: 0.8, angle: 90, dispersion: 0.04, highlight: 1.5, blend: 'overlay' }],
+  ['ceramic-1', '陶瓷黏土', 530, 'ceramic-clay', '#EADDC9', { tint: '#EADDC9', tintStrength: 0.4, depth: 2, roughness: 0.5, grain: 0.34, scale: 2.2, angle: 145, dispersion: 0, highlight: 0.6, blend: 'soft-light' }],
+  ['paper-1', '纸感墨韵', 760, 'paper-ink', '#EFE4CC', { tint: '#E8DEC8', tintStrength: 0.3, depth: 0, roughness: 0.7, grain: 0.5, scale: 3.4, angle: 45, dispersion: 0, highlight: 0.25, blend: 'multiply' }],
+  ['caustic-1', '焦散水玻璃', 990, 'caustic-glass', '#9FE4F4', { tint: '#CFF6FF', tintStrength: 0.1, depth: 48, roughness: 0.1, grain: 0.03, scale: 1.3, angle: 160, dispersion: 0.8, highlight: 1.5, blend: 'normal' }],
+];
+for (const [id, name, x, kind, baseColor, params] of shelf) {
+  const card = base(id, 'rect', name, x, 600, 230, 126, null, 30);
+  card.fills = [{ type: 'solid', color: baseColor, opacity: 0.62 }];
+  card.strokes = [{ color: '#FFFFFF', opacity: 0.32, width: 1, align: 'inside', cap: 'butt', join: 'round', dash: [] }];
+  card.appearanceStack = [{
+    id: `mat-demo-${id}`, kind, name, visible: true, opacity: 1, ...params,
+  }];
+  scene.nodes[id] = card;
+  const label = base(`label-${id}`, 'text', `${name} 标签`, x, 572, 230, 22, '#3B3226');
+  Object.assign(label, {
+    text: name,
+    fontSize: 12,
+    fontWeight: 600,
+    fills: [{ type: 'solid', color: '#3B3226', opacity: 1 }],
+  });
+  scene.nodes[label.id] = label;
+}
+
+for (const node of [bg1, bg2, bg3, glass1, frost, neon, holo, caption, ...shelf.map(([id]) => scene.nodes[id]), ...shelf.map(([id]) => scene.nodes[`label-${id}`])]) scene.nodes[node.id] = node;
+delete scene.nodes['rect-2'];
+frame.children = ['rect-1', 'bg-1', 'bg-2', 'bg-3', 'ellipse-1', 'text-1', 'text-2', 'glass-1', 'glass-2', 'neon-1', 'holo-1', 'text-3', ...shelf.map(([id]) => `label-${id}`), ...shelf.map(([id]) => id)];
 
 fs.writeFileSync(file, JSON.stringify(scene, null, 2));
 console.log('material demo patched');

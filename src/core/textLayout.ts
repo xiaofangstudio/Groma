@@ -2,6 +2,11 @@ import type { SceneNode } from './types';
 
 const ELLIPSIS = '…';
 /** 行首可悬挂的标点：引号、括号、书名号。 */
+/** 行首禁则：这些标点不能出现在新行开头，宁可让上一行多挂一个字。 */
+const NO_LINE_START = new Set([
+  '，', '。', '、', '；', '：', '！', '？', '）', '】', '》', '」', '』', '〉', '”', '’', '…', '—', '·',
+  ',', '.', ';', ':', '!', '?', ')', ']', '}',
+]);
 const HANGING_HEADS = new Set(['“', '‘', '「', '『', '（', '【', '《', '〈', '(', '[', '{', '"', "'"]);
 let measureCanvas: HTMLCanvasElement | null = null;
 let measureCtx: CanvasRenderingContext2D | null = null;
@@ -107,6 +112,12 @@ function wrapAt(text: string, maxWidth: number, measure: (text: string) => numbe
   for (const token of tokens(text)) {
     const tokenWidth = measure(token);
     if (line && width + tokenWidth > limit() + 0.01) {
+      // 行首禁则：右引号、句号、逗号等不能落到下一行开头，挂在上一行行尾。
+      if (NO_LINE_START.has(token)) {
+        line += token;
+        width += tokenWidth;
+        continue;
+      }
       push();
       if (isSpace(token)) continue;
     }

@@ -48,6 +48,12 @@ describe('text layout', () => {
     expect(result.lines[1].endsWith('…')).toBe(true);
   });
 
+  it('中文行首禁则：句读标点不会落到下一行开头', () => {
+    const result = layoutText(textNode({ text: '一二三，四五。', w: 30 }), measure);
+    expect(result.lines).toEqual(['一二三，', '四五。']);
+    expect(result.lines.every((line) => !/^[，。、；：！？]/.test(line))).toBe(true);
+  });
+
   it('balance 在相同行数下收窄行宽，pretty 避免末行只剩一个词', () => {
     const balanced = layoutText(textNode({ text: 'aa bb cc dd ee ff', wrapStyle: 'balance' }), measure);
     const pretty = layoutText(textNode({ text: 'aa bb cc dd ee ff gg', w: 70, wrapStyle: 'pretty' }), measure);
