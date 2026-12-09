@@ -5,6 +5,7 @@ import { absoluteRect, rotationPivot } from '../core/geometry';
 import { nodePathContours, penPathData, roundedBooleanContourPathData, roundedContourPathData } from '../core/pen';
 import { contourPolyline } from '../core/pathText';
 import { arrowPathData, strokeArrowPoints } from '../core/strokeArrows';
+import { variableStrokePathData } from '../core/strokeProfile';
 import { booleanRectShape, nodeWorldRings } from '../core/boolean';
 import { maskIndexForParent, maskRenderType } from '../core/mask';
 import { imageCropOf, isFullImageCrop } from '../core/image';
@@ -623,12 +624,18 @@ function emitNode(
               );
             })()
           : '';
+        const profileStroke = node.strokes?.[0] ? node.strokes[0] : undefined;
+        const profileData = profileStroke ? variableStrokePathData(contours, profileStroke) : null;
+        const profileMarkup = profileData && profileStroke
+          ? `<path d="${esc(profileData)}" transform="${transform}" fill="${esc(profileStroke.color)}" fill-opacity="${n(profileStroke.opacity ?? 1)}" />`
+          : '';
         const strokeClosed = closedData && strokeAttrs(node)
           ? `<path d="${esc(closedData)}" transform="${transform}" fill="none"${strokeAttrs(node)} />`
           : '';
         const open = openData
           ? `<path d="${esc(openData)}" transform="${transform}" fill="none"${strokeAttrs(node)} />`
           : '';
+        const normalStroke = profileMarkup ? '' : `${strokeClosed}${open}`;
         const arrowStroke = node.strokes?.[0];
         const arrowMarkup =
           arrowStroke && (arrowStroke.startArrow || arrowStroke.endArrow)
@@ -653,7 +660,7 @@ function emitNode(
                 })
                 .join('')
             : '';
-        return `${filled}${strokeClosed}${open}${arrowMarkup}${pathTextMarkup(node, defs, transform)}${head}`;
+        return `${filled}${normalStroke}${profileMarkup}${arrowMarkup}${pathTextMarkup(node, defs, transform)}${head}`;
       }
       const anchorStroke = node.strokes?.[0];
       const anchorPoints = node.pathAnchors ?? [];

@@ -109,6 +109,18 @@ function validateStroke(value: unknown): boolean {
     if (!isRecord(widths)) return false;
     if (!['top', 'right', 'bottom', 'left'].every((side) => isFiniteNumber(widths[side]) && Number(widths[side]) >= 0 && Number(widths[side]) <= 100000)) return false;
   }
+  if (value.widthProfile !== undefined) {
+    const profile = value.widthProfile;
+    if (!Array.isArray(profile) || profile.length < 2 || profile.length > 16) return false;
+    let lastAt = -1;
+    for (const stop of profile) {
+      if (!isRecord(stop)) return false;
+      if (!isFiniteNumber(stop.at) || Number(stop.at) < 0 || Number(stop.at) > 1) return false;
+      if (!isFiniteNumber(stop.ratio) || Number(stop.ratio) < 0 || Number(stop.ratio) > 8) return false;
+      if (Number(stop.at) < lastAt) return false;
+      lastAt = Number(stop.at);
+    }
+  }
   return true;
 }
 

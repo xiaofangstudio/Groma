@@ -1,7 +1,8 @@
-import type { FrameStatus, GromaDoc, Page, Rect, SceneNode } from '../core/types';
+import type { FrameStatus, GromaDoc, Page, PathContour, Rect, SceneNode } from '../core/types';
 import { fillStack, isPaintVisible } from '../core/fills';
 import { absoluteRect, rotationPivot, selectionBounds } from '../core/geometry';
 import { arrowPathData, strokeArrowPoints } from '../core/strokeArrows';
+import { variableStrokePathData } from '../core/strokeProfile';
 import { nodePathContours, penPathData, roundedBooleanContourPathData, roundedContourPathData } from '../core/pen';
 import { booleanRectShape, nodeWorldRings } from '../core/boolean';
 import { maskIndexForParent, maskNeedsPixels, maskRenderType } from '../core/mask';
@@ -462,6 +463,18 @@ function paintStroke(ctx: CanvasRenderingContext2D, node: SceneNode): boolean {
     ctx.setLineDash(stroke.dash);
     ctx.lineDashOffset = stroke.dashOffset ?? 0;
   }
+  return true;
+}
+
+/** 可变宽描边：用填充轮廓代替 stroke，虚线/内外对齐仍回退普通描边。 */
+function paintProfileStroke(ctx: CanvasRenderingContext2D, node: SceneNode, contours: PathContour[]): boolean {
+  const stroke = node.strokes?.[0];
+  if (!stroke || stroke.width <= 0 || stroke.opacity <= 0) return false;
+  const data = variableStrokePathData(contours, stroke);
+  if (!data) return false;
+  ctx.globalAlpha *= stroke.opacity;
+  ctx.fillStyle = stroke.color;
+  ctx.fill(new Path2D(data), node.fillRule ?? 'nonzero');
   return true;
 }
 
@@ -1129,7 +1142,7 @@ function drawVectorPath(
           ctx.fill(path, node.fillRule ?? 'nonzero');
         });
       }
-      if (paintStroke(ctx, node)) ctx.stroke(path);
+      if (!paintProfileStroke(ctx, node, contours) && paintStroke(ctx, node)) ctx.stroke(path);
       drawVectorPathText(ctx, node);
       ctx.restore();
       return;
@@ -1156,9 +1169,10 @@ function drawVectorPath(
         });
       }
     }
-    if (paintStroke(ctx, node) && allData) {
+    const profilePainted = paintProfileStroke(ctx, node, contours);
+    if (profilePainted || (paintStroke(ctx, node) && allData)) {
       const stroke = node.strokes?.[0];
-      ctx.stroke(new Path2D(allData));
+      if (!profilePainted) ctx.stroke(new Path2D(allData));
       if (stroke && (stroke.startArrow || stroke.endArrow)) {
         ctx.fillStyle = stroke.color;
         ctx.globalAlpha = node.opacity * (stroke.opacity ?? 1);
@@ -1788,7 +1802,7 @@ function materialTraceShape(ctx: CanvasRenderingContext2D, node: SceneNode, x: n
     }
     const pivot = rotationPivot(node);
     ctx.save();
-    ctx.translate(x, y);
+    ctx.translate(x + w * pivot.x, y + h * pivot.y);
     ctx.scale(node.w / sourceW, node.h / sourceH);
     ctx.translate(-pivot.x * sourceW, -pivot.y * sourceH);
     ctx.fill(new Path2D(data || fallback), node.fillRule ?? 'nonzero');

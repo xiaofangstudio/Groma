@@ -56,8 +56,8 @@ export interface SvgImport {
 }
 
 type Matrix = [number, number, number, number, number, number];
-type Point = { x: number; y: number };
-type PathCommand = { cmd: 'M' | 'L' | 'C' | 'Q' | 'Z'; points: Point[] };
+export type Point = { x: number; y: number };
+export type PathCommand = { cmd: 'M' | 'L' | 'C' | 'Q' | 'Z'; points: Point[] };
 
 interface Style {
   fill: string | null;
@@ -451,7 +451,7 @@ export function svgArcToCubics(
   return curves;
 }
 
-function parsePathData(d: string, warnings: string[]): { commands: PathCommand[]; bbox: BBox } {
+export function parsePathData(d: string, warnings: string[]): { commands: PathCommand[]; bbox: BBox } {
   const tokens = tokenizePath(d);
   const commands: PathCommand[] = [];
   let i = 0;

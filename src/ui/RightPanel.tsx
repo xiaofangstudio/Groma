@@ -3,7 +3,7 @@ import { editor, useEditor } from '../state/editor';
 import { getAssetDataUrl, getImageProjectId, importImageAsset } from '../io/images';
 import { exportTextFile, loadProject, openUrl } from '../io/project';
 import { styleTokensCss, styleTokensJson } from '../io/tokens';
-import type { AutoLayout, BlendMode, CodeConnect, ComponentProperty, Constraints, Effect, GromaDoc, OverlaySettings, LayoutAlign, LayoutGrid, LayoutJustify, Paint, PaintStop, SceneNode, StrokeAlign, StrokeCap, StrokeJoin, StyleKind } from '../core/types';
+import type { AutoLayout, BlendMode, CodeConnect, ComponentProperty, Constraints, Effect, GromaDoc, OverlaySettings, LayoutAlign, LayoutGrid, LayoutJustify, Paint, PaintStop, SceneNode, StrokeAlign, StrokeCap, StrokeJoin, StrokeWidthStop, StyleKind } from '../core/types';
 import { defaultAutoLayout, supportsAutoLayout } from '../core/autoLayout';
 import { nextLayoutGrid } from '../core/layoutGrid';
 import { defaultOverlaySettings, overlayBackgrounds, overlayDestinationIds, overlayPositions, prototypeActionLabels } from '../core/overlay';
@@ -43,6 +43,7 @@ import {
 } from '../core/paint';
 import { isPatternPaint, PATTERN_KINDS, toPatternPaint } from '../core/pattern';
 import { dashForKind, dashKind, formatDash, parseDashInput, type DashKind } from '../core/stroke';
+import { WIDTH_PROFILE_PRESETS, widthProfilePreset } from '../core/strokeProfile';
 import { strokeSideWidth, strokeSideWidthsOf, strokeSidesOf, STROKE_SIDES } from '../core/strokeSides';
 import { countSharedPenVertices } from '../core/pen';
 import { maskEligibility, maskNeedsPixels, maskRenderType } from '../core/mask';
@@ -5537,7 +5538,11 @@ function ShapeInspector({ node }: { node: SceneNode }) {
   const showSideWidths = sideWidthsOpen || sideWidthsCustom;
   const isText = node.type === 'text';
   const isRect = node.type === 'rect';
-  const isPen = node.type === 'path' && ((node.pathContours?.length ?? 0) > 0 || (node.pathAnchors?.length ?? 0) > 0);
+  const isPen =
+    node.type === 'path' &&
+    ((node.pathContours?.length ?? 0) > 0 ||
+      (node.pathAnchors?.length ?? 0) > 0 ||
+      (Boolean(node.pathData) && !node.shapeKind));
   const penContours = node.pathContours?.length
     ? node.pathContours
     : node.pathAnchors?.length
@@ -5702,23 +5707,38 @@ function ShapeInspector({ node }: { node: SceneNode }) {
       {isPen && (
         <section className="ins-section">
           <h3 className="ins-title">{node.name.startsWith('铅笔') ? '铅笔路径' : '钢笔路径'}</h3>
-          <Row label="轮廓" value={`${penContours.length} 条`} />
-          <Row label="锚点" value={`${penAnchorTotal} 个`} />
-          <Row label="路径" value={penPathState} />
-          {penContours.length > 1 && (
-            <Row
-              label="当前轮廓"
-              value={
-                penSelection?.nodeId === node.id
-                  ? `第 ${penSelection.contour + 1} / ${penContours.length} 条`
-                  : '未选锚点'
-              }
-            />
-          )}
-          {penSharedTotal > 0 && <Row label="共享顶点" value={`${penSharedTotal} 个`} />}
-          <p className="ins-note">拖动锚点与手柄可改形；双击锚点切角/平滑；点线段加点，选中锚点 Delete 删除；Ctrl+Delete 删除整条轮廓；Alt + 点锚点起分支，Alt + 点空白追加轮廓。</p>
-          {penContours.length > 0 && (
+          {penContours.length === 0 ? (
             <>
+              <p className="ins-note">当前是只有 pathData 的导入路径，还没有可拖动锚点。转换后可继续改形、铺路径文字和加分支。</p>
+              <button
+                type="button"
+                className="wide-action is-add"
+                disabled={node.locked}
+                onClick={() => {
+                  const result = editor.makePathEditable(node.id);
+                  window.dispatchEvent(new CustomEvent('groma:toast', { detail: result.message }));
+                }}
+              >
+                转为可编辑锚点
+              </button>
+            </>
+          ) : (
+            <>
+              <Row label="轮廓" value={`${penContours.length} 条`} />
+              <Row label="锚点" value={`${penAnchorTotal} 个`} />
+              <Row label="路径" value={penPathState} />
+              {penContours.length > 1 && (
+                <Row
+                  label="当前轮廓"
+                  value={
+                    penSelection?.nodeId === node.id
+                      ? `第 ${penSelection.contour + 1} / ${penContours.length} 条`
+                      : '未选锚点'
+                  }
+                />
+              )}
+              {penSharedTotal > 0 && <Row label="共享顶点" value={`${penSharedTotal} 个`} />}
+              <p className="ins-note">拖动锚点与手柄可改形；双击锚点切角/平滑；点线段加点，选中锚点 Delete 删除；Ctrl+Delete 删除整条轮廓；Alt + 点锚点起分支，Alt + 点空白追加轮廓。</p>
               <h3 className="ins-title">路径文字</h3>
               <LineField
                 label="文字"
@@ -6190,6 +6210,33 @@ function ShapeInspector({ node }: { node: SceneNode }) {
                 }}
               />
             </div>
+            {(node.type === 'path' || node.type === 'boolean') && node.pathContours?.length ? (
+              <div className="text-fit-row" title="沿路径弧长改变描边宽度的倍率；虚线或内外对齐时回退等宽描边">
+                <span>宽度轮廓</span>
+                {WIDTH_PROFILE_PRESETS.map((preset) => {
+                  const active = widthProfilePreset(stroke.widthProfile) === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      className={active ? 'is-on' : ''}
+                      aria-pressed={active}
+                      disabled={node.locked}
+                      title={preset.stops ? `${preset.label}：沿路径收放描边宽度` : '恢复等宽描边'}
+                      onClick={() =>
+                        patchStroke({
+                          widthProfile: preset.stops
+                            ? preset.stops.map((stop): StrokeWidthStop => ({ at: stop.at, ratio: stop.ratio }))
+                            : undefined,
+                        })
+                      }
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
             <div className="stroke-controls">
               {strokeDash === 'custom' && (
                 <div className="stroke-dash-custom">

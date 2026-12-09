@@ -18,6 +18,7 @@ import { importedStyleName } from '../core/styleLibrary';
 import { clampScale, fitRect, zoomAt, type Viewport } from '../core/viewport';
 import type { ProjectUiState } from './project-ui';
 import type { ImportedNode, SvgImport } from '../io/importSvg';
+import { pathDataToContours } from '../io/pathEditable';
 import { alignDeltas, alignToAreaDeltas, alignToParentDeltas, distributeDeltas, distributeGapDeltas, type AlignMode, type DistributeMode } from '../core/align';
 import { buildLayerNames, matchLayerName } from '../core/rename';
 import { collectTextReplacements, textReplacePatch } from '../core/textReplace';
@@ -2284,6 +2285,39 @@ export const editor = {
       };
     });
     return changed;
+  },
+
+  /**
+   * 把只有 pathData 的导入路径转成可编辑锚点，之后能改锚点、铺路径文字、加共享顶点分支。
+   * 已经有多轮廓的节点不重复转换，避免覆盖用户的锚点编辑。
+   */
+  makePathEditable(id: string): { ok: boolean; message: string } {
+    const node = getState().doc.nodes[id];
+    if (!node || (node.type !== 'path' && node.type !== 'boolean') || node.locked) {
+      return { ok: false, message: '当前图层不是可编辑路径' };
+    }
+    if (node.pathContours?.length || node.pathAnchors?.length) {
+      return { ok: false, message: '这条路径已有锚点，不重复转换' };
+    }
+    if (!node.pathData) return { ok: false, message: '路径缺少 pathData' };
+    const parsed = pathDataToContours(node.pathData);
+    if (parsed.contours.length === 0) {
+      return { ok: false, message: parsed.warnings[0] ?? '没有解析出可用锚点' };
+    }
+    const first = parsed.contours[0];
+    this.applyPatch(id, {
+      pathContours: parsed.contours,
+      pathAnchors: first.anchors,
+      pathClosed: first.closed,
+      pathW: node.pathW ?? node.w,
+      pathH: node.pathH ?? node.h,
+      shapeKind: undefined,
+    } as NodePatch);
+    const warning = parsed.warnings.length > 0 ? `；${parsed.warnings[0]}` : '';
+    return {
+      ok: true,
+      message: `已转为 ${parsed.contours.length} 条轮廓、${parsed.contours.reduce((sum, contour) => sum + contour.anchors.length, 0)} 个锚点${warning}`,
+    };
   },
 
   /**

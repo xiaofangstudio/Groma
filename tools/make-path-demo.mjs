@@ -110,6 +110,31 @@ network.pathData = [penPathData(main, false), penPathData(up, false), penPathDat
 network.fills = [];
 network.strokes = [{ color: '#1E3A5F', opacity: 1, width: 3, align: 'center', cap: 'round', join: 'round', dash: [], startArrow: false, endArrow: false }];
 
+const imported = base('path-imported', 'path', '导入路径', 980, 700, 380, 90);
+imported.pathW = 380;
+imported.pathH = 90;
+imported.pathData = 'M 0 70 C 40 0 120 0 170 45 C 220 90 300 90 380 20';
+imported.fills = [];
+imported.strokes = [{ color: '#8A5A17', opacity: 1, width: 2.5, align: 'center', cap: 'round', join: 'round', dash: [], startArrow: false, endArrow: false }];
+
+const profile = base('path-profile', 'path', '可变宽描边', 980, 820, 320, 48);
+profile.pathW = 320;
+profile.pathH = 48;
+const profileAnchors = [
+  anchor(0, 24, 0, 24, 40, 2),
+  anchor(110, 24, 80, 2, 140, 46),
+  anchor(210, 24, 180, 46, 240, 2),
+  anchor(320, 24, 280, 2, 320, 24),
+];
+profile.pathContours = [{ anchors: profileAnchors, closed: false }];
+profile.pathData = penPathData(profileAnchors, false);
+profile.fills = [];
+profile.strokes = [{
+  color: '#8A5A17', opacity: 1, width: 16, align: 'center', cap: 'butt', join: 'round', dash: [],
+  startArrow: false, endArrow: false,
+  widthProfile: [{ at: 0, ratio: 0.12 }, { at: 0.5, ratio: 1 }, { at: 1, ratio: 0.12 }],
+}];
+
 const title = base('text-title', 'text', '标题', 150, 74, 900, 54);
 Object.assign(title, {
   text: 'Path Kernel · 路径网络 / 路径文字 / 任意形状材质',
@@ -148,7 +173,7 @@ const rootNode = {
   clipContent: false, fills: [], cornerRadius: 0,
 };
 
-frame.children = ['bg-1', 'bg-2', 'bg-3', 'path-glass', 'text-title', 'text-glass', 'path-text', 'text-path-caption', 'path-network', 'text-network'];
+frame.children = ['bg-1', 'bg-2', 'bg-3', 'path-glass', 'text-title', 'text-glass', 'path-text', 'text-path-caption', 'path-network', 'text-network', 'path-imported', 'path-profile'];
 const nodes = {
   'root-1': rootNode,
   'frame-1': frame,
@@ -158,6 +183,8 @@ const nodes = {
   'path-glass': wave,
   'path-text': pathText,
   'path-network': network,
+  'path-imported': imported,
+  'path-profile': profile,
   'text-title': title,
   'text-glass': captionGlass,
   'text-path-caption': captionText,

@@ -104,6 +104,14 @@ export interface Stroke {
   startArrow?: boolean;
   /** 开放路径终点的三角箭头。 */
   endArrow?: boolean;
+  /** 可变宽描边：沿轮廓弧长的宽度倍率；至少两个 stop，0–1 归一化。 */
+  widthProfile?: StrokeWidthStop[];
+}
+
+/** 可变宽描边的控制点：ratio 相对基础 width 的倍数。 */
+export interface StrokeWidthStop {
+  at: number;
+  ratio: number;
 }
 
 /** 逐边描边线宽，顺序与 StrokeSides 一致。 */

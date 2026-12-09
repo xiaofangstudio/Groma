@@ -2014,6 +2014,12 @@ body.is-scrubbing-number {
   background: var(--bg-hover);
 }
 
+.text-fit-row button.is-on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg-panel));
+  color: var(--accent);
+}
+
 .text-fit-row button:disabled {
   opacity: 0.45;
   cursor: not-allowed;
