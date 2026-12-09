@@ -13,6 +13,7 @@ import {
   penPathData,
   removePenAnchor,
   removePenVertex,
+  reversePenContour,
   roundedBooleanContourPathData,
   roundedContourPathData,
   syncSharedPenVertex,
@@ -344,4 +345,19 @@ describe('布尔结果圆角', () => {
     expect(roundedBooleanContourPathData(anchors, true, 200)).toBe(roundedBooleanContourPathData(anchors, true, 30));
   });
 
+});
+
+describe('reversePenContour', () => {
+  it('倒序锚点并交换入/出手柄', () => {
+    const reversed = reversePenContour({
+      closed: true,
+      anchors: [
+        { x: 0, y: 0, inX: 1, inY: 2, outX: 3, outY: 4 },
+        { x: 10, y: 0, inX: 5, inY: 6, outX: 7, outY: 8 },
+      ],
+    });
+    expect(reversed.closed).toBe(true);
+    expect(reversed.anchors.map((anchor) => anchor.x)).toEqual([10, 0]);
+    expect(reversed.anchors[0]).toMatchObject({ inX: 7, inY: 8, outX: 5, outY: 6 });
+  });
 });

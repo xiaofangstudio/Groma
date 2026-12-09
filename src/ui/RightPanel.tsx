@@ -45,7 +45,7 @@ import { isPatternPaint, PATTERN_KINDS, toPatternPaint } from '../core/pattern';
 import { dashForKind, dashKind, formatDash, parseDashInput, type DashKind } from '../core/stroke';
 import { WIDTH_PROFILE_PRESETS, widthProfilePreset } from '../core/strokeProfile';
 import { strokeSideWidth, strokeSideWidthsOf, strokeSidesOf, STROKE_SIDES } from '../core/strokeSides';
-import { countSharedPenVertices } from '../core/pen';
+import { countSharedPenVertices, reversePenContour } from '../core/pen';
 import { maskEligibility, maskNeedsPixels, maskRenderType } from '../core/mask';
 import { cropPercent, imageCropOf, isFullImageCrop } from '../core/image';
 import { usePenAnchorSelection } from '../state/pen-selection';
@@ -5552,7 +5552,7 @@ function ShapeInspector({ node }: { node: SceneNode }) {
   const penPathState =
     penContours.length > 1
       ? `${penClosed} 闭合 / ${penContours.length - penClosed} 开放`
-      : node.pathClosed
+      : penClosed === 1
         ? '闭合'
         : '开放';
   const penAnchorTotal = penContours.reduce((sum, contour) => sum + contour.anchors.length, 0);
@@ -5738,6 +5738,47 @@ function ShapeInspector({ node }: { node: SceneNode }) {
                 />
               )}
               {penSharedTotal > 0 && <Row label="共享顶点" value={`${penSharedTotal} 个`} />}
+              <div className="pen-contour-list">
+                {penContours.map((contour, index) => (
+                  <div className="pen-contour-row" key={`${index}-${contour.anchors.length}-${contour.closed}`}>
+                    <span className="pen-contour-index">轮廓 {index + 1}</span>
+                    <span className="pen-contour-meta">
+                      {contour.closed ? '闭合' : '开放'} · {contour.anchors.length} 点
+                    </span>
+                    <button
+                      type="button"
+                      className="pen-contour-action"
+                      disabled={node.locked || contour.anchors.length < 2}
+                      title="反转这条轮廓的走向，并交换入/出手柄"
+                      onClick={() =>
+                        editor.setPathContours(node.id, penContours.map((item, i) => (i === index ? reversePenContour(item) : item)))
+                      }
+                    >
+                      反转
+                    </button>
+                    <button
+                      type="button"
+                      className="pen-contour-action"
+                      disabled={node.locked || contour.anchors.length < 3}
+                      title={contour.closed ? '打开这条轮廓' : '闭合这条轮廓'}
+                      onClick={() =>
+                        editor.setPathContours(node.id, penContours.map((item, i) => (i === index ? { ...item, closed: !item.closed } : item)))
+                      }
+                    >
+                      {contour.closed ? '打开' : '闭合'}
+                    </button>
+                    <button
+                      type="button"
+                      className="pen-contour-action is-danger"
+                      disabled={node.locked || penContours.length <= 1}
+                      title="删除这条轮廓"
+                      onClick={() => editor.setPathContours(node.id, penContours.filter((_, i) => i !== index))}
+                    >
+                      删除
+                    </button>
+                  </div>
+                ))}
+              </div>
               <p className="ins-note">拖动锚点与手柄可改形；双击锚点切角/平滑；点线段加点，选中锚点 Delete 删除；Ctrl+Delete 删除整条轮廓；Alt + 点锚点起分支，Alt + 点空白追加轮廓。</p>
               <h3 className="ins-title">路径文字</h3>
               <LineField

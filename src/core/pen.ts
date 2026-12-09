@@ -254,6 +254,20 @@ export function removePenVertex(
 }
 
 /** 统计被多条轮廓引用的共享顶点数，用于右栏只读反馈。 */
+/** 反转一条轮廓的走向：锚点倒序，并交换每个锚点的入/出手柄。 */
+export function reversePenContour(contour: PenContour): PenContour {
+  return {
+    closed: contour.closed,
+    anchors: [...contour.anchors].reverse().map((anchor) => ({
+      ...anchor,
+      inX: anchor.outX,
+      inY: anchor.outY,
+      outX: anchor.inX,
+      outY: anchor.inY,
+    })),
+  };
+}
+
 export function countSharedPenVertices(contours: PenContour[]): number {
   const counts = new Map<string, number>();
   for (const contour of contours) {

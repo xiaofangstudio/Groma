@@ -10916,3 +10916,63 @@ select:focus-visible {
   font-size: var(--fs-10);
   pointer-events: none;
 }
+
+/* 矢量网络：多轮廓列表 */
+.pen-contour-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 6px 0 2px;
+}
+
+.pen-contour-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  padding: 3px 6px;
+  border: 1px solid var(--line-soft);
+  border-radius: 5px;
+  background: var(--bg-panel);
+  font-size: var(--fs-11);
+}
+
+.pen-contour-index {
+  flex: 0 0 auto;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.pen-contour-meta {
+  flex: 1 1 auto;
+  color: var(--ink-dim);
+  font-size: var(--fs-10);
+  font-variant-numeric: tabular-nums;
+}
+
+.pen-contour-action {
+  flex: 0 0 auto;
+  height: 22px;
+  padding: 0 7px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink-dim);
+  font-size: var(--fs-10);
+  cursor: pointer;
+}
+
+.pen-contour-action:hover:not(:disabled) {
+  border-color: var(--brand);
+  color: var(--ink);
+}
+
+.pen-contour-action.is-danger:hover:not(:disabled) {
+  border-color: #C05252;
+  color: #C05252;
+}
+
+.pen-contour-action:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
