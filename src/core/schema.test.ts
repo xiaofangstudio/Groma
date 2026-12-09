@@ -685,6 +685,40 @@ describe('场景校验', () => {
     expect(firstError(doc)).toContain('arrowHeadData');
   });
 
+  it('接受路径文字参数并拒绝非法对齐与字号', () => {
+    const doc = brokenDoc();
+    const root = doc.nodes[doc.pages[0].rootId];
+    const source = doc.nodes[root.children[0]];
+    const path: SceneNode = {
+      ...source,
+      id: 'path-text-x',
+      type: 'path',
+      name: '路径文字',
+      parentId: root.id,
+      children: [],
+      pathData: 'M 0 0 C 80 90 160 90 240 0',
+      pathText: '沿路径排字',
+      pathTextFontSize: 30,
+      pathTextOffset: 12,
+      pathTextAlign: 'center',
+      pathTextSide: 'right',
+      pathTextSpacing: 2,
+      fills: [{ type: 'solid', color: '#221C00', opacity: 1 }],
+    };
+    root.children = [...root.children, 'path-text-x'];
+    doc.nodes['path-text-x'] = path;
+    expect(firstError(doc)).toBe('');
+
+    path.pathTextAlign = 'middle' as never;
+    expect(firstError(doc)).toContain('pathTextAlign');
+    path.pathTextAlign = 'center';
+    path.pathTextFontSize = 0;
+    expect(firstError(doc)).toContain('pathTextFontSize');
+    path.pathTextFontSize = 30;
+    path.pathTextSpacing = 4096;
+    expect(firstError(doc)).toContain('pathTextSpacing');
+  });
+
   it('拒绝保留键与孤儿节点', () => {
     const doc = brokenDoc();
     const root = doc.nodes[doc.pages[0].rootId];

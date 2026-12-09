@@ -3,6 +3,7 @@ import { fillStack } from '../core/fills';
 import { patternGeometry } from '../core/pattern';
 import { absoluteRect, rotationPivot } from '../core/geometry';
 import { nodePathContours, penPathData, roundedBooleanContourPathData, roundedContourPathData } from '../core/pen';
+import { contourPolyline } from '../core/pathText';
 import { arrowPathData, strokeArrowPoints } from '../core/strokeArrows';
 import { booleanRectShape, nodeWorldRings } from '../core/boolean';
 import { maskIndexForParent, maskRenderType } from '../core/mask';
@@ -137,6 +138,41 @@ function strokeAttrs(node: SceneNode): string {
   const dashOffset =
     stroke.dash.length > 0 && stroke.dashOffset ? ` stroke-dashoffset="${n(stroke.dashOffset)}"` : '';
   return ` stroke="${esc(stroke.color)}" stroke-opacity="${n(stroke.opacity)}" stroke-width="${n(stroke.width)}" stroke-linecap="${stroke.cap}" stroke-linejoin="${stroke.join}"${dash}${dashOffset}`;
+}
+
+/** 路径文字导出为真实 SVG textPath；字形由浏览器沿路径排布，和画布共享同一条 d。 */
+function pathTextMarkup(node: SceneNode, defs: Defs, transform: string): string {
+  if (!node.pathText) return '';
+  const contours = nodePathContours(node);
+  if (contours.length === 0) return '';
+  let best = contours[0];
+  let bestLength = 0;
+  for (const contour of contours) {
+    const route = contourPolyline(contour);
+    if (route.total > bestLength) {
+      bestLength = route.total;
+      best = contour;
+    }
+  }
+  if (bestLength <= 0) return '';
+  const data = penPathData(best.anchors, best.closed);
+  if (!data) return '';
+  defs.seq += 1;
+  const id = `groma-path-text-${defs.seq}`;
+  defs.items.push(`<path id="${id}" d="${esc(data)}" />`);
+  const fill = fillOf(node);
+  const fillAttrs = fill ? paintAttrs(fill, defs) : `fill="${esc(node.strokes?.[0]?.color ?? '#E7DFCC')}"`;
+  const fontSize = Math.max(1, node.pathTextFontSize ?? 32);
+  const align = node.pathTextAlign ?? 'start';
+  const offset = node.pathTextOffset ?? 0;
+  const start =
+    align === 'center' ? bestLength / 2 + offset : align === 'end' ? bestLength + offset : offset;
+  const anchor = align === 'center' ? 'middle' : align === 'end' ? 'end' : 'start';
+  const side = node.pathTextSide === 'right' ? 1 : -1;
+  const dy = side * fontSize * 0.56;
+  const family = node.fontFamily ?? '"Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif';
+  const spacing = node.pathTextSpacing ? ` letter-spacing="${n(node.pathTextSpacing)}"` : '';
+  return `<text transform="${transform}" ${fillAttrs} font-family="${esc(family)}" font-size="${n(fontSize)}" font-weight="${n(node.fontWeight ?? 500)}"${node.italic ? ' font-style="italic"' : ''}${spacing}><textPath href="#${id}" startOffset="${n(Math.min(bestLength, Math.max(0, start)))}" text-anchor="${anchor}" dy="${n(dy)}">${esc(node.pathText)}</textPath></text>`;
 }
 
 function rectAttrs(x: number, y: number, w: number, h: number, radius: number): string {
@@ -617,7 +653,7 @@ function emitNode(
                 })
                 .join('')
             : '';
-        return `${filled}${strokeClosed}${open}${arrowMarkup}${head}`;
+        return `${filled}${strokeClosed}${open}${arrowMarkup}${pathTextMarkup(node, defs, transform)}${head}`;
       }
       const anchorStroke = node.strokes?.[0];
       const anchorPoints = node.pathAnchors ?? [];
@@ -637,14 +673,14 @@ function emitNode(
         ? imageFillMarkup(doc, node, defs, sourceW, sourceH, `<path d="${esc(node.pathData)}" fill-rule="${node.fillRule ?? 'nonzero'}" />`)
         : null;
       if (imageBody) {
-        return `<g transform="${transform}">${imageBody}<path d="${esc(node.pathData)}" fill="none"${strokeAttrs(node)} /></g>${anchorArrowMarkup}${head}`;
+        return `<g transform="${transform}">${imageBody}<path d="${esc(node.pathData)}" fill="none"${strokeAttrs(node)} /></g>${anchorArrowMarkup}${pathTextMarkup(node, defs, transform)}${head}`;
       }
       return `${paintStack(
         node,
         defs,
         (attrs) => `<path d="${esc(node.pathData ?? '')}" transform="${transform}" fill-rule="${node.fillRule ?? 'nonzero'}" ${attrs} />`,
         false,
-      )}${strokeAttrs(node) ? `<path d="${esc(node.pathData)}" transform="${transform}" fill="none"${strokeAttrs(node)} />` : ''}${anchorArrowMarkup}${head}`;
+      )}${strokeAttrs(node) ? `<path d="${esc(node.pathData)}" transform="${transform}" fill="none"${strokeAttrs(node)} />` : ''}${anchorArrowMarkup}${pathTextMarkup(node, defs, transform)}${head}`;
     }
     if (node.type === 'image') {
       const asset = node.assetId ? doc.assets?.[node.assetId] : undefined;

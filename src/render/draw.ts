@@ -24,6 +24,7 @@ import { childStackIndices } from '../core/autoLayout';
 import { alignedEllipseBox, alignedStrokeBox } from '../core/strokeGeometry';
 import { canHaveStrokeSides, isPartialStroke, STROKE_SIDES, strokeSideInset, strokeSidesOf, strokeSideSegments, strokeSideWidth, type StrokeSide } from '../core/strokeSides';
 import { layoutText, listPrefix, renderLines, textFontSize, textMeasure, verticalTrimInset } from '../core/textLayout';
+import { pathTextPlacements, pathTextRoute } from '../core/pathText';
 import { ellipseArcOf, isFullEllipse, traceEllipseArc } from '../core/ellipseArc';
 import { multiResizeEligible } from '../core/selectionResize';
 
@@ -1050,6 +1051,47 @@ function drawShape(
   ctx.restore();
 }
 
+/**
+ * 路径文字：在节点局部坐标里逐字铺排，沿最长轮廓的切线旋转。
+ * 字体尺寸和偏移都用节点局部单位，缩放画布时随节点一起缩放。
+ */
+function drawVectorPathText(ctx: CanvasRenderingContext2D, node: SceneNode) {
+  const text = node.pathText;
+  if (!text) return;
+  const contours = nodePathContours(node);
+  if (contours.length === 0) return;
+  const route = pathTextRoute(contours);
+  if (route.total <= 0) return;
+  const fontSize = Math.max(1, node.pathTextFontSize ?? 32);
+  const family = node.fontFamily ?? '"Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif';
+  ctx.save();
+  ctx.font = `${node.italic ? 'italic ' : ''}${node.fontWeight ?? 500} ${fontSize}px ${family}`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  const measure = (char: string) => ctx.measureText(char).width;
+  const placements = pathTextPlacements(text, route, {
+    measure,
+    spacing: node.pathTextSpacing ?? 0,
+    offset: node.pathTextOffset ?? 0,
+    align: node.pathTextAlign ?? 'start',
+  });
+  const paint = node.fills?.find((item) => isPaintVisible(item));
+  if (paint) setFillStyle(ctx, paint, { x: 0, y: 0, scale: 1 });
+  else ctx.fillStyle = node.strokes?.[0]?.color ?? '#E7DFCC';
+  const side = node.pathTextSide === 'right' ? 1 : -1;
+  for (const glyph of placements) {
+    const normal = side * fontSize * 0.56;
+    const nx = -Math.sin(glyph.angle) * normal;
+    const ny = Math.cos(glyph.angle) * normal;
+    ctx.save();
+    ctx.translate(glyph.x + nx, glyph.y + ny);
+    ctx.rotate(glyph.angle);
+    ctx.fillText(glyph.char, -glyph.advance / 2, 0);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
 function drawVectorPath(
   ctx: CanvasRenderingContext2D,
   doc: GromaDoc,
@@ -1088,6 +1130,7 @@ function drawVectorPath(
         });
       }
       if (paintStroke(ctx, node)) ctx.stroke(path);
+      drawVectorPathText(ctx, node);
       ctx.restore();
       return;
     }
@@ -1135,6 +1178,7 @@ function drawVectorPath(
         ctx.fill(new Path2D(head));
       }
     }
+    drawVectorPathText(ctx, node);
     ctx.restore();
     return;
   }
@@ -1165,6 +1209,7 @@ function drawVectorPath(
       ctx.fill(new Path2D(head));
     }
   }
+  drawVectorPathText(ctx, node);
   ctx.restore();
 }
 
@@ -1723,6 +1768,31 @@ function drawNodeWithEffects(
 function materialTraceShape(ctx: CanvasRenderingContext2D, node: SceneNode, x: number, y: number, w: number, h: number, scale: number) {
   if (node.type === 'ellipse') {
     traceEllipseArc(ctx, x + w / 2, y + h / 2, w / 2, h / 2, ellipseArcOf(node));
+    return;
+  }
+  if (node.type === 'path' || node.type === 'boolean') {
+    if (booleanRectShape(node)) {
+      nodeRoundRect(ctx, node, x, y, w, h, scale);
+      return;
+    }
+    const sourceW = Math.max(0.01, node.pathW ?? node.w);
+    const sourceH = Math.max(0.01, node.pathH ?? node.h);
+    const contours = nodePathContours(node);
+    const closed = contours.filter((contour) => contour.closed && contour.anchors.length >= 3);
+    const data = closed.map((contour) => penPathData(contour.anchors, true)).filter(Boolean).join(' ');
+    const fallback = closed.length === 0 && node.pathData ? node.pathData : '';
+    if (!data && !fallback) {
+      // 开放路径没有可填充面积，退回包围盒，避免材质整块消失。
+      nodeRoundRect(ctx, node, x, y, w, h, scale);
+      return;
+    }
+    const pivot = rotationPivot(node);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(node.w / sourceW, node.h / sourceH);
+    ctx.translate(-pivot.x * sourceW, -pivot.y * sourceH);
+    ctx.fill(new Path2D(data || fallback), node.fillRule ?? 'nonzero');
+    ctx.restore();
     return;
   }
   nodeRoundRect(ctx, node, x, y, w, h, scale);

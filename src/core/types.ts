@@ -611,6 +611,18 @@ export interface SceneNode {
   pathClosed?: boolean;
   /** 复合矢量路径的全部轮廓；缺省时按 pathAnchors/pathClosed 视为单轮廓。 */
   pathContours?: PathContour[];
+  /** 路径文字：沿最长轮廓铺排的文本；空字符串表示关闭。 */
+  pathText?: string;
+  /** 路径文字字号，单位与路径局部坐标一致；缺省 32。 */
+  pathTextFontSize?: number;
+  /** 路径文字起点偏移，单位路径局部坐标；缺省 0。 */
+  pathTextOffset?: number;
+  /** 路径文字对齐：起点 / 居中 / 终点；缺省起点。 */
+  pathTextAlign?: 'start' | 'center' | 'end';
+  /** 路径文字在路径的哪一侧；缺省左侧（上方）。 */
+  pathTextSide?: 'left' | 'right';
+  /** 路径文字字距，单位路径局部坐标；缺省 0。 */
+  pathTextSpacing?: number;
   fillRule?: 'nonzero' | 'evenodd';
   /** 参数化形状：多边形/星形/箭头；pathData 仍为最终可渲染线身路径。 */
   shapeKind?: 'polygon' | 'star' | 'arrow';

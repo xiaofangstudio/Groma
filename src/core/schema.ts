@@ -1013,6 +1013,24 @@ function validateNode(node: SceneNode, key: string, assets: Record<string, Image
     if (node.fillRule !== undefined && node.fillRule !== 'nonzero' && node.fillRule !== 'evenodd') {
       issues.push(`路径节点 ${key} 的 fillRule 非法`);
     }
+    if (node.pathText !== undefined && typeof node.pathText !== 'string') {
+      issues.push(`路径节点 ${key} 的 pathText 必须是字符串`);
+    }
+    if (node.pathTextFontSize !== undefined && (!isFiniteNumber(node.pathTextFontSize) || node.pathTextFontSize < 1 || node.pathTextFontSize > 2048)) {
+      issues.push(`路径节点 ${key} 的 pathTextFontSize 必须在 1–2048`);
+    }
+    if (node.pathTextOffset !== undefined && !isFiniteNumber(node.pathTextOffset)) {
+      issues.push(`路径节点 ${key} 的 pathTextOffset 必须是有限数字`);
+    }
+    if (node.pathTextAlign !== undefined && node.pathTextAlign !== 'start' && node.pathTextAlign !== 'center' && node.pathTextAlign !== 'end') {
+      issues.push(`路径节点 ${key} 的 pathTextAlign 非法`);
+    }
+    if (node.pathTextSide !== undefined && node.pathTextSide !== 'left' && node.pathTextSide !== 'right') {
+      issues.push(`路径节点 ${key} 的 pathTextSide 非法`);
+    }
+    if (node.pathTextSpacing !== undefined && (!isFiniteNumber(node.pathTextSpacing) || Math.abs(node.pathTextSpacing) > 2048)) {
+      issues.push(`路径节点 ${key} 的 pathTextSpacing 必须在 -2048–2048`);
+    }
   }
   if (node.type === 'path') {
     if (node.shapeKind !== undefined && node.shapeKind !== 'polygon' && node.shapeKind !== 'star' && node.shapeKind !== 'arrow') {

@@ -5717,6 +5717,66 @@ function ShapeInspector({ node }: { node: SceneNode }) {
           )}
           {penSharedTotal > 0 && <Row label="共享顶点" value={`${penSharedTotal} 个`} />}
           <p className="ins-note">拖动锚点与手柄可改形；双击锚点切角/平滑；点线段加点，选中锚点 Delete 删除；Ctrl+Delete 删除整条轮廓；Alt + 点锚点起分支，Alt + 点空白追加轮廓。</p>
+          {penContours.length > 0 && (
+            <>
+              <h3 className="ins-title">路径文字</h3>
+              <LineField
+                label="文字"
+                value={node.pathText ?? ''}
+                placeholder="沿路径排字"
+                ariaLabel="路径文字"
+                disabled={node.locked}
+                onCommit={(text) => editor.applyPatch(node.id, { pathText: text || undefined })}
+              />
+              <div className="field-grid">
+                <NumField
+                  label="字号"
+                  value={node.pathTextFontSize ?? 32}
+                  min={1}
+                  max={2048}
+                  disabled={node.locked}
+                  onCommit={(n) => editor.applyPatch(node.id, { pathTextFontSize: n })}
+                />
+                <NumField
+                  label="偏移"
+                  value={node.pathTextOffset ?? 0}
+                  min={-10000}
+                  max={10000}
+                  disabled={node.locked}
+                  onCommit={(n) => editor.applyPatch(node.id, { pathTextOffset: n })}
+                />
+                <SelectField
+                  label="对齐"
+                  value={node.pathTextAlign ?? 'start'}
+                  disabled={node.locked}
+                  options={[
+                    { value: 'start', label: '起点' },
+                    { value: 'center', label: '居中' },
+                    { value: 'end', label: '终点' },
+                  ]}
+                  onChange={(value) => editor.applyPatch(node.id, { pathTextAlign: value as 'start' | 'center' | 'end' })}
+                />
+                <SelectField
+                  label="侧"
+                  value={node.pathTextSide ?? 'left'}
+                  disabled={node.locked}
+                  options={[
+                    { value: 'left', label: '左侧' },
+                    { value: 'right', label: '右侧' },
+                  ]}
+                  onChange={(value) => editor.applyPatch(node.id, { pathTextSide: value as 'left' | 'right' })}
+                />
+                <NumField
+                  label="字距"
+                  value={node.pathTextSpacing ?? 0}
+                  min={-2048}
+                  max={2048}
+                  disabled={node.locked}
+                  onCommit={(n) => editor.applyPatch(node.id, { pathTextSpacing: n })}
+                />
+              </div>
+            </>
+          )}
         </section>
       )}
 
