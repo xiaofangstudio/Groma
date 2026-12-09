@@ -31,9 +31,10 @@ import { multiResizeEligible } from '../core/selectionResize';
 
 export const RULER = 20;
 
-/** 总览缩放下，小于该屏幕像素的叶子细节已不可辨认，直接跳过。 */
+/** 低于该缩放时启用叶子细节裁剪，避免几百块画板的总览逐层铺细节。 */
 const OVERVIEW_LOD_SCALE = 0.5;
-const OVERVIEW_LOD_MIN_PIXEL = 4;
+const OVERVIEW_LOD_MIN_PIXEL = 3;
+/** 低于该缩放时总览不再画编辑装饰，只留内容。 */
 const OVERVIEW_CHROME_SCALE = 0.3;
 /** 低倍总览仍要看见画板里的色块：把每块画板压成一张小图，平移/缩放时只贴图。 */
 const OVERVIEW_BITMAP_SCALE = 0.5;
@@ -848,7 +849,7 @@ function drawFrame(
   }
   drawLayoutGrids(ctx, node, x, y, w, h, v, opts);
 
-  if (artboard && !opts.interactive && !opts.hideChrome && !opts.effectsLayer && !opts.overview && v.scale > 0.05) {
+  if (artboard && !opts.hideChrome && !opts.effectsLayer && !opts.overview && v.scale > 0.05) {
     ctx.globalAlpha = 1;
     ctx.font = '12px "Segoe UI", "Microsoft YaHei UI", sans-serif';
     ctx.fillStyle = '#6D685E';
@@ -1973,6 +1974,28 @@ function canvasBlend(mode: SceneNode['blendMode']): GlobalCompositeOperation | n
 const OUTLINE_COLOR = 'rgba(58, 53, 43, 0.55)';
 const ALL_SIDE_OFF: { top: boolean; right: boolean; bottom: boolean; left: boolean } = { top: false, right: false, bottom: false, left: false };
 
+function drawTextProxy(
+  ctx: CanvasRenderingContext2D,
+  node: SceneNode,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+) {
+  const fill = node.fills?.find((item) => item.visible !== false && item.type === 'solid');
+  ctx.save();
+  ctx.globalAlpha = node.opacity;
+  ctx.fillStyle = fill && fill.type === 'solid' ? fill.color : 'rgba(58, 53, 43, 0.62)';
+  const barH = Math.max(0.8, Math.min(2, h * 0.58));
+  const lines = h >= 5 ? Math.min(3, Math.max(1, Math.round(h / 3))) : 1;
+  const gap = lines > 1 ? Math.max(0.6, (h - barH) / (lines - 1)) : 0;
+  for (let i = 0; i < lines; i += 1) {
+    const width = i === lines - 1 && lines > 1 ? w * 0.64 : w;
+    ctx.fillRect(x, y + (i === 0 ? 0 : barH + gap * (i - 1)), Math.max(0.8, width), barH);
+  }
+  ctx.restore();
+}
+
 /**
  * 轮廓视图：不铺任何填充、图片与效果，只描 1px 边。
  * 画板/区块仍裁剪子层，文字与图片用外框表示，矢量直接描真实路径。
@@ -2102,9 +2125,23 @@ function drawNode(
     return;
   }
   const min = opts.minPixelSize;
-  if (min && node.type !== 'page' && node.type !== 'frame' && node.type !== 'section') {
-    const px = Math.max(node.w * v.scale, node.h * v.scale);
-    if (px > 0 && px < min) {
+  const pixelSize = Math.max(node.w * v.scale, node.h * v.scale);
+  if (min !== undefined && min >= 1 && node.type === 'text' && pixelSize > 0 && pixelSize < min) {
+    const tx = (ox + node.x) * v.scale + v.x;
+    const ty = (oy + node.y) * v.scale + v.y;
+    drawTextProxy(ctx, node, tx, ty, node.w * v.scale, node.h * v.scale);
+    opts.stats.nodesDrawn += 1;
+    return;
+  }
+  if (
+    min &&
+    node.type !== 'page' &&
+    node.type !== 'frame' &&
+    node.type !== 'section' &&
+    node.type !== 'group' &&
+    (node.type !== 'text' || min < 1)
+  ) {
+    if (pixelSize > 0 && pixelSize < min) {
       opts.stats.nodesCulled += 1;
       return;
     }

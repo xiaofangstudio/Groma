@@ -114,6 +114,38 @@ function makeContext() {
 }
 
 describe('渲染基准', () => {
+  it('低倍文字不消失：缩到 3px 以下仍画文字代理块', () => {
+    const doc = createDoc('文字代理', 1440, 900);
+    const page = doc.pages[0];
+    const root = doc.nodes[page.rootId];
+    root.children = ['proxy-text'];
+    doc.nodes['proxy-text'] = {
+      id: 'proxy-text',
+      type: 'text',
+      name: '小字',
+      parentId: root.id,
+      children: [],
+      x: 100,
+      y: 100,
+      w: 10,
+      h: 8,
+      rotation: 0,
+      opacity: 1,
+      visible: true,
+      locked: false,
+      clipContent: false,
+      cornerRadius: 0,
+      text: '小字',
+      fontSize: 8,
+      fills: [{ type: 'solid', color: '#222222', opacity: 1 }],
+    } as SceneNode;
+    const { ctx, calls } = makeContext();
+    const stats = drawEditor(ctx, doc, page, { x: 0, y: 0, scale: 0.2 }, { w: 1420, h: 880, dpr: 1 }, []);
+    expect(stats.nodesDrawn).toBe(1);
+    expect(stats.nodesCulled).toBe(0);
+    expect(calls.fillRect).toBeGreaterThanOrEqual(1);
+  });
+
   it('5000 节点：统计、交互降级与视口裁剪', () => {
     const { doc, page } = makeDoc();
     const total = Object.keys(doc.nodes).length - 1;
