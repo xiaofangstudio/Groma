@@ -509,8 +509,18 @@ try {
   }
 }
 finally {
-  if ($proc) { try { $proc | Stop-Process -Force } catch {} }
-  if ($procHandle -ne [IntPtr]::Zero) { try { [GromaShot]::TerminateProcess($procHandle, 0) | Out-Null; [GromaShot]::CloseHandle($procHandle) | Out-Null } catch {} }
-  Get-Process groma -ErrorAction SilentlyContinue | Stop-Process -Force
+  if ($proc) {
+    # 优先给窗口发 WM_CLOSE，让 WebView2 自己收尾；只有超时才强杀。
+    try {
+      if ($hwnd -and $hwnd -ne [IntPtr]::Zero) {
+        [GromaShot]::PostMessage($hwnd, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null;
+      } elseif ($proc.CloseMainWindow()) {
+        $proc.WaitForExit(5000) | Out-Null
+      }
+      $proc.WaitForExit(5000) | Out-Null
+      if (-not $proc.HasExited) { $proc.Kill(); $proc.WaitForExit(2000) | Out-Null }
+    } catch {}
+  }
+  if ($procHandle -ne [IntPtr]::Zero) { try { [GromaShot]::CloseHandle($procHandle) | Out-Null } catch {} }
   if ($desktop -ne [IntPtr]::Zero) { [GromaShot]::CloseDesktop($desktop) | Out-Null }
 }
