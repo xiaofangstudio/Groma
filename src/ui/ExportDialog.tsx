@@ -15,6 +15,7 @@ import {
 import { renderFramedImage } from '../io/deviceFrameRaster';
 import type { GromaDoc, Page, SceneNode } from '../core/types';
 import { FloatingWindow } from './FloatingWindow';
+import { ScrubNumber } from './ScrubNumber';
 
 function pickTarget(doc: GromaDoc, page: Page, selectedId: string | null): SceneNode | null {
   if (selectedId) {
@@ -525,19 +526,18 @@ export function ExportDialog({ onClose, onDone }: Props) {
             <div className="export-section">
               <div className="export-label export-label-row">
                 <span>{format === 'webp' ? 'WebP' : 'JPG'} 质量</span>
-                <span className="export-quality-value">{quality}%</span>
+                <ScrubNumber
+                  className="export-quality-scrub"
+                  ariaLabel={`${format === 'webp' ? 'WebP' : 'JPG'} 导出质量`}
+                  value={quality}
+                  min={40}
+                  max={100}
+                  step={1}
+                  unit="%"
+                  disabled={busy}
+                  onChange={setQuality}
+                />
               </div>
-              <input
-                className="export-quality"
-                type="range"
-                min={40}
-                max={100}
-                step={1}
-                value={quality}
-                onChange={(e) => setQuality(Number(e.target.value))}
-                disabled={busy}
-                aria-label={`${format === 'webp' ? 'WebP' : 'JPG'} 导出质量`}
-              />
               <div className="export-note">
                 {format === 'webp'
                   ? '40% 体积最小，82% 适合网页；WebP 保留透明通道'

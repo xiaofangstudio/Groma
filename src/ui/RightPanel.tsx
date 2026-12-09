@@ -18,6 +18,7 @@ import { evalEquation } from '../core/numeric';
 import { collectSelectionColors } from '../core/selectionColors';
 import { copyText } from './clipboard';
 import { ColorPopover } from './ColorPicker';
+import { ScrubNumber } from './ScrubNumber';
 import { DEFAULT_BACKGROUND_BLUR, DEFAULT_DROP_SHADOW, DEFAULT_INNER_SHADOW, DEFAULT_LAYER_BLUR, DEFAULT_NOISE, activeEffects } from '../core/effects';
 import {
   MATERIAL_BLENDS,
@@ -1662,21 +1663,19 @@ function ImageAdjustEditor({ node }: { node: SceneNode }) {
       {IMAGE_ADJUST_ROWS.map((row) => (
         <div className="image-adjust-row" key={row.key}>
           <span className="image-adjust-label">{row.label}</span>
-          <input
-            type="range"
+          <ScrubNumber
+            className={`image-adjust-value${adjust[row.key] !== 0 ? ' is-set' : ''}`}
+            ariaLabel={`图片${row.label}`}
+            value={adjust[row.key]}
             min={-100}
             max={100}
             step={1}
-            value={adjust[row.key]}
             disabled={disabled}
-            aria-label={`图片${row.label}`}
-            onPointerDown={() => editor.beginScrub()}
-            onPointerUp={() => editor.endScrub()}
-            onPointerCancel={() => editor.endScrub()}
-            onChange={(event) => patch(row.key, Number(event.target.value))}
-            onDoubleClick={() => patch(row.key, 0)}
+            onChange={(value) => patch(row.key, value)}
+            onReset={() => patch(row.key, 0)}
+            onBeginScrub={() => editor.beginScrub()}
+            onEndScrub={() => editor.endScrub()}
           />
-          <span className={`image-adjust-value${adjust[row.key] !== 0 ? ' is-set' : ''}`}>{adjust[row.key]}</span>
         </div>
       ))}
       <p className="ins-note">曝光/对比/饱和/色温/色调/高光/阴影；双击滑杆归零，整段拖动只占一步撤销。自定义预设随工程保存，可在任意图片上复用。</p>
@@ -1690,37 +1689,37 @@ function MaterialSlider({
   min,
   max,
   step = 1,
+  decimals,
+  unit,
   disabled,
   onChange,
-  format,
 }: {
   label: string;
   value: number;
   min: number;
   max: number;
   step?: number;
+  decimals?: number;
+  unit?: string;
   disabled?: boolean;
   onChange: (value: number) => void;
-  format?: (value: number) => string;
 }) {
   return (
-    <label className="material-slider">
-      <span>{label}</span>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        disabled={disabled}
-        aria-label={label}
-        onPointerDown={() => editor.beginScrub()}
-        onPointerUp={() => editor.endScrub()}
-        onPointerCancel={() => editor.endScrub()}
-        onChange={(event) => onChange(Number(event.currentTarget.value))}
-      />
-      <b>{format ? format(value) : Math.round(value)}</b>
-    </label>
+    <ScrubNumber
+      className="material-slider"
+      label={label}
+      ariaLabel={label}
+      value={value}
+      min={min}
+      max={max}
+      step={step}
+      decimals={decimals}
+      unit={unit}
+      disabled={disabled}
+      onChange={onChange}
+      onBeginScrub={() => editor.beginScrub()}
+      onEndScrub={() => editor.endScrub()}
+    />
   );
 }
 
@@ -1884,14 +1883,14 @@ function MaterialStackSection({ node }: { node: SceneNode }) {
                       onChange={(value) => patch(index, { ...layer, blend: value as MaterialLayer['blend'] })}
                     />
                     <div className="material-controls">
-                      <MaterialSlider label="不透明" value={Math.round(layer.opacity * 100)} min={0} max={100} disabled={disabled} format={(v) => `${v}%`} onChange={(value) => patch(index, { ...layer, opacity: value / 100 })} />
+                      <MaterialSlider label="不透明" value={Math.round(layer.opacity * 100)} min={0} max={100} disabled={disabled} unit="%" onChange={(value) => patch(index, { ...layer, opacity: value / 100 })} />
                       <MaterialSlider label="厚度" value={layer.depth} min={0} max={80} disabled={disabled} onChange={(value) => patch(index, { ...layer, depth: value })} />
-                      <MaterialSlider label="粗糙" value={Math.round(layer.roughness * 100)} min={0} max={100} disabled={disabled} format={(v) => `${v}%`} onChange={(value) => patch(index, { ...layer, roughness: value / 100 })} />
-                      <MaterialSlider label="颗粒" value={Math.round(layer.grain * 100)} min={0} max={100} disabled={disabled} format={(v) => `${v}%`} onChange={(value) => patch(index, { ...layer, grain: value / 100 })} />
-                      <MaterialSlider label="色散" value={Math.round(layer.dispersion * 100)} min={0} max={100} disabled={disabled} format={(v) => `${v}%`} onChange={(value) => patch(index, { ...layer, dispersion: value / 100 })} />
-                      <MaterialSlider label="高光" value={Math.round(layer.highlight * 100)} min={0} max={300} disabled={disabled} format={(v) => `${v}%`} onChange={(value) => patch(index, { ...layer, highlight: value / 100 })} />
-                      <MaterialSlider label="角度" value={layer.angle} min={0} max={360} disabled={disabled} format={(v) => `${v}°`} onChange={(value) => patch(index, { ...layer, angle: value })} />
-                      <MaterialSlider label="尺度" value={layer.scale} min={0.2} max={8} step={0.1} disabled={disabled} format={(v) => `${v.toFixed(1)}×`} onChange={(value) => patch(index, { ...layer, scale: value })} />
+                      <MaterialSlider label="粗糙" value={Math.round(layer.roughness * 100)} min={0} max={100} disabled={disabled} unit="%" onChange={(value) => patch(index, { ...layer, roughness: value / 100 })} />
+                      <MaterialSlider label="颗粒" value={Math.round(layer.grain * 100)} min={0} max={100} disabled={disabled} unit="%" onChange={(value) => patch(index, { ...layer, grain: value / 100 })} />
+                      <MaterialSlider label="色散" value={Math.round(layer.dispersion * 100)} min={0} max={100} disabled={disabled} unit="%" onChange={(value) => patch(index, { ...layer, dispersion: value / 100 })} />
+                      <MaterialSlider label="高光" value={Math.round(layer.highlight * 100)} min={0} max={300} disabled={disabled} unit="%" onChange={(value) => patch(index, { ...layer, highlight: value / 100 })} />
+                      <MaterialSlider label="角度" value={layer.angle} min={0} max={360} disabled={disabled} unit="°" onChange={(value) => patch(index, { ...layer, angle: value })} />
+                      <MaterialSlider label="尺度" value={layer.scale} min={0.2} max={8} step={0.1} decimals={1} disabled={disabled} unit="×" onChange={(value) => patch(index, { ...layer, scale: value })} />
                     </div>
                   </div>
                 )}
