@@ -70,6 +70,43 @@ fn projects_root() -> Result<PathBuf, String> {
     Ok(dir)
 }
 
+/// 启动时先永久删掉上次 WebView2 留下的 `.tmp` 与 lockfile。
+/// WebView2 自己清理这些文件时会走 Windows 回收站，积少成多；先删干净就不会再进回收站。
+#[cfg(windows)]
+fn purge_webview_temp() {
+    let Some(local) = std::env::var_os("LOCALAPPDATA") else {
+        return;
+    };
+    let root = PathBuf::from(local)
+        .join("studio.xiaofang.groma")
+        .join("EBWebView");
+    if !root.is_dir() {
+        return;
+    }
+    let _ = fs::remove_file(root.join("lockfile"));
+    let mut stack = vec![root];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                stack.push(path);
+                continue;
+            }
+            let is_tmp = path
+                .extension()
+                .and_then(|value| value.to_str())
+                .map(|value| value.eq_ignore_ascii_case("tmp"))
+                .unwrap_or(false);
+            if is_tmp {
+                let _ = fs::remove_file(&path);
+            }
+        }
+    }
+}
+
 fn project_dir(id: &str) -> Result<PathBuf, String> {
     if id.is_empty()
         || id.contains("..")
@@ -1523,6 +1560,8 @@ mod tests {
 }
 
 fn main() {
+    #[cfg(windows)]
+    purge_webview_temp();
     tauri::Builder::default()
         .plugin(tauri_plugin_clipboard_manager::init())
         .invoke_handler(tauri::generate_handler![
