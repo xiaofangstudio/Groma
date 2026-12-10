@@ -53,9 +53,9 @@ describe('画布材质层', () => {
 });
 
 describe('液态玻璃的深色羽化', () => {
-  it('新层默认走偏透档，三档预设都在合法区间', () => {
+  it('新层默认不压黑，四档预设都在合法区间', () => {
     const layer = createMaterialLayer('liquid-glass');
-    expect(glassFeather(layer)).toEqual({ start: 1, floor: 0.18, anchor: 0.06, spread: 0.62, gamma: 2 });
+    expect(glassFeather(layer)).toEqual({ start: 0, floor: 0, anchor: 0, spread: 1, gamma: 2 });
     for (const preset of GLASS_FEATHER_PRESETS) {
       expect(preset.start).toBeGreaterThanOrEqual(0);
       expect(preset.start).toBeLessThanOrEqual(1);
@@ -68,7 +68,7 @@ describe('液态玻璃的深色羽化', () => {
   });
 
   it('缺字段的老层回落到默认值，不崩也不出 NaN', () => {
-    expect(glassFeather({})).toEqual({ start: 1, floor: 0.18, anchor: 0.06, spread: 0.62, gamma: 2 });
+    expect(glassFeather({})).toEqual({ start: 0, floor: 0, anchor: 0, spread: 1, gamma: 2 });
   });
 
   it('越界值被收进区间，锚定加羽化永不超 100%', () => {
@@ -82,7 +82,7 @@ describe('液态玻璃的深色羽化', () => {
 
   it('各档预设的锚定与羽化确实拉开差别', () => {
     const byId = new Map(GLASS_FEATHER_PRESETS.map((preset) => [preset.id, preset]));
-    const clear = byId.get('clear')!;
+    const clear = byId.get('tint')!;
     const dark = byId.get('dark')!;
     const none = byId.get('none')!;
     expect(dark.anchor).toBeGreaterThan(clear.anchor);

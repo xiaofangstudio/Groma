@@ -103,22 +103,25 @@ const BASE = {
   angle: 135,
   dispersion: 0.35,
   highlight: 1,
-  featherStart: 1,
-  featherFloor: 0.18,
-  featherAnchor: 0.06,
-  featherSpread: 0.62,
+  featherStart: 0,
+  featherFloor: 0,
+  featherAnchor: 0,
+  featherSpread: 1,
   featherGamma: 2,
-  refract: 1,
-  edgeWidth: 18,
-  saturate: 1.6,
+  refract: 1.25,
+  edgeWidth: 24,
+  saturate: 1.55,
   solid: false,
 };
 
-/** 深色羽化四档（前三档是规范参考值，最后一档给不需要压暗的轻量玻璃）。 */
+/**
+ * 深色羽化四档。默认「无黑边」：画布上的玻璃是纯折射立体材质，
+ * 顶黑只有做灵动岛/顶栏那种悬浮控件时才用，属于可选妆效，不是默认外观。
+ */
 export const GLASS_FEATHER_PRESETS = [
   { id: 'none', label: '无黑边', hint: '不压暗，整块保持清透', start: 0, floor: 0, anchor: 0, spread: 1, gamma: 2 },
-  { id: 'clear', label: '偏透', hint: '只有顶边一小段黑', start: 1, floor: 0.18, anchor: 0.06, spread: 0.62, gamma: 2 },
-  { id: 'default', label: '默认', hint: '上半偏黑、中段羽化、下部清透', start: 1, floor: 0.18, anchor: 0.369, spread: 0.486, gamma: 1.65 },
+  { id: 'tint', label: '微压', hint: '顶边只压一点点，保留通透', start: 0.42, floor: 0.04, anchor: 0.08, spread: 0.7, gamma: 2.2 },
+  { id: 'default', label: '岛式', hint: '灵动岛那种上半压黑、下部清透', start: 1, floor: 0.18, anchor: 0.369, spread: 0.486, gamma: 1.65 },
   { id: 'dark', label: '偏黑', hint: '大面积深黑，只在近底羽化', start: 1, floor: 0.18, anchor: 0.7, spread: 0.28, gamma: 1.4 },
 ] as const;
 
@@ -132,11 +135,11 @@ export function glassFeather(layer: Pick<MaterialLayer, 'featherStart' | 'feathe
   spread: number;
   gamma: number;
 } {
-  const start = clampNumber(layer.featherStart, 0, 1, 1);
-  const floor = clampNumber(layer.featherFloor, 0, 0.55, 0.18);
-  const anchor = clampNumber(layer.featherAnchor, 0, 1, 0.06);
+  const start = clampNumber(layer.featherStart, 0, 1, 0);
+  const floor = clampNumber(layer.featherFloor, 0, 0.55, 0);
+  const anchor = clampNumber(layer.featherAnchor, 0, 1, 0);
   // anchor + spread 必须 ≤ 100%，超了就把羽化段压短，避免出硬断层。
-  const spread = clampNumber(layer.featherSpread, 0, Math.max(0.001, 1 - anchor), 0.62);
+  const spread = clampNumber(layer.featherSpread, 0, Math.max(0.001, 1 - anchor), 1);
   return { start, floor, anchor, spread, gamma: clampNumber(layer.featherGamma, 0.6, 3, 2) };
 }
 

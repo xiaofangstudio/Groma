@@ -119,23 +119,35 @@ function backdropPixels(
   sourceHeight: number,
   width: number,
   height: number,
+  pad: number,
 ): ImageData | null {
+  const targetWidth = width + pad * 2;
+  const targetHeight = height + pad * 2;
   const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
+  canvas.width = targetWidth;
+  canvas.height = targetHeight;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
-  const sx = Math.max(0, Math.min(backdrop.width - 1, Math.round(x)));
-  const sy = Math.max(0, Math.min(backdrop.height - 1, Math.round(y)));
-  const sw = Math.max(1, Math.min(sourceWidth, backdrop.width - sx));
-  const sh = Math.max(1, Math.min(sourceHeight, backdrop.height - sy));
+  // 快照按「mask 像素 / 屏幕像素」放大，补边同样换算成屏幕像素，保证 1 mask px 对齐 1 采样点。
+  const scale = width / Math.max(1, sourceWidth);
+  const padDevice = pad / scale;
+  const x0 = x - padDevice;
+  const y0 = y - padDevice;
+  const w0 = sourceWidth + padDevice * 2;
+  const h0 = sourceHeight + padDevice * 2;
+  const sx = Math.max(0, Math.min(backdrop.width - 1, x0));
+  const sy = Math.max(0, Math.min(backdrop.height - 1, y0));
+  const sw = Math.max(1, Math.min(w0 - (sx - x0), backdrop.width - sx));
+  const sh = Math.max(1, Math.min(h0 - (sy - y0), backdrop.height - sy));
+  const dx = (sx - x0) * scale;
+  const dy = (sy - y0) * scale;
   ctx.fillStyle = '#191817';
-  ctx.fillRect(0, 0, width, height);
-  // 缩放采样本身是最近邻/双线性混合；先轻微柔化，避免把画布网格或边缘采样带放大成竖纹。
+  ctx.fillRect(0, 0, targetWidth, targetHeight);
+  // 缩放采样本身是双线性；先轻微柔化，避免把画布网格或边缘采样带放大成竖纹。
   ctx.filter = 'blur(1.4px)';
-  ctx.drawImage(backdrop, sx, sy, sw, sh, 0, 0, width, height);
+  ctx.drawImage(backdrop, sx, sy, sw, sh, dx, dy, sw * scale, sh * scale);
   ctx.filter = 'none';
-  return ctx.getImageData(0, 0, width, height);
+  return ctx.getImageData(0, 0, targetWidth, targetHeight);
 }
 
 function sample(
@@ -161,10 +173,37 @@ function sample(
   return a * (1 - fx) * (1 - fy) + b * fx * (1 - fy) + c * (1 - fx) * fy + d * fx * fy;
 }
 
+/** 覆盖率滑动平均：外法线靠它的梯度算，任何形状都连续，不会出现八方向刻面。 */
+function buildBlurredCoverage(coverage: Float32Array, width: number, height: number, radius: number): Float32Array {
+  const tmp = new Float32Array(coverage.length);
+  const out = new Float32Array(coverage.length);
+  const win = radius * 2 + 1;
+  for (let yAxis = 0; yAxis < height; yAxis += 1) {
+    const row = yAxis * width;
+    let sum = 0;
+    for (let k = -radius; k <= radius; k += 1) sum += coverage[row + Math.min(width - 1, Math.max(0, k))];
+    tmp[row] = sum / win;
+    for (let xAxis = 1; xAxis < width; xAxis += 1) {
+      sum += coverage[row + Math.min(width - 1, xAxis + radius)] - coverage[row + Math.max(0, xAxis - radius - 1)];
+      tmp[row + xAxis] = sum / win;
+    }
+  }
+  for (let xAxis = 0; xAxis < width; xAxis += 1) {
+    let sum = 0;
+    for (let k = -radius; k <= radius; k += 1) sum += tmp[Math.min(height - 1, Math.max(0, k)) * width + xAxis];
+    out[xAxis] = sum / win;
+    for (let yAxis = 1; yAxis < height; yAxis += 1) {
+      sum += tmp[Math.min(height - 1, yAxis + radius) * width + xAxis] - tmp[Math.max(0, yAxis - radius - 1) * width + xAxis];
+      out[yAxis * width + xAxis] = sum / win;
+    }
+  }
+  return out;
+}
+
 /**
- * 液态玻璃：按距离场算边缘法线，把背景沿着法线向外弯折（真·边缘折射），
- * 再叠极低模糊 + 饱和度提升 + 内侧高光 + 深色羽化渐变。
- * 参数全部来自材质层，缺字段走规范的默认档；solid 时完全跳过后台采样。
+ * 液态玻璃：边缘沿外法线弯折背景（真折射）+ 极低模糊 + 提饱和提亮，
+ * 只在内侧 1–4px 做随光向变化的镜面高光/背光压暗，靠它撑立体感，
+ * 不再整块压黑、不再有暗角。深色羽化默认全关，需要灵动岛那种顶黑时再手动开。
  */
 function liquidGlass(
   ctx: CanvasRenderingContext2D,
@@ -172,15 +211,19 @@ function liquidGlass(
   backdrop: ImageData | null,
   layer: MaterialLayer,
   pixelScale: number,
+  padX: number,
+  padY: number,
+  viewScale: number,
 ): void {
-  const { width, height, inside, distance } = mask;
+  const { width, height, inside, distance, coverage } = mask;
   const feather = glassFeather(layer);
-  const refract = typeof layer.refract === 'number' ? Math.min(3, Math.max(0, layer.refract)) : 1;
-  const edgeCss = typeof layer.edgeWidth === 'number' ? Math.min(64, Math.max(4, layer.edgeWidth)) : 18;
-  const edgeBand = Math.max(2, edgeCss * pixelScale);
-  const maxBend = refract * 9 * pixelScale;
-  const saturate = typeof layer.saturate === 'number' ? Math.min(2.5, Math.max(1, layer.saturate)) : 1.6;
-  const brightness = 1.05;
+  const refract = typeof layer.refract === 'number' ? Math.min(3, Math.max(0, layer.refract)) : 1.2;
+  const edgeCss = typeof layer.edgeWidth === 'number' ? Math.min(64, Math.max(4, layer.edgeWidth)) : 22;
+  const edgeBand = Math.max(3, edgeCss * pixelScale);
+  // 弯折量跟边宽绑定：边带越厚，折射越明显，但不超过边带本身，避免整块变形。
+  const maxBend = refract * edgeBand * 0.9;
+  const saturate = typeof layer.saturate === 'number' ? Math.min(2.5, Math.max(1, layer.saturate)) : 1.55;
+  const brightness = 1.06;
   // 规范：模糊必须很小，一大就变成磨砂。
   const blur = Math.max(0.4, (0.6 + layer.roughness * 2.2) * pixelScale);
   const [tr, tg, tb] = rgba(layer.tint);
@@ -188,52 +231,66 @@ function liquidGlass(
   const highlight = layer.highlight;
   const solid = layer.solid === true || refreshSystemSolidGlass();
   const bg = solid ? null : backdrop?.data;
+  const bgW = backdrop?.width ?? width;
+  const bgH = backdrop?.height ?? height;
+  const smooth = buildBlurredCoverage(coverage, width, height, Math.max(2, Math.round(edgeBand * 0.35)));
   const output = ctx.createImageData(width, height);
   const data = output.data;
-  const shift = Math.min(24, layer.depth * 0.09) * pixelScale;
   const lightAngle = (layer.angle * Math.PI) / 180;
-  const shiftX = Math.cos(lightAngle) * shift;
-  const shiftY = Math.sin(lightAngle) * shift;
+  const lightX = Math.cos(lightAngle);
+  const lightY = Math.sin(lightAngle);
 
   for (let yAxis = 0; yAxis < height; yAxis += 1) {
     for (let xAxis = 0; xAxis < width; xAxis += 1) {
       const i = yAxis * width + xAxis;
       if (!inside[i]) continue;
       const d = distance[i];
+      const band = d < edgeBand ? 1 - d / edgeBand : 0;
+
+      // 外法线：覆盖率梯度指向内部，取反即朝外；模糊过所以任何形状都平滑。
+      let nx = 0;
+      let ny = 0;
+      if (band > 0) {
+        const xm = smooth[i - (xAxis > 0 ? 1 : 0)];
+        const xp = smooth[i + (xAxis + 1 < width ? 1 : 0)];
+        const ym = smooth[i - (yAxis > 0 ? width : 0)];
+        const yp = smooth[i + (yAxis + 1 < height ? width : 0)];
+        const gx = xp - xm;
+        const gy = yp - ym;
+        const len = Math.hypot(gx, gy);
+        if (len > 1e-6) {
+          nx = -gx / len;
+          ny = -gy / len;
+        }
+      }
+
       let r: number;
       let g: number;
       let b: number;
 
       if (bg) {
-        // 距离场梯度指向内部，取反得到外法线；边缘处最多向外弯折 maxBend 像素。
-        let nx = 0;
-        let ny = 0;
-        if (d < edgeBand) {
-          const xm = xAxis > 0 ? distance[i - 1] : d;
-          const xp = xAxis + 1 < width ? distance[i + 1] : d;
-          const ym = yAxis > 0 ? distance[i - width] : d;
-          const yp = yAxis + 1 < height ? distance[i + width] : d;
-          const gx = xp - xm;
-          const gy = yp - ym;
-          const len = Math.hypot(gx, gy);
-          if (len > 1e-4) {
-            nx = -gx / len;
-            ny = -gy / len;
-          }
-        }
-        const bend = d < edgeBand ? maxBend * Math.pow(1 - d / edgeBand, 1.65) : 0;
-        const cx = xAxis + nx * bend + shiftX * 0.35;
-        const cy = yAxis + ny * bend + shiftY * 0.35;
+        // 边缘只把折射收到 35%（而不是 0）：玻璃边缘本来就该有明显厚度，
+        // 完全收 0 会让形状和背景之间出现一道「剪纸」硬口。
+        const edgeT = Math.min(1, d / Math.max(1.5, 3.2 * pixelScale));
+        const edgeFade = 0.35 + 0.65 * (edgeT * edgeT * (3 - 2 * edgeT));
+        const bend = maxBend * Math.pow(band, 2.6) * edgeFade;
+        // 凸透镜放大：靠近边缘时，看到的是更靠外的背景（条纹被明显推出去），这是玻璃「厚」的观感来源，
+        // 且位移随位置连续变化，不会像纯法线位移那样把边缘切出硬口。
+        const mag = 1 + 0.26 * refract * Math.pow(band, 2.2) * edgeFade;
+        const cx = width * 0.5 + (xAxis - width * 0.5) / mag + nx * bend;
+        const cy = height * 0.5 + (yAxis - height * 0.5) / mag + ny * bend;
+        const bx = cx + padX;
+        const by = cy + padY;
         r = 0;
         g = 0;
         b = 0;
         for (let tap = 0; tap < 5; tap += 1) {
           const angle = (tap / 5) * Math.PI * 2;
-          const sx = cx + Math.cos(angle) * blur;
-          const sy = cy + Math.sin(angle) * blur;
-          r += sample(bg, width, height, sx, sy, 0);
-          g += sample(bg, width, height, sx, sy, 1);
-          b += sample(bg, width, height, sx, sy, 2);
+          const sx = bx + Math.cos(angle) * blur;
+          const sy = by + Math.sin(angle) * blur;
+          r += sample(bg, bgW, bgH, sx, sy, 0);
+          g += sample(bg, bgW, bgH, sx, sy, 1);
+          b += sample(bg, bgW, bgH, sx, sy, 2);
         }
         r /= 5;
         g /= 5;
@@ -244,10 +301,10 @@ function liquidGlass(
         g = (lum + (g - lum) * saturate) * brightness;
         b = (lum + (b - lum) * saturate) * brightness;
         // 色散只作用在最外一圈。
-        const fringe = d < edgeBand ? (1 - d / edgeBand) * layer.dispersion * 4 * pixelScale : 0;
+        const fringe = band * layer.dispersion * 4 * pixelScale;
         if (fringe > 0.35) {
-          r = sample(bg, width, height, xAxis - fringe, yAxis, 0) * 0.24 + r * 0.76;
-          b = sample(bg, width, height, xAxis + fringe, yAxis, 2) * 0.24 + b * 0.76;
+          r = sample(bg, bgW, bgH, xAxis + padX - fringe, yAxis + padY, 0) * 0.15 + r * 0.85;
+          b = sample(bg, bgW, bgH, xAxis + padX + fringe, yAxis + padY, 2) * 0.15 + b * 0.85;
         }
         if (layer.grain > 0) {
           const hash = Math.sin(xAxis * 12.9898 + yAxis * 78.233) * 43758.5453;
@@ -257,7 +314,7 @@ function liquidGlass(
           b += noise;
         }
       } else {
-        // 实心回退：不读背景，用染色直接铺，仍保留羽化与内侧高光。
+        // 实心回退：不读背景，用染色直接铺，只保留内侧立体高光。
         r = tr;
         g = tg;
         b = tb;
@@ -267,35 +324,46 @@ function liquidGlass(
       g = g * (1 - tint) + tg * tint;
       b = b * (1 - tint) + tb * tint;
 
-      // 内侧高光边：顶部 0.55、底部 0.16、整体 0.10 的 0.5px 内描边。
-      const rim = Math.max(0, 1 - d / Math.max(0.5, 0.9 * pixelScale));
-      const top = Math.max(0, 1 - yAxis / Math.max(0.5, 1.2 * pixelScale));
-      const bottom = Math.max(0, 1 - (height - 1 - yAxis) / Math.max(0.5, 0.8 * pixelScale));
-      const light = (rim * 0.1 + top * 0.55 + bottom * 0.16) * highlight * 255;
-      r += light;
-      g += light;
-      b += light * 1.02;
+      // 立体感全靠内侧极窄的受光/背光：朝向光源的边亮一线，背光边压一线，
+      // 不再用「顶部条 / 底部条」那种和形状无关的硬高光。
+      // 高光宽度按「屏幕像素」算：缩放到 40% 时也不能细到看不见。
+      const screenPx = Math.max(0.2, viewScale);
+      const rimCore = Math.max(0, 1 - d / Math.max(1, 1.5 / screenPx));
+      const rimSoft = Math.max(0, 1 - d / Math.max(2, 7 / screenPx));
+      const dir = nx * lightX + ny * lightY;
+      const lit = 0.32 + 0.68 * Math.max(0, dir);
+      // 一圈恒定的细亮边负责「勾出形状」，再叠朝向光源的额外高光，立体感才立得住。
+      const spec = (rimCore * (0.62 + 0.18 * lit) + rimSoft * 0.05) * highlight;
+      const backShade = rimSoft * Math.max(0, -dir) * 0.10;
+      r *= 1 - backShade;
+      g *= 1 - backShade;
+      b *= 1 - backShade;
+      r += 255 * spec;
+      g += 255 * spec;
+      b += 255 * spec;
 
-      // 深色羽化：顶部近黑 → 中段 smoothstep → 底部保留暗染。
-      const ratio = (yAxis + 0.5) / height;
-      let shade: number;
-      if (ratio <= feather.anchor) shade = feather.start;
-      else if (ratio >= feather.anchor + feather.spread) shade = feather.floor;
-      else {
-        const u = (ratio - feather.anchor) / feather.spread;
-        const smooth = u * u * (3 - 2 * u);
-        shade = feather.floor + (feather.start - feather.floor) * Math.pow(1 - smooth, feather.gamma);
+      // 深色羽化：默认关（start/floor 全 0），只有手动选灵动岛那种顶黑档才生效。
+      if (feather.start > 0 || feather.floor > 0) {
+        const ratio = (yAxis + 0.5) / height;
+        let shade: number;
+        if (ratio <= feather.anchor) shade = feather.start;
+        else if (ratio >= feather.anchor + feather.spread) shade = feather.floor;
+        else {
+          const u = (ratio - feather.anchor) / feather.spread;
+          const eased = u * u * (3 - 2 * u);
+          shade = feather.floor + (feather.start - feather.floor) * Math.pow(1 - eased, feather.gamma);
+        }
+        const keep = 1 - shade;
+        r *= keep;
+        g *= keep;
+        b *= keep;
       }
-      const keep = 1 - shade;
-      r *= keep;
-      g *= keep;
-      b *= keep;
 
       const offset = i * 4;
       data[offset] = clampByte(r);
       data[offset + 1] = clampByte(g);
       data[offset + 2] = clampByte(b);
-      data[offset + 3] = Math.round(mask.coverage[i] * 255);
+      data[offset + 3] = Math.round(coverage[i] * 255);
     }
   }
   ctx.putImageData(output, 0, 0);
@@ -480,8 +548,11 @@ function caustic(
   height: number,
   unit: number,
   pixelScale: number,
+  padX: number,
+  padY: number,
+  viewScale: number,
 ): void {
-  liquidGlass(ctx, mask, backdrop, { ...layer, tint: '#D8F4FF', tintStrength: 0.1, depth: 52, dispersion: 0.8, highlight: 1.4 }, pixelScale);
+  liquidGlass(ctx, mask, backdrop, { ...layer, tint: '#D8F4FF', tintStrength: 0.1, depth: 52, dispersion: 0.8, highlight: 1.4 }, pixelScale, padX, padY, viewScale);
   ctx.globalCompositeOperation = 'screen';
   ctx.globalAlpha = 0.32;
   for (let band = 0; band < 7; band += 1) {
@@ -511,10 +582,13 @@ function drawOneMaterial(
   height: number,
   unit: number,
   pixelScale: number,
+  padX: number,
+  padY: number,
+  viewScale: number,
 ): void {
   switch (layer.kind) {
     case 'liquid-glass':
-      liquidGlass(ctx, mask, backdrop, layer, pixelScale);
+      liquidGlass(ctx, mask, backdrop, layer, pixelScale, padX, padY, viewScale);
       break;
     case 'frosted-acrylic':
       frosted(ctx, backdrop, layer, width, height, unit);
@@ -535,7 +609,7 @@ function drawOneMaterial(
       paper(ctx, layer, width, height);
       break;
     case 'caustic-glass':
-      caustic(ctx, mask, backdrop, layer, width, height, unit, pixelScale);
+      caustic(ctx, mask, backdrop, layer, width, height, unit, pixelScale, padX, padY, viewScale);
       break;
     default:
       break;
@@ -579,9 +653,12 @@ export function drawMaterialStack(
   const sy = Math.min(...corners.map((point) => point.y));
   const sw = Math.max(1, Math.max(...corners.map((point) => point.x)) - sx);
   const sh = Math.max(1, Math.max(...corners.map((point) => point.y)) - sy);
-  const backdropImage = backdrop
-    ? backdropPixels(backdrop, sx, sy, sw, sh, width, height)
-    : null;
+  // 折射要把形状外面的背景弯进来，所以背景快照必须比节点本身大一圈。
+  // 补边量按最厚的边带来算（边带 × 0.62 的弯折 + 模糊 + 色散余量）。
+  const widestBand = Math.max(...layers.map((item) => (typeof item.edgeWidth === 'number' ? item.edgeWidth : 22)));
+  const padX = Math.ceil(Math.min(96, widestBand) * pixelScale * 0.95);
+  const padY = padX;
+  const backdropImage = backdrop ? backdropPixels(backdrop, sx, sy, sw, sh, width, height, padX) : null;
   for (const layer of layers) {
     if (!layer.visible || layer.opacity <= 0) continue;
     const canvas = document.createElement('canvas');
@@ -589,7 +666,7 @@ export function drawMaterialStack(
     canvas.height = height;
     const materialCtx = canvas.getContext('2d');
     if (!materialCtx) continue;
-    drawOneMaterial(materialCtx, layer, mask, backdropImage, width, height, unit, pixelScale);
+    drawOneMaterial(materialCtx, layer, mask, backdropImage, width, height, unit, pixelScale, padX, padY, viewScale);
     // 材质本身可能铺满整块画布（磨砂/箔/纸），统一用 coverage mask 裁回真实形状。
     // 不用 clip()：trace 是 fill 指令，不会留下 current path，clip 会退化成空路径。
     materialCtx.setTransform(1, 0, 0, 1, 0, 0);
