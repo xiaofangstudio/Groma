@@ -44,8 +44,7 @@ export function widthProfilePreset(stops: StrokeWidthStop[] | undefined): WidthP
   return 'uniform';
 }
 
-export function profileRatioAt(stops: StrokeWidthStop[], t: number): number {
-  if (stops.length === 0) return 1;
+export function profileRatioAt(stops: StrokeWidthStop[], t: number): number {  if (stops.length === 0) return 1;
   const time = Math.max(0, Math.min(1, t));
   if (time <= stops[0].at) return stops[0].ratio;
   for (let index = 1; index < stops.length; index += 1) {
@@ -99,11 +98,18 @@ function capArcPoints(
 /**
  * 生成可变宽描边的填充轮廓。沿折线求左右法线，宽度按弧长插值。
  * 虚线/内外对齐仍走普通 stroke；中心实线支持圆头、方头和自定义宽度曲线。
+ * `allowUniform` 打开后，均匀宽度的中心描边也能生成轮廓（转轮廓用）。
  */
-export function variableStrokePathData(contours: PathContour[], stroke: Stroke): string | null {
-  if (!hasVariableProfile(stroke) || stroke.dash.length > 0 || (stroke.align ?? 'center') !== 'center') return null;
+export function variableStrokePathData(contours: PathContour[], stroke: Stroke, allowUniform = false): string | null {
+  if ((!hasVariableProfile(stroke) && !allowUniform) || stroke.dash.length > 0 || (stroke.align ?? 'center') !== 'center') return null;
   if (!(stroke.width > 0)) return null;
-  const profile = stroke.widthProfile!;
+  const profile =
+    stroke.widthProfile && stroke.widthProfile.length >= 2
+      ? stroke.widthProfile
+      : [
+          { at: 0, ratio: 1 },
+          { at: 1, ratio: 1 },
+        ];
   const parts: string[] = [];
   for (const contour of contours) {
     const route = contourPolyline(contour, 1.5);
@@ -168,4 +174,9 @@ export function variableStrokePathData(contours: PathContour[], stroke: Stroke):
     parts.push(`${forward} ${endArc} ${backward} ${startArc} Z`);
   }
   return parts.length > 0 ? parts.join(' ') : null;
+}
+
+/** 转轮廓：均匀/可变宽、居中实线描边都能变成一块填充多边形。 */
+export function outlineStrokePathData(contours: PathContour[], stroke: Stroke): string | null {
+  return variableStrokePathData(contours, stroke, true);
 }

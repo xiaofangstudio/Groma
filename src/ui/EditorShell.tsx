@@ -5,6 +5,7 @@ import { saveProject } from '../io/project';
 import { saveProjectUi } from '../state/project-ui';
 import { parseSvgDrawing } from '../io/importSvg';
 import { applySvgImport } from '../io/applySvgImport';
+import { strokeOutlineSupport } from '../core/strokeOutline';
 import { TopBar } from './TopBar';
 import { LeftPanel } from './LeftPanel';
 import { RightPanel } from './RightPanel';
@@ -464,6 +465,13 @@ export function EditorShell() {
         } else if (key === 'k') {
           e.preventDefault();
           editor.setTool('slice');
+        } else if (key === 'o') {
+          e.preventDefault();
+          if (editor.outlineStroke() === 0) {
+            const node = getState().doc.nodes[getState().selectedIds[0] ?? ''];
+            const reason = node ? strokeOutlineSupport(node).reason : '先选中一个图层';
+            window.dispatchEvent(new CustomEvent('groma:toast', { detail: reason ?? '没有可转轮廓的描边' }));
+          }
         }
         return;
       }

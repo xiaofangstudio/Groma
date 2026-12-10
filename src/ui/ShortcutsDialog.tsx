@@ -72,6 +72,7 @@ const GROUPS: Group[] = [
       { keys: ['Ctrl', 'Alt', 'C'], label: '复制图层属性' },
       { keys: ['Ctrl', 'Alt', 'V'], label: '粘贴图层属性' },
       { keys: ['Del'], label: '删除' },
+      { keys: ['Ctrl', 'Shift', 'O'], label: '描边转轮廓' },
       { keys: ['Esc'], label: '拖动中放弃本次修改' },
     ],
   },

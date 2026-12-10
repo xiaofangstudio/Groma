@@ -28,6 +28,7 @@ import { absolutePosition, absoluteRect, deepestFrame, selectionBounds, topLevel
 import { scaleSelectionPatches } from '../core/scale';
 import { planFontReplace } from '../core/fonts';
 import { shapePath, type ShapeKind } from '../core/shapes';
+import { strokeOutlineOf } from '../core/strokeOutline';
 import { nodePathContours, penContoursGeometry, type PenAnchor, type PenContour } from '../core/pen';
 import { vectorActionBuild, type BooleanOp, type VectorAction } from '../core/boolean';
 import { defaultAutoLayout, isAutoLayoutChild } from '../core/autoLayout';
@@ -935,8 +936,88 @@ export const editor = {
     return removed;
   },
 
-  clearGuides(): boolean {
-    const page = state.doc.pages.find((p) => p.id === state.pageId);
+  /**
+   * 描边转轮廓（Figma 的 Outline stroke）：
+   * 把居中实线描边变成一块填充路径，原图层只去掉这条描边，其余属性不动。
+   * 虚线、内外对齐没有几何偏移支持，遇到就整体跳过，不做假转换。
+   */
+  outlineStroke(): number {
+    let made = 0;
+    set((s) => {
+      const targets = s.selectedIds
+        .map((id) => s.doc.nodes[id])
+        .filter((node): node is SceneNode => Boolean(node) && !node.locked);
+      if (targets.length === 0) return s;
+      const nodes = { ...s.doc.nodes };
+      const order = new Map<string, string[]>();
+      const created: string[] = [];
+      const childOrder = (parentId: string): string[] => {
+        const cached = order.get(parentId);
+        if (cached) return cached;
+        const list = [...(nodes[parentId]?.children ?? [])];
+        order.set(parentId, list);
+        return list;
+      };
+      for (const node of targets) {
+        const outline = strokeOutlineOf(node);
+        if (!outline) continue;
+        const parentId = node.parentId ?? '';
+        if (!nodes[parentId]) continue;
+        const rest = (node.strokes ?? []).filter((item) => item !== outline.stroke);
+        nodes[node.id] = { ...node, strokes: rest };
+        const id = newNodeId('path');
+        nodes[id] = {
+          id,
+          type: 'path',
+          name: `${node.name} 描边`,
+          parentId,
+          children: [],
+          x: node.x,
+          y: node.y,
+          w: node.w,
+          h: node.h,
+          rotation: node.rotation,
+          rotationOrigin: node.rotationOrigin,
+          opacity: 1,
+          visible: true,
+          locked: false,
+          clipContent: false,
+          fills: [{ type: 'solid', color: outline.stroke.color, opacity: Math.max(0, Math.min(1, outline.stroke.opacity)) }],
+          fillRule: 'evenodd',
+          cornerRadius: 0,
+          pathData: outline.pathData,
+          pathContours: outline.pathContours,
+          pathAnchors: outline.pathContours[0]?.anchors,
+          pathClosed: true,
+          pathW: node.w,
+          pathH: node.h,
+          strokes: [],
+        } as SceneNode;
+        const list = childOrder(parentId);
+        const at = list.indexOf(node.id);
+        if (at >= 0) list.splice(at + 1, 0, id);
+        else list.push(id);
+        created.push(id);
+      }
+      if (created.length === 0) return s;
+      for (const [parentId, list] of order) {
+        const parent = nodes[parentId];
+        if (parent) nodes[parentId] = { ...parent, children: list };
+      }
+      made = created.length;
+      const after: GromaDoc = { ...s.doc, nodes };
+      return {
+        ...s,
+        doc: after,
+        selectedIds: created,
+        past: [...s.past, { kind: 'doc', beforeDoc: s.doc, afterDoc: after } as HistoryEntry].slice(-200),
+        future: [],
+      };
+    });
+    return made;
+  },
+
+  clearGuides(): boolean {    const page = state.doc.pages.find((p) => p.id === state.pageId);
     if (!page?.guides?.length) return false;
     const after: GromaDoc = {
       ...state.doc,
@@ -2097,6 +2178,7 @@ export const editor = {
                 [{ color: '#221C00', opacity: 1, width: 2, dash: [], cap: 'butt' as const, join: 'miter' as const }],
             }
           : {}),
+        ...(input.strokes && input.type !== 'path' ? { strokes: input.strokes } : {}),
         ...(input.type === 'text'
           ? { text: input.text ?? '文本', fontSize: input.fontSize ?? 24, fontWeight: input.fontWeight ?? 600 }
           : {}),

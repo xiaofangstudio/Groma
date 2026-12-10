@@ -4,6 +4,7 @@ import { IconSearch } from './icons';
 import { copySelectionCss, copySelectionCssTree, copySelectionPng, copySelectionReact, copySelectionSwiftUi, copySelectionCompose, copySelectionSvg } from './copyExport';
 import { copyText } from './clipboard';
 import { orphanAssetIds } from '../core/assets';
+import { strokeOutlineSupport } from '../core/strokeOutline';
 import { exportAssets } from '../io/project';
 
 interface ActionItem {
@@ -26,6 +27,10 @@ export function QuickActions({ onClose, selectedIds }: { onClose: () => void; se
   const selected = selectedIds.length;
   const selectedText = selectedIds.some((id) => s.doc.nodes[id]?.type === 'text');
   const singleContainer = selected === 1 && (s.doc.nodes[selectedIds[0]]?.children.length ?? 0) > 0;
+  const outlineNode = selected === 1 ? s.doc.nodes[selectedIds[0]] : undefined;
+  const outlineSupport = outlineNode
+    ? strokeOutlineSupport(outlineNode)
+    : { ok: false, reason: '先选中一个图层' };
   const orphanAssets = useMemo(() => orphanAssetIds(s.doc), [s.doc]);
   const assetCount = Object.keys(s.doc.assets ?? {}).length;
   const pageGuides = s.doc.pages.find((page) => page.id === s.pageId)?.guides?.length ?? 0;
@@ -180,6 +185,19 @@ export function QuickActions({ onClose, selectedIds }: { onClose: () => void; se
       run: () => editor.pasteToReplace(),
       enabled: selected > 0,
       disabledReason: '先复制一个对象，再选择要替换的图层',
+    },
+    {
+      id: 'outline-stroke',
+      label: '描边转轮廓',
+      hint: '把居中实线描边变成可编辑的填充路径',
+      shortcut: 'Ctrl+Shift+O',
+      run: () => {
+        if (editor.outlineStroke() === 0) {
+          window.dispatchEvent(new CustomEvent('groma:toast', { detail: outlineSupport.reason ?? '没有可转轮廓的描边' }));
+        }
+      },
+      enabled: outlineSupport.ok,
+      disabledReason: outlineSupport.reason ?? '选一个带居中实线描边的图层',
     },
     {
       id: 'same-fill',

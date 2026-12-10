@@ -47,6 +47,7 @@ import {
 import { isPatternPaint, PATTERN_KINDS, toPatternPaint } from '../core/pattern';
 import { dashForKind, dashKind, formatDash, parseDashInput, type DashKind } from '../core/stroke';
 import { WIDTH_PROFILE_PRESETS, widthProfilePreset } from '../core/strokeProfile';
+import { strokeOutlineSupport } from '../core/strokeOutline';
 import { strokeSideWidth, strokeSideWidthsOf, strokeSidesOf, STROKE_SIDES } from '../core/strokeSides';
 import { countSharedPenVertices, reversePenContour } from '../core/pen';
 import { maskEligibility, maskNeedsPixels, maskRenderType } from '../core/mask';
@@ -5647,6 +5648,15 @@ function ShapeInspector({ node }: { node: SceneNode }) {
     setStrokeIndex(0);
   };
 
+  const outlineSupport = strokeOutlineSupport(node);
+
+  const outlineStroke = () => {
+    const made = editor.outlineStroke();
+    if (made === 0) {
+      window.dispatchEvent(new CustomEvent('groma:toast', { detail: outlineSupport.reason ?? '这张图层没有可转轮廓的描边' }));
+    }
+  };
+
   const removeStroke = (index: number) => {
     const next = strokes.filter((_, itemIndex) => itemIndex !== index);
     editor.applyPatch(node.id, { strokes: next });
@@ -6317,6 +6327,15 @@ function ShapeInspector({ node }: { node: SceneNode }) {
               <span className="fill-stack-count">{strokes.length === 1 ? '1 层描边' : `${strokes.length} 层描边`}</span>
               <button type="button" className="mini-action" disabled={node.locked || strokes.length >= 12} onClick={addStroke}>
                 添加描边
+              </button>
+              <button
+                type="button"
+                className="mini-action"
+                disabled={!outlineSupport.ok}
+                title={outlineSupport.ok ? '把这条描边变成可编辑的填充路径' : outlineSupport.reason}
+                onClick={outlineStroke}
+              >
+                转轮廓
               </button>
             </div>
             <div className="fill-stack-list">

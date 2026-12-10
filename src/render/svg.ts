@@ -5,7 +5,8 @@ import { absoluteRect, rotationPivot } from '../core/geometry';
 import { nodePathContours, penPathData, roundedBooleanContourPathData, roundedContourPathData } from '../core/pen';
 import { contourPolyline } from '../core/pathText';
 import { arrowPathData, strokeArrowPoints } from '../core/strokeArrows';
-import { variableStrokePathData } from '../core/strokeProfile';
+import { variableStrokePathData, outlineStrokePathData } from '../core/strokeProfile';
+import { nodeStrokeContours } from '../core/strokeOutline';
 import { booleanRectShape, nodeWorldRings } from '../core/boolean';
 import { maskIndexForParent, maskRenderType } from '../core/mask';
 import { imageCropOf, isFullImageCrop } from '../core/image';
@@ -264,10 +265,23 @@ function radiiMarkup(x: number, y: number, w: number, h: number, radii: CornerRa
 }
 
 /** 非居中描边单独输出一层；SVG 没有 stroke-align，按整体轮廓内缩/外扩。 */
-function alignedRectStroke(node: SceneNode, x: number, y: number, w: number, h: number, stroke: Stroke): string {
-  if (stroke.width <= 0 || stroke.opacity <= 0 || strokeAlignOf(stroke) === 'center') return '';
+function alignedRectStroke(node: SceneNode, x: number, y: number, w: number, h: number, stroke: Stroke): string {  if (stroke.width <= 0 || stroke.opacity <= 0 || strokeAlignOf(stroke) === 'center') return '';
   const box = alignedStrokeBox(node, x, y, w, h, 1, stroke);
   return radiiMarkup(box.x, box.y, box.w, box.h, box.radii, `fill="none"${strokeAttrs(stroke)}`, cornerSmoothingOf(node));
+}
+
+/**
+ * 可变宽度描边：SVG 的 stroke-width 只有单一厚度，导出会退化成等宽。
+ * 有 widthProfile 时改输出真正的填充轮廓，和画布看到的一致。
+ */
+function profiledStrokeMarkup(node: SceneNode, x: number, y: number, stroke: Stroke): string {
+  if (!stroke.widthProfile || stroke.widthProfile.length < 2) return '';
+  if (strokeAlignOf(stroke) !== 'center') return '';
+  const contours = nodeStrokeContours(node);
+  if (!contours) return '';
+  const pathData = outlineStrokePathData(contours, stroke);
+  if (!pathData) return '';
+  return `<path d="${esc(pathData)}" transform="translate(${n(x)} ${n(y)})" fill="${esc(stroke.color)}" fill-opacity="${n(stroke.opacity)}" fill-rule="evenodd" />`;
 }
 
 /** SVG 没有多圈 stroke-align，逐条描边各自输出一层轮廓。 */
@@ -276,6 +290,8 @@ function rectStrokeStackMarkup(node: SceneNode, x: number, y: number, w: number,
     .slice()
     .reverse()
     .map((stroke) => {
+      const profiled = profiledStrokeMarkup(node, x, y, stroke);
+      if (profiled) return profiled;
       if (canHaveStrokeSides(node.type) && isPartialStroke(stroke)) {
         return partialStrokeMarkup(node, x, y, w, h, stroke);
       }
@@ -303,6 +319,8 @@ function ellipseStrokeStackMarkup(node: SceneNode, x: number, y: number, w: numb
     .slice()
     .reverse()
     .map((stroke) => {
+      const profiled = profiledStrokeMarkup(node, x, y, stroke);
+      if (profiled) return profiled;
       const aligned = alignedEllipseStroke(node, x, y, w, h, stroke);
       return aligned || ellipseTag(node, x + w / 2, y + h / 2, w / 2, h / 2, `fill="none"${strokeAttrs(stroke)}`);
     })

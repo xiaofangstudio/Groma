@@ -84,6 +84,49 @@ describe('SVG 导出', () => {
     expect(result?.svg).toContain('rx="6"');
   });
 
+  it('可变宽度描边导出为填充轮廓，不退化成等宽', () => {
+    const doc = createDoc('SVG 变宽', 400, 300);
+    const page = doc.pages[0];
+    const frameId = doc.nodes[page.rootId].children[0];
+    doc.nodes['profiled'] = {
+      ...rectNode('profiled', frameId),
+      fills: [],
+      strokes: [
+        {
+          color: '#2E6BE6',
+          opacity: 1,
+          width: 12,
+          dash: [],
+          align: 'center',
+          cap: 'round',
+          join: 'round',
+          widthProfile: [
+            { at: 0, ratio: 0.2 },
+            { at: 1, ratio: 1 },
+          ],
+        },
+      ],
+    };
+    doc.nodes[frameId].children = ['profiled'];
+    const svg = renderFrameSvg(doc, frameId, false, 1)?.svg ?? '';
+    expect(svg).toContain('fill="#2E6BE6"');
+    expect(svg).not.toContain('stroke-width="12"');
+  });
+
+  it('等宽描边仍走原生 stroke-width', () => {
+    const doc = createDoc('SVG 等宽', 400, 300);
+    const page = doc.pages[0];
+    const frameId = doc.nodes[page.rootId].children[0];
+    doc.nodes['plain'] = {
+      ...rectNode('plain', frameId),
+      fills: [],
+      strokes: [{ color: '#2E6BE6', opacity: 1, width: 4, dash: [], align: 'center', cap: 'butt', join: 'miter' }],
+    };
+    doc.nodes[frameId].children = ['plain'];
+    const svg = renderFrameSvg(doc, frameId, false, 1)?.svg ?? '';
+    expect(svg).toContain('stroke-width="4"');
+  });
+
   it('图层混合模式导出为 mix-blend-mode', () => {
     const doc = createDoc('SVG 混合', 400, 300);
     const page = doc.pages[0];
