@@ -634,14 +634,20 @@ export function drawMaterialStack(
 ): void {
   const layers = activeMaterials(node);
   if (layers.length === 0 || w < 1 || h < 1) return;
+  // 材质区域必须比节点包围盒大一圈：路径曲线可能超出声明的 w/h，描边也有外扩，
+  // 一旦按 w×h 裁死，草履虫这种自由曲线就会「头尾被切」。补边后形状完整，且 alpha 仍由
+  // 形状覆盖率决定，绝不会溢出到形状外。
+  const padShape = Math.ceil(Math.min(160, Math.max(16, Math.max(w, h) * 0.2)));
+  const regionW = w + padShape * 2;
+  const regionH = h + padShape * 2;
   const maxSide = 1400;
-  const fit = Math.min(1, maxSide / Math.max(w, h));
+  const fit = Math.min(1, maxSide / Math.max(regionW, regionH));
   const pixelScale = Math.max(0.5, dpr * fit);
-  const width = Math.max(1, Math.round(w * pixelScale));
-  const height = Math.max(1, Math.round(h * pixelScale));
-  if (width * height > 2_600_000) return;
+  const width = Math.max(1, Math.round(regionW * pixelScale));
+  const height = Math.max(1, Math.round(regionH * pixelScale));
+  if (width * height > 4_000_000) return;
   const unit = pixelScale * Math.max(0.05, viewScale);
-  const mask = buildMask(width, height, trace, x, y, pixelScale);
+  const mask = buildMask(width, height, trace, x - padShape, y - padShape, pixelScale);
   const transform = ctx.getTransform();
   const corners = [
     new DOMPoint(x, y).matrixTransform(transform),
@@ -658,7 +664,20 @@ export function drawMaterialStack(
   const widestBand = Math.max(...layers.map((item) => (typeof item.edgeWidth === 'number' ? item.edgeWidth : 22)));
   const padX = Math.ceil(Math.min(96, widestBand) * pixelScale * 0.95);
   const padY = padX;
-  const backdropImage = backdrop ? backdropPixels(backdrop, sx, sy, sw, sh, width, height, padX) : null;
+  const perCssX = sw / Math.max(1, w);
+  const perCssY = sh / Math.max(1, h);
+  const backdropImage = backdrop
+    ? backdropPixels(
+        backdrop,
+        sx - padShape * perCssX,
+        sy - padShape * perCssY,
+        sw + padShape * 2 * perCssX,
+        sh + padShape * 2 * perCssY,
+        width,
+        height,
+        padX,
+      )
+    : null;
   for (const layer of layers) {
     if (!layer.visible || layer.opacity <= 0) continue;
     const canvas = document.createElement('canvas');
@@ -676,7 +695,7 @@ export function drawMaterialStack(
     ctx.save();
     ctx.globalAlpha = Math.max(0, Math.min(1, layer.opacity)) * Math.max(0, Math.min(1, node.opacity));
     ctx.globalCompositeOperation = layer.blend === 'normal' ? 'source-over' : layer.blend;
-    ctx.drawImage(canvas, x, y, w, h);
+    ctx.drawImage(canvas, x - padShape, y - padShape, regionW, regionH);
     ctx.restore();
   }
 }
