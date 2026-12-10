@@ -765,4 +765,45 @@ describe('SVG 导出', () => {
     expect(result?.svg).toContain('<feComposite in="eff-shadow-0-color"');
     expect(result?.svg).toContain('<feDropShadow in="SourceAlpha"');
   });
+
+  it('多描边导出：三条描边各自生成一层轮廓', () => {
+    const doc = createDoc('SVG 多描边', 400, 300);
+    const page = doc.pages[0];
+    const frameId = doc.nodes[page.rootId].children[0];
+    const node = rectNode('multi-stroke', frameId);
+    node.strokes = [
+      { color: '#FF3B30', opacity: 1, width: 2, dash: [], cap: 'butt', join: 'miter' },
+      { color: '#34C759', opacity: 1, width: 6, dash: [], cap: 'butt', join: 'miter' },
+      { color: '#0A84FF', opacity: 1, width: 12, dash: [], cap: 'butt', join: 'miter' },
+    ];
+    doc.nodes[node.id] = node;
+    doc.nodes[frameId].children = [node.id];
+
+    const result = renderFrameSvg(doc, frameId, false, 1);
+    expect(result?.svg).toContain('stroke="#0A84FF"');
+    expect(result?.svg).toContain('stroke="#34C759"');
+    expect(result?.svg).toContain('stroke="#FF3B30"');
+    expect(result?.svg).toContain('stroke-width="12"');
+    expect(result?.svg).toContain('stroke-width="6"');
+    expect(result?.svg).toContain('stroke-width="2"');
+  });
+
+  it('多描边导出：隐藏层不生成轮廓', () => {
+    const doc = createDoc('SVG 隐藏描边', 400, 300);
+    const page = doc.pages[0];
+    const frameId = doc.nodes[page.rootId].children[0];
+    const node = rectNode('hidden-stroke', frameId);
+    node.strokes = [
+      { color: '#FF3B30', opacity: 1, width: 2, dash: [], cap: 'butt', join: 'miter' },
+      { color: '#34C759', opacity: 1, width: 6, dash: [], cap: 'butt', join: 'miter', visible: false },
+      { color: '#0A84FF', opacity: 1, width: 12, dash: [], cap: 'butt', join: 'miter' },
+    ];
+    doc.nodes[node.id] = node;
+    doc.nodes[frameId].children = [node.id];
+
+    const result = renderFrameSvg(doc, frameId, false, 1);
+    expect(result?.svg).toContain('stroke="#0A84FF"');
+    expect(result?.svg).toContain('stroke="#FF3B30"');
+    expect(result?.svg).not.toContain('stroke="#34C759"');
+  });
 });

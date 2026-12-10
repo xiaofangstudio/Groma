@@ -13,7 +13,7 @@ import type { StyleKey } from '../core/style';
 import { nodeCss } from '../core/css';
 import { nodeCompose, nodeSwiftUI } from '../core/codegen';
 import { ResponsivePreview } from './ResponsivePreview';
-import { InspectorTabProvider, InspectorTabs, TabPane, InspectorEmpty, inspectorTabMeta, type InspectorTab } from './inspector/InspectorTabs';
+import { InspectorTabProvider, InspectorTabs, TabPane, InspectorEmpty, inspectorTabMeta, INSPECTOR_TABS, type InspectorTab } from './inspector/InspectorTabs';
 import { evalEquation } from '../core/numeric';
 import { collectSelectionColors } from '../core/selectionColors';
 import { copyText } from './clipboard';
@@ -5531,8 +5531,13 @@ function MaskEditor({ node }: { node: SceneNode }) {
 
 function ShapeInspector({ node }: { node: SceneNode }) {
   const penSelection = usePenAnchorSelection();
-  const stroke = node.strokes?.[0];
+  const strokes = node.strokes ?? [];
+  const [strokeIndex, setStrokeIndex] = useState(0);
+  useEffect(() => setStrokeIndex(0), [node.id]);
+  const activeStrokeIndex = Math.min(strokeIndex, Math.max(0, strokes.length - 1));
+  const stroke = strokes[activeStrokeIndex];
   const [sideWidthsOpen, setSideWidthsOpen] = useState(false);
+  useEffect(() => setSideWidthsOpen(false), [node.id, activeStrokeIndex]);
   const sideWidthsCustom = Boolean(stroke?.sideWidths);
   const showSideWidths = sideWidthsOpen || sideWidthsCustom;
   const isText = node.type === 'text';
@@ -5560,7 +5565,47 @@ function ShapeInspector({ node }: { node: SceneNode }) {
 
   const patchStroke = (patch: Partial<NonNullable<SceneNode['strokes']>[number]>) => {
     if (!stroke) return;
-    editor.applyPatch(node.id, { strokes: [{ ...stroke, ...patch }] });
+    editor.applyPatch(node.id, {
+      strokes: strokes.map((item, index) => (index === activeStrokeIndex ? { ...item, ...patch } : item)),
+    });
+  };
+
+  const addStroke = () => {
+    if (strokes.length >= 12) return;
+    const next: NonNullable<SceneNode['strokes']>[number] = {
+      color: stroke?.color ?? '#221C00',
+      opacity: 1,
+      width: Math.max(1, Math.round((stroke?.width ?? 1) + 1)),
+      dash: [],
+      cap: 'butt',
+      join: 'miter',
+    };
+    editor.applyPatch(node.id, { strokes: [next, ...strokes] });
+    setStrokeIndex(0);
+  };
+
+  const removeStroke = (index: number) => {
+    const next = strokes.filter((_, itemIndex) => itemIndex !== index);
+    editor.applyPatch(node.id, { strokes: next });
+    setStrokeIndex(Math.min(index, Math.max(0, next.length - 1)));
+  };
+
+  const toggleStrokeVisible = (index: number) => {
+    editor.applyPatch(node.id, {
+      strokes: strokes.map((item, itemIndex) =>
+        itemIndex === index ? { ...item, visible: item.visible === false } : item,
+      ),
+    });
+  };
+
+  const moveStroke = (delta: number) => {
+    const target = activeStrokeIndex + delta;
+    if (target < 0 || target >= strokes.length) return;
+    const next = strokes.slice();
+    const [item] = next.splice(activeStrokeIndex, 1);
+    next.splice(target, 0, item);
+    editor.applyPatch(node.id, { strokes: next });
+    setStrokeIndex(target);
   };
 
   const patchSideWidth = (side: 'top' | 'right' | 'bottom' | 'left', value: number) => {
@@ -6205,6 +6250,76 @@ function ShapeInspector({ node }: { node: SceneNode }) {
         <PropTitle title="描边" propKey="strokes" />
         {stroke ? (
           <>
+            <div className="fill-stack-head">
+              <span className="fill-stack-count">{strokes.length === 1 ? '1 层描边' : `${strokes.length} 层描边`}</span>
+              <button type="button" className="mini-action" disabled={node.locked || strokes.length >= 12} onClick={addStroke}>
+                添加描边
+              </button>
+            </div>
+            <div className="fill-stack-list">
+              {strokes.map((item, index) => (
+                <div className={`fill-row${index === activeStrokeIndex ? ' is-on' : ''}${item.visible === false ? ' is-hidden' : ''}`} key={`stroke-${index}`}>
+                  <button
+                    type="button"
+                    className="fill-row-main"
+                    aria-label={`编辑第 ${index + 1} 层描边`}
+                    aria-pressed={index === activeStrokeIndex}
+                    disabled={node.locked}
+                    onClick={() => setStrokeIndex(index)}
+                  >
+                    <span
+                      className="fill-row-swatch"
+                      style={{ background: item.color, opacity: Math.max(0.12, item.opacity) }}
+                    />
+                    <span className="fill-row-name">描边 {index + 1}</span>
+                    <span className="fill-row-value">
+                      {item.width}px · {item.align === 'inside' ? '内' : item.align === 'outside' ? '外' : '中'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="fill-row-icon"
+                    title={item.visible === false ? '显示这一层描边' : '隐藏这一层描边'}
+                    aria-label={item.visible === false ? '显示描边' : '隐藏描边'}
+                    aria-pressed={item.visible !== false}
+                    disabled={node.locked}
+                    onClick={() => toggleStrokeVisible(index)}
+                  >
+                    {item.visible === false ? <IconEyeOff size={14} /> : <IconEye size={14} />}
+                  </button>
+                  <button
+                    type="button"
+                    className="fill-row-icon"
+                    title="删除这一层描边"
+                    aria-label={`删除第 ${index + 1} 层描边`}
+                    disabled={node.locked}
+                    onClick={() => removeStroke(index)}
+                  >
+                    <IconTrash size={14} />
+                  </button>
+                </div>
+              ))}
+            </div>
+            {strokes.length > 1 && (
+              <div className="fill-order-row">
+                <button
+                  type="button"
+                  className="mini-action"
+                  disabled={node.locked || activeStrokeIndex === 0}
+                  onClick={() => moveStroke(-1)}
+                >
+                  上移一层
+                </button>
+                <button
+                  type="button"
+                  className="mini-action"
+                  disabled={node.locked || activeStrokeIndex === strokes.length - 1}
+                  onClick={() => moveStroke(1)}
+                >
+                  下移一层
+                </button>
+              </div>
+            )}
             <ColorField
               color={stroke.color}
               opacity={stroke.opacity}
@@ -6415,9 +6530,9 @@ function ShapeInspector({ node }: { node: SceneNode }) {
             <button
               className="wide-action stroke-remove"
               disabled={node.locked}
-              onClick={() => editor.applyPatch(node.id, { strokes: [] })}
+              onClick={() => removeStroke(activeStrokeIndex)}
             >
-              <span>移除描边</span>
+              <span>{strokes.length > 1 ? '移除这条描边' : '移除描边'}</span>
             </button>
           </>
         ) : (
@@ -7540,6 +7655,32 @@ export function RightPanel() {
   const s = useEditor();
   const [inspectOnly, setInspectOnly] = useState(false);
   const [tab, setTab] = useState<InspectorTab>('design');
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+        const match = /^Digit([1-6])$/.exec(event.code);
+        if (!match) return;
+        event.preventDefault();
+        event.stopPropagation();
+        setTab(INSPECTOR_TABS[Number(match[1]) - 1].id);
+        return;
+      }
+      if (event.ctrlKey && !event.altKey && !event.metaKey && event.code === 'Tab') {
+        event.preventDefault();
+        event.stopPropagation();
+        const index = INSPECTOR_TABS.findIndex((item) => item.id === tab);
+        const delta = event.shiftKey ? -1 : 1;
+        setTab(INSPECTOR_TABS[(index + delta + INSPECTOR_TABS.length) % INSPECTOR_TABS.length].id);
+        return;
+      }
+      if (event.key === 'Escape' && (event.target as Element | null)?.closest?.('.inspector-tabs')) {
+        event.preventDefault();
+        document.querySelector<HTMLCanvasElement>('.canvas')?.focus({ preventScroll: true });
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [tab]);
   const node = s.selectedId ? (s.doc.nodes[s.selectedId] ?? null) : null;
   const multiple = s.selectedIds.length > 1;
   const tabMeta = inspectorTabMeta(tab);

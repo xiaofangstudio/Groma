@@ -58,7 +58,9 @@ export function InspectorTabs({ active, onChange }: { active: InspectorTab; onCh
           className={`inspector-tab${active === item.id ? ' is-active' : ''}`}
           aria-selected={active === item.id}
           tabIndex={active === item.id ? 0 : -1}
-          title={item.hint}
+          title={`${item.hint}（Alt+${index + 1}）`}
+          aria-label={`${item.label}（Alt+${index + 1}）`}
+          aria-keyshortcuts={`Alt+${index + 1}`}
           onClick={() => onChange(item.id)}
           onKeyDown={(event) => {
             if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;

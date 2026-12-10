@@ -3622,6 +3622,8 @@ export function CanvasView() {
       <canvas
         ref={canvasRef}
         className="canvas"
+        tabIndex={0}
+        aria-label="设计画布"
         style={{ cursor }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}

@@ -1,4 +1,4 @@
-import type { Effect, GromaDoc, Paint, SceneNode } from '../core/types';
+import type { Effect, GromaDoc, Paint, SceneNode, Stroke } from '../core/types';
 import { fillStack } from '../core/fills';
 import { patternGeometry } from '../core/pattern';
 import { absoluteRect, rotationPivot } from '../core/geometry';
@@ -129,16 +129,82 @@ function paintStack(
   const body = fillStack(node.fills)
     .map((paint) => wrap(paintAttrs(paint, defs)))
     .join('');
-  return body + (withStroke && strokeAttrs(node) ? wrap(`fill="none"${strokeAttrs(node)}`) : '');
+  return body + (withStroke ? strokeStackMarkup(node, wrap) : '');
 }
 
-function strokeAttrs(node: SceneNode): string {
-  const stroke = node.strokes?.[0];
-  if (!stroke || stroke.width <= 0 || stroke.opacity <= 0) return '';
+function visibleStrokes(node: SceneNode): Stroke[] {
+  return (node.strokes ?? []).filter((stroke) => stroke.visible !== false && stroke.width > 0 && stroke.opacity > 0);
+}
+
+/** 数组顶层在 0；SVG 也从底层往顶层输出，保证和画布一致。 */
+function strokeStackMarkup(node: SceneNode, wrap: (attrs: string) => string): string {
+  return visibleStrokes(node)
+    .slice()
+    .reverse()
+    .map((stroke) => wrap(`fill="none"${strokeAttrs(stroke)}`))
+    .join('');
+}
+
+function strokeAttrs(stroke: Stroke): string {
+  if (stroke.width <= 0 || stroke.opacity <= 0) return '';
   const dash = stroke.dash.length > 0 ? ` stroke-dasharray="${stroke.dash.map(n).join(' ')}"` : '';
   const dashOffset =
     stroke.dash.length > 0 && stroke.dashOffset ? ` stroke-dashoffset="${n(stroke.dashOffset)}"` : '';
   return ` stroke="${esc(stroke.color)}" stroke-opacity="${n(stroke.opacity)}" stroke-width="${n(stroke.width)}" stroke-linecap="${stroke.cap}" stroke-linejoin="${stroke.join}"${dash}${dashOffset}`;
+}
+
+/** 路径多描边：每条描边各自输出闭合/开放轮廓；可变宽度用填充轮廓；端点箭头跟着对应描边颜色。 */
+function pathStrokeStackMarkup(
+  node: SceneNode,
+  contours: ReturnType<typeof nodePathContours>,
+  closedData: string,
+  openData: string,
+  transform: string,
+): string {
+  const strokes = visibleStrokes(node).slice().reverse();
+  const topStroke = visibleStrokes(node)[0];
+  const pieces: string[] = [];
+  if (strokes.length === 0) {
+    return openData ? `<path d="${esc(openData)}" transform="${transform}" fill="none" />` : '';
+  }
+  for (const stroke of strokes) {
+    const profile = contours.length > 0 ? variableStrokePathData(contours, stroke) : null;
+    if (profile) {
+      pieces.push(
+        `<path d="${esc(profile)}" transform="${transform}" fill="${esc(stroke.color)}" fill-opacity="${n(stroke.opacity)}" />`,
+      );
+    } else {
+      if (closedData) {
+        pieces.push(`<path d="${esc(closedData)}" transform="${transform}" fill="none"${strokeAttrs(stroke)} />`);
+      }
+      if (openData) {
+        pieces.push(`<path d="${esc(openData)}" transform="${transform}" fill="none"${strokeAttrs(stroke)} />`);
+      }
+    }
+    if (stroke.startArrow || stroke.endArrow) {
+      const routes = contours.length > 0
+        ? contours.filter((contour) => !contour.closed && contour.anchors.length >= 2)
+        : node.pathAnchors && node.pathAnchors.length >= 2
+          ? [{ anchors: node.pathAnchors, closed: false }]
+          : [];
+      for (const route of routes) {
+        for (const where of ['start', 'end'] as const) {
+          if (!(where === 'start' ? stroke.startArrow : stroke.endArrow)) continue;
+          const points = strokeArrowPoints(route.anchors, where, stroke.width);
+          if (!points) continue;
+          pieces.push(
+            `<path d="${arrowPathData(points)}" transform="${transform}" fill="${esc(stroke.color)}" fill-opacity="${n(stroke.opacity)}" />`,
+          );
+        }
+      }
+    }
+  }
+  if (topStroke && node.shapeKind === 'arrow' && node.arrowHeadData) {
+    pieces.push(
+      `<path d="${esc(node.arrowHeadData)}" transform="${transform}" fill="${esc(topStroke.color)}" fill-opacity="${n(topStroke.opacity)}" />`,
+    );
+  }
+  return pieces.join('');
 }
 
 /** 路径文字导出为真实 SVG textPath；字形由浏览器沿路径排布，和画布共享同一条 d。 */
@@ -162,7 +228,7 @@ function pathTextMarkup(node: SceneNode, defs: Defs, transform: string): string 
   const id = `groma-path-text-${defs.seq}`;
   defs.items.push(`<path id="${id}" d="${esc(data)}" />`);
   const fill = fillOf(node);
-  const fillAttrs = fill ? paintAttrs(fill, defs) : `fill="${esc(node.strokes?.[0]?.color ?? '#E7DFCC')}"`;
+  const fillAttrs = fill ? paintAttrs(fill, defs) : `fill="${esc(visibleStrokes(node)[0]?.color ?? '#E7DFCC')}"`;
   const fontSize = Math.max(1, node.pathTextFontSize ?? 32);
   const align = node.pathTextAlign ?? 'start';
   const offset = node.pathTextOffset ?? 0;
@@ -198,11 +264,25 @@ function radiiMarkup(x: number, y: number, w: number, h: number, radii: CornerRa
 }
 
 /** 非居中描边单独输出一层；SVG 没有 stroke-align，按整体轮廓内缩/外扩。 */
-function alignedRectStroke(node: SceneNode, x: number, y: number, w: number, h: number): string {
-  const stroke = node.strokes?.[0];
-  if (!stroke || stroke.width <= 0 || stroke.opacity <= 0 || strokeAlignOf(stroke) === 'center') return '';
+function alignedRectStroke(node: SceneNode, x: number, y: number, w: number, h: number, stroke: Stroke): string {
+  if (stroke.width <= 0 || stroke.opacity <= 0 || strokeAlignOf(stroke) === 'center') return '';
   const box = alignedStrokeBox(node, x, y, w, h, 1, stroke);
-  return radiiMarkup(box.x, box.y, box.w, box.h, box.radii, `fill="none"${strokeAttrs(node)}`, cornerSmoothingOf(node));
+  return radiiMarkup(box.x, box.y, box.w, box.h, box.radii, `fill="none"${strokeAttrs(stroke)}`, cornerSmoothingOf(node));
+}
+
+/** SVG 没有多圈 stroke-align，逐条描边各自输出一层轮廓。 */
+function rectStrokeStackMarkup(node: SceneNode, x: number, y: number, w: number, h: number): string {
+  return visibleStrokes(node)
+    .slice()
+    .reverse()
+    .map((stroke) => {
+      if (canHaveStrokeSides(node.type) && isPartialStroke(stroke)) {
+        return partialStrokeMarkup(node, x, y, w, h, stroke);
+      }
+      const aligned = alignedRectStroke(node, x, y, w, h, stroke);
+      return aligned || rectMarkup(node, x, y, w, h, `fill="none"${strokeAttrs(stroke)}`);
+    })
+    .join('');
 }
 
 function ellipseTag(node: SceneNode, cx: number, cy: number, rx: number, ry: number, attrs = ''): string {
@@ -212,16 +292,21 @@ function ellipseTag(node: SceneNode, cx: number, cy: number, rx: number, ry: num
   return `<ellipse cx="${n(cx)}" cy="${n(cy)}" rx="${n(rx)}" ry="${n(ry)}" ${attrs} />`;
 }
 
-function alignedEllipseStroke(node: SceneNode, x: number, y: number, w: number, h: number): string {
-  const stroke = node.strokes?.[0];
-  if (!stroke || stroke.width <= 0 || stroke.opacity <= 0 || strokeAlignOf(stroke) === 'center') return '';
+function alignedEllipseStroke(node: SceneNode, x: number, y: number, w: number, h: number, stroke: Stroke): string {
+  if (stroke.width <= 0 || stroke.opacity <= 0 || strokeAlignOf(stroke) === 'center') return '';
   const box = alignedEllipseBox(w, h, 1, stroke);
-  return ellipseTag(node, x + w / 2, y + h / 2, box.w / 2, box.h / 2, `fill="none"${strokeAttrs(node)}`);
+  return ellipseTag(node, x + w / 2, y + h / 2, box.w / 2, box.h / 2, `fill="none"${strokeAttrs(stroke)}`);
 }
 
-function hasAlignedStroke(node: SceneNode): boolean {
-  const stroke = node.strokes?.[0];
-  return Boolean(stroke && stroke.width > 0 && stroke.opacity > 0 && strokeAlignOf(stroke) !== 'center');
+function ellipseStrokeStackMarkup(node: SceneNode, x: number, y: number, w: number, h: number): string {
+  return visibleStrokes(node)
+    .slice()
+    .reverse()
+    .map((stroke) => {
+      const aligned = alignedEllipseStroke(node, x, y, w, h, stroke);
+      return aligned || ellipseTag(node, x + w / 2, y + h / 2, w / 2, h / 2, `fill="none"${strokeAttrs(stroke)}`);
+    })
+    .join('');
 }
 
 function smoothedSideMarkup(
@@ -231,9 +316,8 @@ function smoothedSideMarkup(
   w: number,
   h: number,
   smoothing: number,
+  stroke: Stroke,
 ): Record<string, [number, number, number, number]> {
-  const stroke = node.strokes?.[0];
-  if (!stroke) return {};
   const box = alignedStrokeBox(node, x, y, w, h, 1, stroke);
   const commands = squircleRectCommands(box.x, box.y, box.w, box.h, box.radii, smoothing);
   let last: { x: number; y: number } | null = null;
@@ -257,14 +341,13 @@ function smoothedSideMarkup(
 }
 
 /** 单边描边：按边输出 line，和整圈描边共用颜色/虚线/端点，每边可单独覆盖线宽。 */
-function partialStrokeMarkup(node: SceneNode, x: number, y: number, w: number, h: number): string {
-  const stroke = node.strokes?.[0];
-  if (!canHaveStrokeSides(node.type) || !isPartialStroke(stroke) || !stroke) return '';
+function partialStrokeMarkup(node: SceneNode, x: number, y: number, w: number, h: number, stroke: Stroke): string {
+  if (!canHaveStrokeSides(node.type) || !isPartialStroke(stroke)) return '';
   const sides = strokeSidesOf(stroke);
-  const baseAttrs = strokeAttrs(node);
+  const baseAttrs = strokeAttrs(stroke);
   const lines: string[] = [];
   const smoothing = cornerSmoothingOf(node);
-  const smoothed = smoothing > 0 ? smoothedSideMarkup(node, x, y, w, h, smoothing) : {};
+  const smoothed = smoothing > 0 ? smoothedSideMarkup(node, x, y, w, h, smoothing, stroke) : {};
   for (const side of STROKE_SIDES) {
     if (!sides[side]) continue;
     const width = strokeSideWidth(stroke, side);
@@ -281,10 +364,6 @@ function partialStrokeMarkup(node: SceneNode, x: number, y: number, w: number, h
     }
   }
   return lines.join('');
-}
-
-function hasPartialStrokeSides(node: SceneNode): boolean {
-  return canHaveStrokeSides(node.type) && isPartialStroke(node.strokes?.[0]);
 }
 
 /** 图片调整输出成 SVG filter（逐通道 table + 饱和度矩阵）。 */
@@ -518,21 +597,16 @@ function emitNode(
   const opacity = node.opacity < 1 ? ` opacity="${n(node.opacity)}"` : '';
   const body = (() => {
     if (node.type === 'rect') {
-      const partial = hasPartialStrokeSides(node);
       if (node.imageFill) {
         const body = imageFillMarkup(doc, node, defs, r.w, r.h, rectMarkup(node, 0, 0, r.w, r.h));
         if (body) {
-          const stroke = partial
-            ? partialStrokeMarkup(node, 0, 0, r.w, r.h)
-            : hasAlignedStroke(node)
-              ? alignedRectStroke(node, 0, 0, r.w, r.h)
-              : rectMarkup(node, 0, 0, r.w, r.h, `fill="none"${strokeAttrs(node)}`);
+          const stroke = rectStrokeStackMarkup(node, 0, 0, r.w, r.h);
           return `<g transform="translate(${n(x)} ${n(y)})">${body}${stroke}</g>`;
         }
       }
       return (
-        paintStack(node, defs, (attrs) => rectMarkup(node, x, y, r.w, r.h, attrs), !hasAlignedStroke(node) && !partial) +
-        (partial ? partialStrokeMarkup(node, x, y, r.w, r.h) : alignedRectStroke(node, x, y, r.w, r.h))
+        paintStack(node, defs, (attrs) => rectMarkup(node, x, y, r.w, r.h, attrs), false) +
+        rectStrokeStackMarkup(node, x, y, r.w, r.h)
       );
     }
     if (node.type === 'ellipse') {
@@ -546,9 +620,7 @@ function emitNode(
           ellipseTag(node, r.w / 2, r.h / 2, r.w / 2, r.h / 2),
         );
         if (body) {
-          const stroke = hasAlignedStroke(node)
-            ? alignedEllipseStroke(node, 0, 0, r.w, r.h)
-            : ellipseTag(node, r.w / 2, r.h / 2, r.w / 2, r.h / 2, `fill="none"${strokeAttrs(node)}`);
+          const stroke = ellipseStrokeStackMarkup(node, 0, 0, r.w, r.h);
           return `<g transform="translate(${n(x)} ${n(y)})">${body}${stroke}</g>`;
         }
       }
@@ -557,8 +629,8 @@ function emitNode(
           node,
           defs,
           (attrs) => ellipseTag(node, x + r.w / 2, y + r.h / 2, r.w / 2, r.h / 2, attrs),
-          !hasAlignedStroke(node),
-        ) + alignedEllipseStroke(node, x, y, r.w, r.h)
+          false,
+        ) + ellipseStrokeStackMarkup(node, x, y, r.w, r.h)
       );
     }
     if (node.type === 'path' || node.type === 'boolean') {
@@ -573,10 +645,6 @@ function emitNode(
       const transform = node.rotation
         ? `translate(${n(x + r.w * pivot.x)} ${n(y + r.h * pivot.y)})${rot} translate(${n(-r.w * pivot.x)} ${n(-r.h * pivot.y)})${scale}`
         : `translate(${n(x)} ${n(y)})${scale}`;
-      const head =
-        node.shapeKind === 'arrow' && node.arrowHeadData && node.strokes?.[0] && node.strokes[0].opacity > 0 && node.strokes[0].width > 0
-          ? `<path d="${esc(node.arrowHeadData)}" transform="${transform}" fill="${esc(node.strokes[0].color)}" fill-opacity="${n(node.strokes[0].opacity)}" />`
-          : '';
       if (node.pathContours?.length) {
         const contours = nodePathContours(node);
         const radius =
@@ -624,70 +692,21 @@ function emitNode(
               );
             })()
           : '';
-        const profileStroke = node.strokes?.[0] ? node.strokes[0] : undefined;
-        const profileData = profileStroke ? variableStrokePathData(contours, profileStroke) : null;
-        const profileMarkup = profileData && profileStroke
-          ? `<path d="${esc(profileData)}" transform="${transform}" fill="${esc(profileStroke.color)}" fill-opacity="${n(profileStroke.opacity ?? 1)}" />`
-          : '';
-        const strokeClosed = closedData && strokeAttrs(node)
-          ? `<path d="${esc(closedData)}" transform="${transform}" fill="none"${strokeAttrs(node)} />`
-          : '';
-        const open = openData
-          ? `<path d="${esc(openData)}" transform="${transform}" fill="none"${strokeAttrs(node)} />`
-          : '';
-        const normalStroke = profileMarkup ? '' : `${strokeClosed}${open}`;
-        const arrowStroke = node.strokes?.[0];
-        const arrowMarkup =
-          arrowStroke && (arrowStroke.startArrow || arrowStroke.endArrow)
-            ? contours
-                .filter((contour) => !contour.closed && contour.anchors.length >= 2)
-                .map((contour) => {
-                  const parts: string[] = [];
-                  if (arrowStroke.startArrow) {
-                    const points = strokeArrowPoints(contour.anchors, 'start', arrowStroke.width);
-                    if (points) parts.push(arrowPathData(points));
-                  }
-                  if (arrowStroke.endArrow) {
-                    const points = strokeArrowPoints(contour.anchors, 'end', arrowStroke.width);
-                    if (points) parts.push(arrowPathData(points));
-                  }
-                  return parts
-                    .map(
-                      (data) =>
-                        `<path d="${data}" transform="${transform}" fill="${esc(arrowStroke.color)}" fill-opacity="${n(arrowStroke.opacity ?? 1)}" />`,
-                    )
-                    .join('');
-                })
-                .join('')
-            : '';
-        return `${filled}${normalStroke}${profileMarkup}${arrowMarkup}${pathTextMarkup(node, defs, transform)}${head}`;
+        return `${filled}${pathStrokeStackMarkup(node, contours, closedData, openData, transform)}${pathTextMarkup(node, defs, transform)}`;
       }
-      const anchorStroke = node.strokes?.[0];
-      const anchorPoints = node.pathAnchors ?? [];
-      const anchorArrowMarkup =
-        anchorStroke && anchorPoints.length > 0 && (anchorStroke.startArrow || anchorStroke.endArrow)
-          ? (['start', 'end'] as const)
-              .filter((where) => (where === 'start' ? anchorStroke.startArrow : anchorStroke.endArrow))
-              .map((where) => {
-                const points = strokeArrowPoints(anchorPoints, where, anchorStroke.width);
-                return points
-                  ? `<path d="${arrowPathData(points)}" transform="${transform}" fill="${esc(anchorStroke.color)}" fill-opacity="${n(anchorStroke.opacity ?? 1)}" />`
-                  : '';
-              })
-              .join('')
-          : '';
       const imageBody = node.imageFill
         ? imageFillMarkup(doc, node, defs, sourceW, sourceH, `<path d="${esc(node.pathData)}" fill-rule="${node.fillRule ?? 'nonzero'}" />`)
         : null;
+      const simpleStroke = pathStrokeStackMarkup(node, [], node.pathData ?? '', '', transform);
       if (imageBody) {
-        return `<g transform="${transform}">${imageBody}<path d="${esc(node.pathData)}" fill="none"${strokeAttrs(node)} /></g>${anchorArrowMarkup}${pathTextMarkup(node, defs, transform)}${head}`;
+        return `<g transform="${transform}">${imageBody}${simpleStroke}</g>${pathTextMarkup(node, defs, transform)}`;
       }
       return `${paintStack(
         node,
         defs,
         (attrs) => `<path d="${esc(node.pathData ?? '')}" transform="${transform}" fill-rule="${node.fillRule ?? 'nonzero'}" ${attrs} />`,
         false,
-      )}${strokeAttrs(node) ? `<path d="${esc(node.pathData)}" transform="${transform}" fill="none"${strokeAttrs(node)} />` : ''}${anchorArrowMarkup}${pathTextMarkup(node, defs, transform)}${head}`;
+      )}${simpleStroke}${pathTextMarkup(node, defs, transform)}`;
     }
     if (node.type === 'image') {
       const asset = node.assetId ? doc.assets?.[node.assetId] : undefined;
@@ -760,7 +779,12 @@ function emitNode(
         `<text x="${n(x)}" y="${n(textTop)}" font-family="${esc(family)}" font-size="${n(fs)}" font-weight="${n(node.fontWeight ?? 500)}"${italic}${spacing}${decoration} text-anchor="${anchor}" ${attrs} dominant-baseline="text-before-edge">${spans}</text>`;
       const linkWrap = (markup: string) =>
         node.link ? `<a href="${esc(node.link)}" target="_blank" rel="noopener noreferrer">${markup}</a>` : markup;
-      return `${paintStack(node, defs, (attrs) => linkWrap(textMarkup(attrs)), false)}${strokeAttrs(node) ? linkWrap(textMarkup(`fill="none"${strokeAttrs(node)}`)) : ''}`;
+      const textStrokes = visibleStrokes(node)
+        .slice()
+        .reverse()
+        .map((stroke) => linkWrap(textMarkup(`fill="none"${strokeAttrs(stroke)}`)))
+        .join('');
+      return `${paintStack(node, defs, (attrs) => linkWrap(textMarkup(attrs)), false)}${textStrokes}`;
     }
 
     const childSvg = emitChildren(doc, node, originX, originY, clipIndex, defs, hideChrome);
@@ -770,11 +794,7 @@ function emitNode(
       const frameFills = fill
         ? paintStack(node, defs, (attrs) => rectMarkup(node, x, y, r.w, r.h, attrs), false)
         : '';
-      const frameStroke = hasPartialStrokeSides(node)
-        ? partialStrokeMarkup(node, x, y, r.w, r.h)
-        : hasAlignedStroke(node)
-          ? alignedRectStroke(node, x, y, r.w, r.h)
-          : rectMarkup(node, x, y, r.w, r.h, `fill="none"${strokeAttrs(node)}`);
+      const frameStroke = rectStrokeStackMarkup(node, x, y, r.w, r.h);
       const frameBorder = !hideChrome
         ? rectMarkup(node, x, y, r.w, r.h, 'fill="none" stroke="#221C00" stroke-opacity="0.12"')
         : '';

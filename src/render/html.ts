@@ -127,9 +127,13 @@ function radiusStyle(node: SceneNode): string {
     : '';
 }
 
+function firstVisibleStroke(node: SceneNode) {
+  return (node.strokes ?? []).find((stroke) => stroke.visible !== false && stroke.width > 0 && stroke.opacity > 0);
+}
+
 /** 描边转 CSS 边框；逐边描边用四条 border-*，缺边显式透明。 */
 function strokeCss(node: SceneNode): string {
-  const stroke = node.strokes?.[0];
+  const stroke = firstVisibleStroke(node);
   if (!stroke || node.type === 'text' || node.type === 'path' || node.type === 'boolean' || stroke.width <= 0 || stroke.opacity <= 0) return '';
   const color = rgba(stroke.color, stroke.opacity);
   if (!isPartialStroke(stroke)) return `border:${num(stroke.width)}px solid ${color};`;
@@ -162,8 +166,8 @@ function textMarkup(node: SceneNode, common: string): string {
       ? `background-image:${gradientLayer(top)};background-clip:text;-webkit-background-clip:text;color:transparent;`
       : `color:${top ? rgba(top.color, top.opacity) : 'transparent'};`;
   const textStroke = (() => {
-    const stroke = node.strokes?.[0];
-    if (!stroke || stroke.width <= 0 || stroke.opacity <= 0) return '';
+    const stroke = firstVisibleStroke(node);
+    if (!stroke) return '';
     return `-webkit-text-stroke:${num(stroke.width)}px ${rgba(stroke.color, stroke.opacity)};paint-order:stroke fill;`;
   })();
   const layout = layoutText(node);
@@ -286,8 +290,8 @@ export function nodeCssDeclarations(doc: GromaDoc, id: string): [string, string]
       push('clip-path', `path('${d}')`);
     }
   }
-  const stroke = node.strokes?.[0];
-  if (stroke && node.type !== 'text' && node.type !== 'path' && node.type !== 'boolean' && stroke.width > 0 && stroke.opacity > 0) {
+  const stroke = firstVisibleStroke(node);
+  if (stroke && node.type !== 'text' && node.type !== 'path' && node.type !== 'boolean') {
     if (!isPartialStroke(stroke)) push('border', `${num(stroke.width)}px solid ${rgba(stroke.color, stroke.opacity)}`);
     else {
       const sides = strokeSidesOf(stroke);
@@ -320,8 +324,8 @@ export function nodeCssDeclarations(doc: GromaDoc, id: string): [string, string]
     push('text-align', node.align ?? 'left');
     push('text-transform', node.letterCase === 'upper' ? 'uppercase' : node.letterCase === 'lower' ? 'lowercase' : node.letterCase === 'capitalize' ? 'capitalize' : '');
     push('color', top && top.type === 'solid' ? rgba(top.color, top.opacity) : '');
-    const textStroke = node.strokes?.[0];
-    if (textStroke && textStroke.width > 0 && textStroke.opacity > 0) {
+    const textStroke = firstVisibleStroke(node);
+    if (textStroke) {
       push('-webkit-text-stroke', `${num(textStroke.width)}px ${rgba(textStroke.color, textStroke.opacity)}`);
       push('paint-order', 'stroke fill');
     }

@@ -92,6 +92,8 @@ export interface Stroke {
   dash: number[];
   cap: StrokeCap;
   join: StrokeJoin;
+  /** 多描边栈里的显隐；缺省可见，旧工程不用迁移。 */
+  visible?: boolean;
   /** 描边相对轮廓的位置；缺省居中，旧工程保持原样。 */
   align?: StrokeAlign;
   /** 矩形/画板/图片的按边描边；缺省四边全开。 */

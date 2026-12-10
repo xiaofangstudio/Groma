@@ -5429,6 +5429,11 @@ body.is-scrubbing-number {
   touch-action: none;
 }
 
+.canvas:focus,
+.canvas:focus-visible {
+  outline: none;
+}
+
 .canvas-selection {
   display: block;
   position: absolute;

@@ -1,4 +1,4 @@
-import type { FrameStatus, GromaDoc, Page, PathContour, Rect, SceneNode } from '../core/types';
+import type { FrameStatus, GromaDoc, Page, PathContour, Rect, SceneNode, Stroke } from '../core/types';
 import { fillStack, isPaintVisible } from '../core/fills';
 import { absoluteRect, rotationPivot, selectionBounds } from '../core/geometry';
 import { arrowPathData, strokeArrowPoints } from '../core/strokeArrows';
@@ -452,8 +452,7 @@ function hasVisibleFill(node: SceneNode): boolean {
   return Boolean(node.fills?.some(isPaintVisible));
 }
 
-function paintStroke(ctx: CanvasRenderingContext2D, node: SceneNode): boolean {
-  const stroke = node.strokes?.[0];
+function paintStroke(ctx: CanvasRenderingContext2D, stroke: Stroke | undefined): boolean {
   if (!stroke || stroke.width <= 0 || stroke.opacity <= 0) return false;
   ctx.globalAlpha *= stroke.opacity;
   ctx.strokeStyle = stroke.color;
@@ -468,8 +467,12 @@ function paintStroke(ctx: CanvasRenderingContext2D, node: SceneNode): boolean {
 }
 
 /** 可变宽描边：用填充轮廓代替 stroke，虚线/内外对齐仍回退普通描边。 */
-function paintProfileStroke(ctx: CanvasRenderingContext2D, node: SceneNode, contours: PathContour[]): boolean {
-  const stroke = node.strokes?.[0];
+function paintProfileStroke(
+  ctx: CanvasRenderingContext2D,
+  node: SceneNode,
+  contours: PathContour[],
+  stroke: Stroke | undefined,
+): boolean {
   if (!stroke || stroke.width <= 0 || stroke.opacity <= 0) return false;
   const data = variableStrokePathData(contours, stroke);
   if (!data) return false;
@@ -479,8 +482,7 @@ function paintProfileStroke(ctx: CanvasRenderingContext2D, node: SceneNode, cont
   return true;
 }
 
-function applyScaledStroke(ctx: CanvasRenderingContext2D, node: SceneNode, scale: number) {
-  const stroke = node.strokes?.[0];
+function applyScaledStroke(ctx: CanvasRenderingContext2D, stroke: Stroke | undefined, scale: number) {
   if (!stroke || stroke.width <= 0 || stroke.opacity <= 0) return null;
   ctx.globalAlpha *= stroke.opacity;
   ctx.strokeStyle = stroke.color;
@@ -502,8 +504,9 @@ function strokeRoundedBox(
   w: number,
   h: number,
   scale: number,
+  strokeInput?: Stroke,
 ) {
-  const stroke = applyScaledStroke(ctx, node, scale);
+  const stroke = applyScaledStroke(ctx, strokeInput, scale);
   if (!stroke) return;
   const box = alignedStrokeBox(node, x, y, w, h, scale, stroke);
   const smoothing = cornerSmoothingOf(node);
@@ -548,10 +551,11 @@ function strokeSidedBox(
   w: number,
   h: number,
   scale: number,
+  strokeInput?: Stroke,
 ): boolean {
-  const stroke = node.strokes?.[0];
+  const stroke = strokeInput;
   if (!canHaveStrokeSides(node.type) || !isPartialStroke(stroke) || !stroke) return false;
-  if (!applyScaledStroke(ctx, node, scale)) return true;
+  if (!applyScaledStroke(ctx, stroke, scale)) return true;
   const sides = strokeSidesOf(stroke);
   const smoothing = cornerSmoothingOf(node);
   const box = smoothing > 0 ? alignedStrokeBox(node, x, y, w, h, scale, stroke) : null;
@@ -587,14 +591,60 @@ function strokeEllipse(
   w: number,
   h: number,
   scale: number,
+  strokeInput?: Stroke,
 ) {
-  const stroke = applyScaledStroke(ctx, node, scale);
+  const stroke = applyScaledStroke(ctx, strokeInput, scale);
   if (!stroke) return;
   const box = alignedEllipseBox(w, h, scale, stroke);
   ctx.beginPath();
   traceEllipseArc(ctx, x + w / 2, y + h / 2, box.w / 2, box.h / 2, ellipseArcOf(node));
   ctx.stroke();
   ctx.setLineDash([]);
+}
+
+/** 数组顶层在 0；画布必须从底层往上铺，才能和填充栈的方向一致。 */
+function drawBoxStrokes(
+  ctx: CanvasRenderingContext2D,
+  node: SceneNode,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  scale: number,
+): number {
+  let painted = 0;
+  for (let index = (node.strokes?.length ?? 0) - 1; index >= 0; index -= 1) {
+    const stroke = node.strokes?.[index];
+    if (!stroke || stroke.visible === false || stroke.width <= 0 || stroke.opacity <= 0) continue;
+    ctx.save();
+    if (!strokeSidedBox(ctx, node, x, y, w, h, scale, stroke)) {
+      strokeRoundedBox(ctx, node, x, y, w, h, scale, stroke);
+    }
+    ctx.restore();
+    painted += 1;
+  }
+  return painted;
+}
+
+function drawEllipseStrokes(
+  ctx: CanvasRenderingContext2D,
+  node: SceneNode,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  scale: number,
+): number {
+  let painted = 0;
+  for (let index = (node.strokes?.length ?? 0) - 1; index >= 0; index -= 1) {
+    const stroke = node.strokes?.[index];
+    if (!stroke || stroke.visible === false || stroke.width <= 0 || stroke.opacity <= 0) continue;
+    ctx.save();
+    strokeEllipse(ctx, node, x, y, w, h, scale, stroke);
+    ctx.restore();
+    painted += 1;
+  }
+  return painted;
 }
 
 /** 矩形/椭圆上的图片填充；返回 true 表示已画，调用方不要再铺纯色/渐变。 */
@@ -727,7 +777,7 @@ function drawSection(
     }, { x, y, scale: v.scale });
   }
   if (node.strokes?.length) {
-    strokeRoundedBox(ctx, node, x, y, w, h, v.scale);
+    drawBoxStrokes(ctx, node, x, y, w, h, v.scale);
   }
   ctx.strokeStyle = 'rgba(76, 70, 60, 0.34)';
   ctx.lineWidth = 1;
@@ -838,7 +888,7 @@ function drawFrame(
   ctx.shadowOffsetY = 0;
 
   if (node.strokes?.length) {
-    if (!strokeSidedBox(ctx, node, x, y, w, h, v.scale)) strokeRoundedBox(ctx, node, x, y, w, h, v.scale);
+    drawBoxStrokes(ctx, node, x, y, w, h, v.scale);
   }
 
   ctx.strokeStyle = artboard ? 'rgba(34, 28, 0, 0.12)' : 'rgba(34, 28, 0, 0.18)';
@@ -1035,15 +1085,27 @@ function drawShape(
     paintFillStack(ctx, node, () => {
       rows.forEach(drawRow);
     });
-    if (paintStroke(ctx, node)) {
-      rows.forEach((row, index) => {
-        const inline = row.prefixOutside ? row.text : `${row.prefix}${row.text}`;
-        const width = measure(inline);
-        const lineX =
-          node.align === 'center' ? (node.w - width) / 2 : node.align === 'right' ? node.w - width : row.indent;
-        if (row.prefixOutside) ctx.strokeText(row.prefix, Math.min(-measure(row.prefix), lineX + row.shift - measure(row.prefix)), baseY + index * step);
-        ctx.strokeText(inline, lineX + row.shift, baseY + index * step);
-      });
+    for (let index = (node.strokes?.length ?? 0) - 1; index >= 0; index -= 1) {
+      const stroke = node.strokes?.[index];
+      if (!stroke || stroke.visible === false || stroke.width <= 0 || stroke.opacity <= 0) continue;
+      ctx.save();
+      if (paintStroke(ctx, stroke)) {
+        rows.forEach((row, rowIndex) => {
+          const inline = row.prefixOutside ? row.text : `${row.prefix}${row.text}`;
+          const width = measure(inline);
+          const lineX =
+            node.align === 'center' ? (node.w - width) / 2 : node.align === 'right' ? node.w - width : row.indent;
+          if (row.prefixOutside) {
+            ctx.strokeText(
+              row.prefix,
+              Math.min(-measure(row.prefix), lineX + row.shift - measure(row.prefix)),
+              baseY + rowIndex * step,
+            );
+          }
+          ctx.strokeText(inline, lineX + row.shift, baseY + rowIndex * step);
+        });
+      }
+      ctx.restore();
     }
   } else {
     if (!drawShapeImageFill(ctx, doc, node, x, y, w, h, v)) {
@@ -1055,11 +1117,11 @@ function drawShape(
   }
   if (node.type === 'ellipse') {
     ctx.save();
-    strokeEllipse(ctx, node, x, y, w, h, v.scale);
+    drawEllipseStrokes(ctx, node, x, y, w, h, v.scale);
     ctx.restore();
   } else if (node.type === 'rect') {
     ctx.save();
-    if (!strokeSidedBox(ctx, node, x, y, w, h, v.scale)) strokeRoundedBox(ctx, node, x, y, w, h, v.scale);
+    drawBoxStrokes(ctx, node, x, y, w, h, v.scale);
     ctx.restore();
   }
   ctx.restore();
@@ -1106,6 +1168,62 @@ function drawVectorPathText(ctx: CanvasRenderingContext2D, node: SceneNode) {
   ctx.restore();
 }
 
+/** 按描边数组从底层往顶层绘制；路径箭头、可变宽度和三角头逐条按自身颜色处理。 */
+function drawVectorStrokes(
+  ctx: CanvasRenderingContext2D,
+  node: SceneNode,
+  path: Path2D,
+  contours: PathContour[],
+): number {
+  const strokes = node.strokes ?? [];
+  const topStroke = strokes.find((stroke) => stroke.visible !== false && stroke.width > 0 && stroke.opacity > 0);
+  let painted = 0;
+  for (let index = strokes.length - 1; index >= 0; index -= 1) {
+    const stroke = strokes[index];
+    if (!stroke || stroke.visible === false || stroke.width <= 0 || stroke.opacity <= 0) continue;
+    ctx.save();
+    const profilePainted = contours.length > 0 && paintProfileStroke(ctx, node, contours, stroke);
+    if (!profilePainted && !paintStroke(ctx, stroke)) {
+      ctx.restore();
+      continue;
+    }
+    if (!profilePainted) ctx.stroke(path);
+    if (stroke.startArrow || stroke.endArrow) {
+      ctx.fillStyle = stroke.color;
+      ctx.globalAlpha = node.opacity * stroke.opacity;
+      const anchors = contours.length > 0
+        ? contours.flatMap((contour) => (contour.closed ? [] : contour.anchors))
+        : node.pathAnchors ?? [];
+      // 多轮廓时逐条轮廓单独画端点箭头；单条时按整条锚点链画。
+      const routes = contours.length > 0
+        ? contours.filter((contour) => !contour.closed && contour.anchors.length >= 2)
+        : anchors.length >= 2
+          ? [{ anchors, closed: false }]
+          : [];
+      for (const route of routes) {
+        for (const where of ['start', 'end'] as const) {
+          if (!(where === 'start' ? stroke.startArrow : stroke.endArrow)) continue;
+          const arrowWidth = stroke.widthProfile
+            ? stroke.width * profileRatioAt(stroke.widthProfile, where === 'start' ? 0 : 1)
+            : stroke.width;
+          const points = strokeArrowPoints(route.anchors, where, arrowWidth);
+          if (points) ctx.fill(new Path2D(arrowPathData(points)));
+        }
+      }
+    }
+    ctx.restore();
+    painted += 1;
+  }
+  if (topStroke && node.shapeKind === 'arrow' && node.arrowHeadData) {
+    ctx.save();
+    ctx.globalAlpha = node.opacity * topStroke.opacity;
+    ctx.fillStyle = topStroke.color;
+    ctx.fill(new Path2D(node.arrowHeadData));
+    ctx.restore();
+  }
+  return painted;
+}
+
 function drawVectorPath(
   ctx: CanvasRenderingContext2D,
   doc: GromaDoc,
@@ -1143,7 +1261,7 @@ function drawVectorPath(
           ctx.fill(path, node.fillRule ?? 'nonzero');
         });
       }
-      if (!paintProfileStroke(ctx, node, contours) && paintStroke(ctx, node)) ctx.stroke(path);
+      drawVectorStrokes(ctx, node, path, contours);
       drawVectorPathText(ctx, node);
       ctx.restore();
       return;
@@ -1170,32 +1288,7 @@ function drawVectorPath(
         });
       }
     }
-    const profilePainted = paintProfileStroke(ctx, node, contours);
-    if (profilePainted || (paintStroke(ctx, node) && allData)) {
-      const stroke = node.strokes?.[0];
-      if (!profilePainted) ctx.stroke(new Path2D(allData));
-      if (stroke && (stroke.startArrow || stroke.endArrow)) {
-        ctx.fillStyle = stroke.color;
-        ctx.globalAlpha = node.opacity * (stroke.opacity ?? 1);
-        for (const contour of contours) {
-          if (contour.closed || contour.anchors.length < 2) continue;
-          for (const where of ['start', 'end'] as const) {
-            if (!(where === 'start' ? stroke.startArrow : stroke.endArrow)) continue;
-            const arrowWidth = stroke.widthProfile
-              ? stroke.width * profileRatioAt(stroke.widthProfile, where === 'start' ? 0 : 1)
-              : stroke.width;
-            const points = strokeArrowPoints(contour.anchors, where, arrowWidth);
-            if (points) ctx.fill(new Path2D(arrowPathData(points)));
-          }
-        }
-        ctx.globalAlpha = node.opacity;
-      }
-      const head = node.shapeKind === 'arrow' ? node.arrowHeadData : undefined;
-      if (head && stroke) {
-        ctx.fillStyle = stroke.color;
-        ctx.fill(new Path2D(head));
-      }
-    }
+    if (allData) drawVectorStrokes(ctx, node, new Path2D(allData), contours);
     drawVectorPathText(ctx, node);
     ctx.restore();
     return;
@@ -1208,28 +1301,7 @@ function drawVectorPath(
       });
     }
   }
-  if (paintStroke(ctx, node)) {
-    const stroke = node.strokes?.[0];
-    ctx.stroke(path);
-    if (stroke && node.pathAnchors?.length && (stroke.startArrow || stroke.endArrow)) {
-      ctx.fillStyle = stroke.color;
-      ctx.globalAlpha = node.opacity * (stroke.opacity ?? 1);
-      for (const where of ['start', 'end'] as const) {
-        if (!(where === 'start' ? stroke.startArrow : stroke.endArrow)) continue;
-        const arrowWidth = stroke.widthProfile
-          ? stroke.width * profileRatioAt(stroke.widthProfile, where === 'start' ? 0 : 1)
-          : stroke.width;
-        const points = strokeArrowPoints(node.pathAnchors, where, arrowWidth);
-        if (points) ctx.fill(new Path2D(arrowPathData(points)));
-      }
-      ctx.globalAlpha = node.opacity;
-    }
-    const head = node.shapeKind === 'arrow' ? node.arrowHeadData : undefined;
-    if (head && stroke) {
-      ctx.fillStyle = stroke.color;
-      ctx.fill(new Path2D(head));
-    }
-  }
+  drawVectorStrokes(ctx, node, path, []);
   drawVectorPathText(ctx, node);
   ctx.restore();
 }
@@ -1287,12 +1359,11 @@ function drawImageNode(
   }
   ctx.restore();
 
-  const stroke = node.strokes?.[0];
-  if (stroke && stroke.width > 0 && stroke.opacity > 0) {
+  if (node.strokes?.length) {
     ctx.save();
     ctx.globalAlpha = node.opacity;
     applyNodeRotation(ctx, node, x, y, w, h);
-    if (!strokeSidedBox(ctx, node, x, y, w, h, v.scale)) strokeRoundedBox(ctx, node, x, y, w, h, v.scale);
+    drawBoxStrokes(ctx, node, x, y, w, h, v.scale);
     ctx.restore();
   }
 }

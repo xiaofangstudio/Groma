@@ -94,6 +94,7 @@ function validateStroke(value: unknown): boolean {
   if (value.dashOffset !== undefined && (!isFiniteNumber(value.dashOffset) || Math.abs(value.dashOffset) > 100000)) {
     return false;
   }
+  if (value.visible !== undefined && typeof value.visible !== 'boolean') return false;
   if (value.startArrow !== undefined && typeof value.startArrow !== 'boolean') return false;
   if (value.endArrow !== undefined && typeof value.endArrow !== 'boolean') return false;
   if (value.cap !== undefined && !['butt', 'round', 'square'].includes(String(value.cap))) return false;

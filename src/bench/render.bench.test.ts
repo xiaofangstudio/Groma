@@ -67,6 +67,7 @@ function makeDoc(): { doc: GromaDoc; page: Page } {
 
 function makeContext() {
   const calls: Record<string, number> = {};
+  const strokeColors: string[] = [];
   const ctx: Record<string, unknown> = {
     globalAlpha: 1,
     shadowColor: '',
@@ -108,9 +109,10 @@ function makeContext() {
   for (const name of methods) {
     ctx[name] = () => {
       calls[name] = (calls[name] ?? 0) + 1;
+      if (name === 'stroke') strokeColors.push(String(ctx.strokeStyle));
     };
   }
-  return { ctx: ctx as unknown as CanvasRenderingContext2D, calls };
+  return { ctx: ctx as unknown as CanvasRenderingContext2D, calls, strokeColors };
 }
 
 describe('渲染基准', () => {
@@ -144,6 +146,77 @@ describe('渲染基准', () => {
     expect(stats.nodesDrawn).toBe(1);
     expect(stats.nodesCulled).toBe(0);
     expect(calls.fillRect).toBeGreaterThanOrEqual(1);
+  });
+
+  it('多描边：三条描边从底层到顶层都落到画布', () => {
+    const doc = createDoc('多描边', 800, 600);
+    const page = doc.pages[0];
+    const root = doc.nodes[page.rootId];
+    root.children = ['stroke-stack'];
+    doc.nodes['stroke-stack'] = {
+      id: 'stroke-stack',
+      type: 'rect',
+      name: '三圈描边',
+      parentId: root.id,
+      children: [],
+      x: 100,
+      y: 100,
+      w: 240,
+      h: 140,
+      rotation: 0,
+      opacity: 1,
+      visible: true,
+      locked: false,
+      clipContent: false,
+      cornerRadius: 18,
+      fills: [{ type: 'solid', color: '#F7F3E8', opacity: 1 }],
+      strokes: [
+        { color: '#FF3B30', opacity: 1, width: 2, dash: [], cap: 'butt', join: 'miter' },
+        { color: '#34C759', opacity: 1, width: 6, dash: [], cap: 'butt', join: 'miter' },
+        { color: '#0A84FF', opacity: 1, width: 12, dash: [], cap: 'butt', join: 'miter' },
+      ],
+    } as SceneNode;
+    const { ctx, calls, strokeColors } = makeContext();
+    drawEditor(ctx, doc, page, { x: 0, y: 0, scale: 1 }, { w: 800, h: 600, dpr: 1 }, []);
+    expect(calls.stroke).toBeGreaterThanOrEqual(3);
+    expect(strokeColors).toContain('#0A84FF');
+    expect(strokeColors).toContain('#34C759');
+    expect(strokeColors).toContain('#FF3B30');
+  });
+
+  it('多描边：隐藏的描边层不落到画布', () => {
+    const doc = createDoc('隐藏描边', 800, 600);
+    const page = doc.pages[0];
+    const root = doc.nodes[page.rootId];
+    root.children = ['stroke-hidden'];
+    doc.nodes['stroke-hidden'] = {
+      id: 'stroke-hidden',
+      type: 'rect',
+      name: '隐藏一圈',
+      parentId: root.id,
+      children: [],
+      x: 100,
+      y: 100,
+      w: 240,
+      h: 140,
+      rotation: 0,
+      opacity: 1,
+      visible: true,
+      locked: false,
+      clipContent: false,
+      cornerRadius: 18,
+      fills: [{ type: 'solid', color: '#F7F3E8', opacity: 1 }],
+      strokes: [
+        { color: '#FF3B30', opacity: 1, width: 2, dash: [], cap: 'butt', join: 'miter' },
+        { color: '#34C759', opacity: 1, width: 6, dash: [], cap: 'butt', join: 'miter', visible: false },
+        { color: '#0A84FF', opacity: 1, width: 12, dash: [], cap: 'butt', join: 'miter' },
+      ],
+    } as SceneNode;
+    const { ctx, strokeColors } = makeContext();
+    drawEditor(ctx, doc, page, { x: 0, y: 0, scale: 1 }, { w: 800, h: 600, dpr: 1 }, []);
+    expect(strokeColors).toContain('#0A84FF');
+    expect(strokeColors).toContain('#FF3B30');
+    expect(strokeColors).not.toContain('#34C759');
   });
 
   it('5000 节点：统计、交互降级与视口裁剪', () => {
