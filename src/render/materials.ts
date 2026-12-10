@@ -220,8 +220,7 @@ function liquidGlass(
   const refract = typeof layer.refract === 'number' ? Math.min(3, Math.max(0, layer.refract)) : 1.2;
   const edgeCss = typeof layer.edgeWidth === 'number' ? Math.min(64, Math.max(4, layer.edgeWidth)) : 22;
   const edgeBand = Math.max(3, edgeCss * pixelScale);
-  // 弯折量跟边宽绑定：边带越厚，折射越明显，但不超过边带本身，避免整块变形。
-  const maxBend = refract * edgeBand * 0.9;
+  // 折射强度跟边宽绑定：边带越厚，放大位移越明显。
   const saturate = typeof layer.saturate === 'number' ? Math.min(2.5, Math.max(1, layer.saturate)) : 1.55;
   const brightness = 1.06;
   // 规范：模糊必须很小，一大就变成磨砂。
@@ -273,7 +272,8 @@ function liquidGlass(
         // 完全收 0 会让形状和背景之间出现一道「剪纸」硬口。
         const edgeT = Math.min(1, d / Math.max(1.5, 3.2 * pixelScale));
         const edgeFade = 0.35 + 0.65 * (edgeT * edgeT * (3 - 2 * edgeT));
-        const bend = maxBend * Math.pow(band, 2.6) * edgeFade;
+        // 只在最外侧几个像素做很窄的法线弯折：能看出玻璃有厚度，又不会挤出一圈宽色环。
+        const bend = refract * edgeBand * 0.7 * Math.pow(band, 2.8) * edgeFade;
         // 凸透镜放大：靠近边缘时，看到的是更靠外的背景（条纹被明显推出去），这是玻璃「厚」的观感来源，
         // 且位移随位置连续变化，不会像纯法线位移那样把边缘切出硬口。
         const mag = 1 + 0.26 * refract * Math.pow(band, 2.2) * edgeFade;
@@ -324,17 +324,13 @@ function liquidGlass(
       g = g * (1 - tint) + tg * tint;
       b = b * (1 - tint) + tb * tint;
 
-      // 立体感全靠内侧极窄的受光/背光：朝向光源的边亮一线，背光边压一线，
-      // 不再用「顶部条 / 底部条」那种和形状无关的硬高光。
-      // 高光宽度按「屏幕像素」算：缩放到 40% 时也不能细到看不见。
+      // 不画任何一圈可见的亮边：真实玻璃的边界是靠折射错位和极轻受光交待的，
+      // 只在内侧几个屏幕像素里做很淡的方向性提亮，淡到看不出「环」。
       const screenPx = Math.max(0.2, viewScale);
-      const rimCore = Math.max(0, 1 - d / Math.max(1, 1.5 / screenPx));
-      const rimSoft = Math.max(0, 1 - d / Math.max(2, 7 / screenPx));
+      const rimSoft = Math.max(0, 1 - d / Math.max(2.5, 9 / screenPx));
       const dir = nx * lightX + ny * lightY;
-      const lit = 0.32 + 0.68 * Math.max(0, dir);
-      // 一圈恒定的细亮边负责「勾出形状」，再叠朝向光源的额外高光，立体感才立得住。
-      const spec = (rimCore * (0.62 + 0.18 * lit) + rimSoft * 0.05) * highlight;
-      const backShade = rimSoft * Math.max(0, -dir) * 0.10;
+      const spec = 0;
+      const backShade = Math.pow(rimSoft, 2.2) * Math.max(0, -dir) * 0.03 * highlight;
       r *= 1 - backShade;
       g *= 1 - backShade;
       b *= 1 - backShade;
