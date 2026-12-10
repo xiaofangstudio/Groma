@@ -1,7 +1,28 @@
 import type { SceneNode } from '../core/types';
-import { activeMaterials, type MaterialLayer } from '../core/materials';
+import { activeMaterials, glassFeather, type MaterialLayer } from '../core/materials';
 
 export type TraceMaterialShape = (ctx: CanvasRenderingContext2D) => void;
+
+/** 系统「减少透明效果」时，玻璃统一走实心回退（规范第七节优先级 3）。 */
+let systemSolidGlass = false;
+let systemSolidBound = false;
+
+function refreshSystemSolidGlass(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+  try {
+    const query = window.matchMedia('(prefers-reduced-transparency: reduce)');
+    systemSolidGlass = query.matches;
+    if (!systemSolidBound) {
+      systemSolidBound = true;
+      query.addEventListener?.('change', () => {
+        systemSolidGlass = query.matches;
+      });
+    }
+  } catch {
+    systemSolidGlass = false;
+  }
+  return systemSolidGlass;
+}
 
 interface MaskField {
   width: number;
@@ -140,25 +161,37 @@ function sample(
   return a * (1 - fx) * (1 - fy) + b * fx * (1 - fy) + c * (1 - fx) * fy + d * fx * fy;
 }
 
+/**
+ * 液态玻璃：按距离场算边缘法线，把背景沿着法线向外弯折（真·边缘折射），
+ * 再叠极低模糊 + 饱和度提升 + 内侧高光 + 深色羽化渐变。
+ * 参数全部来自材质层，缺字段走规范的默认档；solid 时完全跳过后台采样。
+ */
 function liquidGlass(
   ctx: CanvasRenderingContext2D,
   mask: MaskField,
   backdrop: ImageData | null,
   layer: MaterialLayer,
-  unit: number,
+  pixelScale: number,
 ): void {
-  const { width, height, inside, distance, edge } = mask;
-  const output = ctx.createImageData(width, height);
-  const data = output.data;
-  const bg = backdrop?.data;
+  const { width, height, inside, distance } = mask;
+  const feather = glassFeather(layer);
+  const refract = typeof layer.refract === 'number' ? Math.min(3, Math.max(0, layer.refract)) : 1;
+  const edgeCss = typeof layer.edgeWidth === 'number' ? Math.min(64, Math.max(4, layer.edgeWidth)) : 18;
+  const edgeBand = Math.max(2, edgeCss * pixelScale);
+  const maxBend = refract * 9 * pixelScale;
+  const saturate = typeof layer.saturate === 'number' ? Math.min(2.5, Math.max(1, layer.saturate)) : 1.6;
+  const brightness = 1.05;
+  // 规范：模糊必须很小，一大就变成磨砂。
+  const blur = Math.max(0.4, (0.6 + layer.roughness * 2.2) * pixelScale);
   const [tr, tg, tb] = rgba(layer.tint);
-  const depth = layer.depth * unit;
-  const softening = Math.max(1, layer.roughness * 8 * unit + 1);
   const tint = layer.tintStrength;
   const highlight = layer.highlight;
-  // 固定方向的轻微折射：不依赖距离场法线，因此放大也不会出现等距条纹。
+  const solid = layer.solid === true || refreshSystemSolidGlass();
+  const bg = solid ? null : backdrop?.data;
+  const output = ctx.createImageData(width, height);
+  const data = output.data;
+  const shift = Math.min(24, layer.depth * 0.09) * pixelScale;
   const lightAngle = (layer.angle * Math.PI) / 180;
-  const shift = Math.min(24, depth * 0.09);
   const shiftX = Math.cos(lightAngle) * shift;
   const shiftY = Math.sin(lightAngle) * shift;
 
@@ -166,31 +199,56 @@ function liquidGlass(
     for (let xAxis = 0; xAxis < width; xAxis += 1) {
       const i = yAxis * width + xAxis;
       if (!inside[i]) continue;
-      const d = Math.min(distance[i], edge * 2.5);
-      const edgeAlpha = Math.min(1, d / Math.max(1, edge * 0.5));
-      let r = 54;
-      let g = 52;
-      let b = 48;
+      const d = distance[i];
+      let r: number;
+      let g: number;
+      let b: number;
+
       if (bg) {
-        // 固定半径五点采样，玻璃不再按距离场偏移；距离场只负责边缘高光，
-        // 这样缩小/放大都不会把法线误差放大成竖纹。
-        const taps = 5;
-        const radius = (softening * 1.35 + Math.min(16, depth * 0.1)) * Math.max(0.5, layer.scale);
+        // 距离场梯度指向内部，取反得到外法线；边缘处最多向外弯折 maxBend 像素。
+        let nx = 0;
+        let ny = 0;
+        if (d < edgeBand) {
+          const xm = xAxis > 0 ? distance[i - 1] : d;
+          const xp = xAxis + 1 < width ? distance[i + 1] : d;
+          const ym = yAxis > 0 ? distance[i - width] : d;
+          const yp = yAxis + 1 < height ? distance[i + width] : d;
+          const gx = xp - xm;
+          const gy = yp - ym;
+          const len = Math.hypot(gx, gy);
+          if (len > 1e-4) {
+            nx = -gx / len;
+            ny = -gy / len;
+          }
+        }
+        const bend = d < edgeBand ? maxBend * Math.pow(1 - d / edgeBand, 1.65) : 0;
+        const cx = xAxis + nx * bend + shiftX * 0.35;
+        const cy = yAxis + ny * bend + shiftY * 0.35;
         r = 0;
         g = 0;
         b = 0;
-        for (let tap = 0; tap < taps; tap += 1) {
-          const angle = (tap / taps) * Math.PI * 2;
-          const sx = Math.round(xAxis + shiftX + Math.cos(angle) * radius);
-          const sy = Math.round(yAxis + shiftY + Math.sin(angle) * radius);
+        for (let tap = 0; tap < 5; tap += 1) {
+          const angle = (tap / 5) * Math.PI * 2;
+          const sx = cx + Math.cos(angle) * blur;
+          const sy = cy + Math.sin(angle) * blur;
           r += sample(bg, width, height, sx, sy, 0);
           g += sample(bg, width, height, sx, sy, 1);
           b += sample(bg, width, height, sx, sy, 2);
         }
-        r /= taps;
-        g /= taps;
-        b /= taps;
-        // 颗粒只做微小高频扰动；不按距离场生成任何带状纹理。
+        r /= 5;
+        g /= 5;
+        b /= 5;
+        // 清透感：高饱和 + 轻微提亮，而不是靠大模糊压成灰。
+        const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        r = (lum + (r - lum) * saturate) * brightness;
+        g = (lum + (g - lum) * saturate) * brightness;
+        b = (lum + (b - lum) * saturate) * brightness;
+        // 色散只作用在最外一圈。
+        const fringe = d < edgeBand ? (1 - d / edgeBand) * layer.dispersion * 4 * pixelScale : 0;
+        if (fringe > 0.35) {
+          r = sample(bg, width, height, xAxis - fringe, yAxis, 0) * 0.24 + r * 0.76;
+          b = sample(bg, width, height, xAxis + fringe, yAxis, 2) * 0.24 + b * 0.76;
+        }
         if (layer.grain > 0) {
           const hash = Math.sin(xAxis * 12.9898 + yAxis * 78.233) * 43758.5453;
           const noise = (hash - Math.floor(hash) - 0.5) * layer.grain * 4;
@@ -198,23 +256,46 @@ function liquidGlass(
           g += noise;
           b += noise;
         }
-        // 轻微色散只作用在边缘，且用固定偏移，避免 R/B 各走不同采样带。
-        const fringe = (1 - edgeAlpha) * layer.dispersion * 4;
-        if (fringe > 0.35) {
-          r = sample(bg, width, height, xAxis - fringe, yAxis, 0) * 0.22 + r * 0.78;
-          b = sample(bg, width, height, xAxis + fringe, yAxis, 2) * 0.22 + b * 0.78;
-        }
+      } else {
+        // 实心回退：不读背景，用染色直接铺，仍保留羽化与内侧高光。
+        r = tr;
+        g = tg;
+        b = tb;
       }
-      const edgeLight = (1 - edgeAlpha) * highlight * 22;
-      r = r * (1 - tint) + tr * tint + edgeLight;
-      g = g * (1 - tint) + tg * tint + edgeLight;
-      b = b * (1 - tint) + tb * tint + edgeLight * 1.08;
-      const alpha = Math.round(mask.coverage[i] * 255);
+
+      r = r * (1 - tint) + tr * tint;
+      g = g * (1 - tint) + tg * tint;
+      b = b * (1 - tint) + tb * tint;
+
+      // 内侧高光边：顶部 0.55、底部 0.16、整体 0.10 的 0.5px 内描边。
+      const rim = Math.max(0, 1 - d / Math.max(0.5, 0.9 * pixelScale));
+      const top = Math.max(0, 1 - yAxis / Math.max(0.5, 1.2 * pixelScale));
+      const bottom = Math.max(0, 1 - (height - 1 - yAxis) / Math.max(0.5, 0.8 * pixelScale));
+      const light = (rim * 0.1 + top * 0.55 + bottom * 0.16) * highlight * 255;
+      r += light;
+      g += light;
+      b += light * 1.02;
+
+      // 深色羽化：顶部近黑 → 中段 smoothstep → 底部保留暗染。
+      const ratio = (yAxis + 0.5) / height;
+      let shade: number;
+      if (ratio <= feather.anchor) shade = feather.start;
+      else if (ratio >= feather.anchor + feather.spread) shade = feather.floor;
+      else {
+        const u = (ratio - feather.anchor) / feather.spread;
+        const smooth = u * u * (3 - 2 * u);
+        shade = feather.floor + (feather.start - feather.floor) * Math.pow(1 - smooth, feather.gamma);
+      }
+      const keep = 1 - shade;
+      r *= keep;
+      g *= keep;
+      b *= keep;
+
       const offset = i * 4;
       data[offset] = clampByte(r);
       data[offset + 1] = clampByte(g);
       data[offset + 2] = clampByte(b);
-      data[offset + 3] = alpha;
+      data[offset + 3] = Math.round(mask.coverage[i] * 255);
     }
   }
   ctx.putImageData(output, 0, 0);
@@ -398,8 +479,9 @@ function caustic(
   width: number,
   height: number,
   unit: number,
+  pixelScale: number,
 ): void {
-  liquidGlass(ctx, mask, backdrop, { ...layer, tint: '#D8F4FF', tintStrength: 0.1, depth: 52, dispersion: 0.8, highlight: 1.4 }, unit);
+  liquidGlass(ctx, mask, backdrop, { ...layer, tint: '#D8F4FF', tintStrength: 0.1, depth: 52, dispersion: 0.8, highlight: 1.4 }, pixelScale);
   ctx.globalCompositeOperation = 'screen';
   ctx.globalAlpha = 0.32;
   for (let band = 0; band < 7; band += 1) {
@@ -428,10 +510,11 @@ function drawOneMaterial(
   width: number,
   height: number,
   unit: number,
+  pixelScale: number,
 ): void {
   switch (layer.kind) {
     case 'liquid-glass':
-      liquidGlass(ctx, mask, backdrop, layer, unit);
+      liquidGlass(ctx, mask, backdrop, layer, pixelScale);
       break;
     case 'frosted-acrylic':
       frosted(ctx, backdrop, layer, width, height, unit);
@@ -452,7 +535,7 @@ function drawOneMaterial(
       paper(ctx, layer, width, height);
       break;
     case 'caustic-glass':
-      caustic(ctx, mask, backdrop, layer, width, height, unit);
+      caustic(ctx, mask, backdrop, layer, width, height, unit, pixelScale);
       break;
     default:
       break;
@@ -506,7 +589,7 @@ export function drawMaterialStack(
     canvas.height = height;
     const materialCtx = canvas.getContext('2d');
     if (!materialCtx) continue;
-    drawOneMaterial(materialCtx, layer, mask, backdropImage, width, height, unit);
+    drawOneMaterial(materialCtx, layer, mask, backdropImage, width, height, unit, pixelScale);
     // 材质本身可能铺满整块画布（磨砂/箔/纸），统一用 coverage mask 裁回真实形状。
     // 不用 clip()：trace 是 fill 指令，不会留下 current path，clip 会退化成空路径。
     materialCtx.setTransform(1, 0, 0, 1, 0, 0);

@@ -198,6 +198,23 @@ function validateMaterialLayer(value: unknown): boolean {
     const current = value[field];
     if (!isFiniteNumber(current) || current < min || current > max) return false;
   }
+  // 液态玻璃的羽化 / 折射参数是可选字段：老工程没有这些字段也合法。
+  const optionalRanges: Array<[string, number, number]> = [
+    ['featherStart', 0, 1],
+    ['featherFloor', 0, 0.55],
+    ['featherAnchor', 0, 1],
+    ['featherSpread', 0, 1],
+    ['featherGamma', 0.6, 3],
+    ['refract', 0, 3],
+    ['edgeWidth', 4, 64],
+    ['saturate', 1, 2.5],
+  ];
+  for (const [field, min, max] of optionalRanges) {
+    const current = value[field];
+    if (current === undefined) continue;
+    if (!isFiniteNumber(current) || current < min || current > max) return false;
+  }
+  if (value.solid !== undefined && typeof value.solid !== 'boolean') return false;
   return true;
 }
 

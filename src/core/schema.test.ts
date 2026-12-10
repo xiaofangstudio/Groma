@@ -414,8 +414,7 @@ describe('场景校验', () => {
     expect(firstError(doc)).toContain('imageFill');
   });
 
-  it('多填充接受 visible，非法显隐值被拒绝', () => {
-    const doc = brokenDoc();
+  it('多填充接受 visible，非法显隐值被拒绝', () => {    const doc = brokenDoc();
     const root = doc.nodes[doc.pages[0].rootId];
     const source = doc.nodes[root.children[0]];
     const shape: SceneNode = {
@@ -436,6 +435,54 @@ describe('场景校验', () => {
 
     shape.fills = [{ type: 'solid', color: '#FF0000', opacity: 1, visible: 'no' } as never];
     expect(firstError(doc)).toContain('fills');
+  });
+
+  it('液态玻璃的羽化与折射参数可缺省，越界则拒绝', () => {
+    const doc = brokenDoc();
+    const root = doc.nodes[doc.pages[0].rootId];
+    const source = doc.nodes[root.children[0]];
+    const layer = {
+      id: 'mat-glass',
+      kind: 'liquid-glass',
+      name: '液态玻璃',
+      visible: true,
+      opacity: 1,
+      blend: 'normal',
+      tint: '#FFFFFF',
+      tintStrength: 0.12,
+      depth: 34,
+      roughness: 0.06,
+      grain: 0.015,
+      scale: 1,
+      angle: 135,
+      dispersion: 0.5,
+      highlight: 1.25,
+    };
+    const shape: SceneNode = {
+      ...source,
+      id: 'rect-glass',
+      type: 'rect',
+      name: '玻璃',
+      parentId: source.id,
+      children: [],
+      appearanceStack: [layer as never],
+    };
+    doc.nodes[shape.id] = shape;
+    source.children = [shape.id];
+    // 老工程没有羽化字段也要通过。
+    expect(validateDoc(doc).ok).toBe(true);
+
+    shape.appearanceStack = [
+      { ...layer, featherStart: 1, featherFloor: 0.18, featherAnchor: 0.369, featherSpread: 0.486, featherGamma: 1.65, refract: 1, edgeWidth: 18, saturate: 1.6, solid: false } as never,
+    ];
+    expect(validateDoc(doc).ok).toBe(true);
+
+    shape.appearanceStack = [{ ...layer, featherFloor: 0.9 } as never];
+    expect(firstError(doc)).toContain('appearanceStack');
+    shape.appearanceStack = [{ ...layer, edgeWidth: 200 } as never];
+    expect(firstError(doc)).toContain('appearanceStack');
+    shape.appearanceStack = [{ ...layer, solid: 'yes' } as never];
+    expect(firstError(doc)).toContain('appearanceStack');
   });
 
   it('图案填充校验种类、单元尺寸与底色', () => {

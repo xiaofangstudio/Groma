@@ -21,10 +21,12 @@ import { ColorPopover } from './ColorPicker';
 import { ScrubNumber } from './ScrubNumber';
 import { DEFAULT_BACKGROUND_BLUR, DEFAULT_DROP_SHADOW, DEFAULT_INNER_SHADOW, DEFAULT_LAYER_BLUR, DEFAULT_NOISE, activeEffects } from '../core/effects';
 import {
+  GLASS_FEATHER_PRESETS,
   MATERIAL_BLENDS,
   MATERIAL_PRESET_DEFINITIONS,
   MAX_MATERIAL_LAYERS,
   createMaterialLayer,
+  glassFeather,
   materialDefinition,
   type MaterialKind,
   type MaterialLayer,
@@ -1892,6 +1894,66 @@ function MaterialStackSection({ node }: { node: SceneNode }) {
                       <MaterialSlider label="角度" value={layer.angle} min={0} max={360} disabled={disabled} unit="°" onChange={(value) => patch(index, { ...layer, angle: value })} />
                       <MaterialSlider label="尺度" value={layer.scale} min={0.2} max={8} step={0.1} decimals={1} disabled={disabled} unit="×" onChange={(value) => patch(index, { ...layer, scale: value })} />
                     </div>
+                    {layer.kind === 'liquid-glass' && (() => {
+                      const feather = glassFeather(layer);
+                      const activePreset = GLASS_FEATHER_PRESETS.find(
+                        (preset) =>
+                          Math.abs(preset.start - feather.start) < 0.005 &&
+                          Math.abs(preset.floor - feather.floor) < 0.005 &&
+                          Math.abs(preset.anchor - feather.anchor) < 0.005 &&
+                          Math.abs(preset.spread - feather.spread) < 0.005 &&
+                          Math.abs(preset.gamma - feather.gamma) < 0.01,
+                      );
+                      return (
+                        <div className="material-glass">
+                          <div className="material-glass-head">
+                            <span className="material-glass-title">深色羽化</span>
+                            <div className="material-glass-presets">
+                              {GLASS_FEATHER_PRESETS.map((preset) => (
+                                <button
+                                  key={preset.id}
+                                  type="button"
+                                  className={`material-glass-chip${activePreset?.id === preset.id ? ' is-active' : ''}`}
+                                  title={preset.hint}
+                                  disabled={disabled}
+                                  onClick={() =>
+                                    patch(index, {
+                                      ...layer,
+                                      featherStart: preset.start,
+                                      featherFloor: preset.floor,
+                                      featherAnchor: preset.anchor,
+                                      featherSpread: preset.spread,
+                                      featherGamma: preset.gamma,
+                                    })
+                                  }
+                                >
+                                  {preset.label}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                          <div className="material-controls">
+                            <MaterialSlider label="折射" value={Math.round((layer.refract ?? 1) * 100)} min={0} max={300} disabled={disabled} unit="%" onChange={(value) => patch(index, { ...layer, refract: value / 100 })} />
+                            <MaterialSlider label="边宽" value={layer.edgeWidth ?? 18} min={4} max={64} disabled={disabled} unit="px" onChange={(value) => patch(index, { ...layer, edgeWidth: value })} />
+                            <MaterialSlider label="饱和" value={Math.round((layer.saturate ?? 1.6) * 100)} min={100} max={250} disabled={disabled} unit="%" onChange={(value) => patch(index, { ...layer, saturate: value / 100 })} />
+                            <MaterialSlider label="起始" value={Math.round(feather.start * 100)} min={0} max={100} disabled={disabled} unit="%" onChange={(value) => patch(index, { ...layer, featherStart: value / 100 })} />
+                            <MaterialSlider label="底染" value={Math.round(feather.floor * 100)} min={0} max={55} disabled={disabled} unit="%" onChange={(value) => patch(index, { ...layer, featherFloor: value / 100 })} />
+                            <MaterialSlider label="锚定" value={Math.round(feather.anchor * 100)} min={0} max={100} disabled={disabled} unit="%" onChange={(value) => patch(index, { ...layer, featherAnchor: value / 100, featherSpread: Math.min(feather.spread, Math.max(0, 1 - value / 100)) })} />
+                            <MaterialSlider label="羽化" value={Math.round(feather.spread * 100)} min={0} max={Math.max(1, Math.round((1 - feather.anchor) * 100))} disabled={disabled} unit="%" onChange={(value) => patch(index, { ...layer, featherSpread: value / 100 })} />
+                            <MaterialSlider label="曲线" value={feather.gamma} min={0.6} max={3} step={0.05} decimals={2} disabled={disabled} unit="×" onChange={(value) => patch(index, { ...layer, featherGamma: value })} />
+                          </div>
+                          <label className="material-glass-solid">
+                            <input
+                              type="checkbox"
+                              checked={layer.solid === true}
+                              disabled={disabled}
+                              onChange={(event) => patch(index, { ...layer, solid: event.currentTarget.checked })}
+                            />
+                            实心回退：不折射背景，直接用染色铺（弱机 / 降透明模式）
+                          </label>
+                        </div>
+                      );
+                    })()}
                   </div>
                 )}
               </div>

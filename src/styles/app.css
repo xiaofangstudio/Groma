@@ -3018,6 +3018,76 @@ body.is-scrubbing-number {
   gap: 2px;
 }
 
+.material-glass {
+  margin-top: 4px;
+  padding-top: 7px;
+  border-top: 1px solid var(--line);
+  display: grid;
+  gap: 5px;
+}
+
+.material-glass-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.material-glass-title {
+  flex: 0 0 auto;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--ink-dim);
+}
+
+.material-glass-presets {
+  margin-left: auto;
+  display: flex;
+  gap: 2px;
+}
+
+.material-glass-chip {
+  height: 20px;
+  padding: 0 7px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 9px;
+  cursor: pointer;
+}
+
+.material-glass-chip:hover:not(:disabled) {
+  color: var(--ink);
+  background: var(--bg-hover);
+}
+
+.material-glass-chip.is-active {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  color: var(--ink);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.material-glass-chip:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.material-glass-solid {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 9px;
+  color: var(--ink-dim);
+  cursor: pointer;
+}
+
+.material-glass-solid input {
+  margin: 0;
+  width: 12px;
+  height: 12px;
+}
+
 .material-slider {
   display: grid;
   grid-template-columns: 38px minmax(0, 1fr) 14px;
