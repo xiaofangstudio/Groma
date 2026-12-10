@@ -17,6 +17,8 @@ import { NudgeDialog } from './NudgeDialog';
 import { FontsDialog } from './FontsDialog';
 import { BatchRenameDialog } from './BatchRenameDialog';
 import { QuickActions } from './QuickActions';
+import { PanelResizer, maxWidthFor, panelDefaults, usePanelWidths } from './PanelResizer';
+import { ShortcutsDialog } from './ShortcutsDialog';
 import { RULER } from '../render/draw';
 import { screenToWorld } from '../core/viewport';
 import { dropImagePaths, dropImagesToCanvas } from '../io/dropImages';
@@ -38,6 +40,13 @@ export function EditorShell() {
   const [batchRenameOpen, setBatchRenameOpen] = useState(false);
   const [dropActive, setDropActive] = useState(false);
   const [dropBusy, setDropBusy] = useState(false);
+  const { widths: panelWidths, enable: enablePanelWidths, apply: setPanelWidth, reset: resetPanelWidth } = usePanelWidths();
+  const [panelsHidden, setPanelsHidden] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+
+  useEffect(() => {
+    enablePanelWidths(panelDefaults());
+  }, [enablePanelWidths]);
   const opacityBuffer = useRef('');
   const opacityAt = useRef(0);
   const savedDocRef = useRef(doc);
@@ -290,6 +299,12 @@ export function EditorShell() {
 
       if (isTyping(e.target)) return;
 
+      if (e.key === '?' || (e.shiftKey && e.code === 'Slash')) {
+        e.preventDefault();
+        setShortcutsOpen((open) => !open);
+        return;
+      }
+
       if (e.shiftKey && e.key === 'Enter') {
         e.preventDefault();
         editor.selectParentLayer();
@@ -321,7 +336,10 @@ export function EditorShell() {
       }
 
       if (mod) {
-        if (e.shiftKey && e.code === 'Backslash') {
+        if (e.code === 'Backslash' && !e.shiftKey) {
+          e.preventDefault();
+          setPanelsHidden((hidden) => !hidden);
+        } else if (e.shiftKey && e.code === 'Backslash') {
           e.preventDefault();
           editor.toggleOutlineMode();
         } else if (e.shiftKey && key === 'r') {
@@ -482,8 +500,22 @@ export function EditorShell() {
   return (
     <div className="editor">
       <TopBar />
-      <div className="editor-body">
+      <div
+        className={`editor-body${panelsHidden ? ' is-panels-hidden' : ''}`}
+        style={
+          panelWidths
+            ? ({ '--left-w': `${panelWidths.left}px`, '--right-w': `${panelWidths.right}px` } as React.CSSProperties)
+            : undefined
+        }
+      >
         <LeftPanel />
+        <PanelResizer
+          side="left"
+          width={panelWidths?.left ?? 216}
+          max={panelWidths ? maxWidthFor('left', panelWidths) : 420}
+          onChange={(value) => setPanelWidth('left', value)}
+          onReset={() => resetPanelWidth('left')}
+        />
         <main className="canvas-area">
           <CanvasView />
           {dropActive ? (
@@ -492,6 +524,13 @@ export function EditorShell() {
             </div>
           ) : null}
         </main>
+        <PanelResizer
+          side="right"
+          width={panelWidths?.right ?? 260}
+          max={panelWidths ? maxWidthFor('right', panelWidths) : 560}
+          onChange={(value) => setPanelWidth('right', value)}
+          onReset={() => resetPanelWidth('right')}
+        />
         <RightPanel />
       </div>
       <StatusBar />
@@ -502,6 +541,7 @@ export function EditorShell() {
       {fontsOpen && <FontsDialog onClose={() => setFontsOpen(false)} />}
       {batchRenameOpen && <BatchRenameDialog onClose={() => setBatchRenameOpen(false)} />}
       {quickOpen && <QuickActions selectedIds={s.selectedIds} onClose={() => setQuickOpen(false)} />}
+      {shortcutsOpen && <ShortcutsDialog onClose={() => setShortcutsOpen(false)} />}
     </div>
   );
 }

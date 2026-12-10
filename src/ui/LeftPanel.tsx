@@ -174,6 +174,7 @@ const LayerNode = memo(function LayerNode({
           className={`layer-caret${children.length === 0 ? ' is-empty' : ''}${open ? ' is-open' : ''}`}
           title={children.length === 0 ? '' : open ? '折叠图层' : '展开图层'}
           aria-label={children.length === 0 ? '' : open ? '折叠图层' : '展开图层'}
+          aria-hidden={children.length === 0 ? true : undefined}
           tabIndex={children.length === 0 ? -1 : 0}
           onClick={(e) => {
             e.stopPropagation();

@@ -4538,6 +4538,7 @@ function AnnotationSection({ node }: { node: SceneNode }) {
           type="button"
           className="variables-mini-btn"
           disabled={!draft.trim()}
+          title={draft.trim() ? '复制这段标注，粘给同事或写进交付说明' : '先写标注，再复制'}
           onClick={() => {
             copyText(draft).then((ok) => {
               if (!ok) return;
@@ -7654,7 +7655,22 @@ function DesignLintSection() {
 export function RightPanel() {
   const s = useEditor();
   const [inspectOnly, setInspectOnly] = useState(false);
-  const [tab, setTab] = useState<InspectorTab>('design');
+  const [tab, setTab] = useState<InspectorTab>(() => {
+    try {
+      const saved = localStorage.getItem('groma.inspector-tab');
+      return INSPECTOR_TABS.some((item) => item.id === saved) ? (saved as InspectorTab) : 'design';
+    } catch {
+      return 'design';
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('groma.inspector-tab', tab);
+    } catch {
+      /* 存不下就只在本次会话生效 */
+    }
+  }, [tab]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {

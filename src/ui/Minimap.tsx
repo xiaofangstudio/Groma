@@ -109,6 +109,9 @@ export function Minimap({ viewW, viewH }: { viewW: number; viewH: number }) {
     editor.setViewport(centerViewportAt(s.viewport, point.x, point.y, viewW, viewH));
   };
 
+  // 画布太窄时小地图会盖住内容，先让位；窗口拉宽后自动回来。
+  if (viewW < 420) return null;
+
   return (
     <div className="minimap" role="group" aria-label="小地图">
       {content ? (

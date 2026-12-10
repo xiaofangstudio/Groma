@@ -9,6 +9,7 @@ import { importImageAsset, isImageFile } from '../io/images';
 import { ExportDialog } from './ExportDialog';
 import { VersionHistory } from './VersionHistory';
 import { VariablesDialog } from './VariablesDialog';
+import { ShortcutsDialog } from './ShortcutsDialog';
 import {
   IconCursor,
   IconComponent,
@@ -109,6 +110,7 @@ export function TopBar() {
   const [exportOpen, setExportOpen] = useState(false);
   const [versionOpen, setVersionOpen] = useState(false);
   const [variablesOpen, setVariablesOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [toast, setToast] = useState<{ title: string; detail: string } | null>(null);
   const [importing, setImporting] = useState(false);
   const [boolMenuOpen, setBoolMenuOpen] = useState(false);
@@ -654,6 +656,14 @@ export function TopBar() {
           >
             <IconFit size={14} />
           </button>
+          <button
+            className="zoom-btn"
+            title="快捷键一览（?）"
+            aria-label="快捷键一览"
+            onClick={() => setShortcutsOpen(true)}
+          >
+            <span className="help-glyph" aria-hidden="true">?</span>
+          </button>
         </div>
       </header>
 
@@ -669,6 +679,7 @@ export function TopBar() {
 
       {versionOpen && <VersionHistory onClose={() => setVersionOpen(false)} />}
       {variablesOpen && <VariablesDialog onClose={() => setVariablesOpen(false)} />}
+      {shortcutsOpen && <ShortcutsDialog onClose={() => setShortcutsOpen(false)} />}
 
       {toast && (
         <div className="toast" role="status">
