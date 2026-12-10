@@ -24,6 +24,45 @@ function refreshSystemSolidGlass(): boolean {
   return systemSolidGlass;
 }
 
+/** 手势中复用的两块画布：避免每帧新建 canvas 触发 GC 抖动。 */
+let gestureMaskCanvas: HTMLCanvasElement | null = null;
+let gestureLayerCanvas: HTMLCanvasElement | null = null;
+
+function gestureCanvas(current: HTMLCanvasElement | null, width: number, height: number): HTMLCanvasElement {
+  const canvas = current ?? document.createElement('canvas');
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
+  } else {
+    const ctx = canvas.getContext('2d');
+    ctx?.clearRect(0, 0, width, height);
+  }
+  return canvas;
+}
+
+/** 只填形状，不读像素：手势帧里当 alpha 遮罩用，省掉 getImageData 与两遍距离场。 */
+function buildMaskCanvas(
+  width: number,
+  height: number,
+  trace: TraceMaterialShape,
+  x: number,
+  y: number,
+  pixelScale: number,
+): HTMLCanvasElement {
+  const canvas = gestureCanvas(gestureMaskCanvas, width, height);
+  gestureMaskCanvas = canvas;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return canvas;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+  ctx.setTransform(pixelScale, 0, 0, pixelScale, -x * pixelScale, -y * pixelScale);
+  ctx.fillStyle = '#FFFFFF';
+  trace(ctx);
+  ctx.fill();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  return canvas;
+}
+
 interface MaskField {
   width: number;
   height: number;
@@ -627,6 +666,7 @@ export function drawMaterialStack(
   viewScale: number,
   backdrop: HTMLCanvasElement | null,
   trace: TraceMaterialShape,
+  interactive = false,
 ): void {
   const layers = activeMaterials(node);
   if (layers.length === 0 || w < 1 || h < 1) return;
@@ -643,7 +683,6 @@ export function drawMaterialStack(
   const height = Math.max(1, Math.round(regionH * pixelScale));
   if (width * height > 4_000_000) return;
   const unit = pixelScale * Math.max(0.05, viewScale);
-  const mask = buildMask(width, height, trace, x - padShape, y - padShape, pixelScale);
   const transform = ctx.getTransform();
   const corners = [
     new DOMPoint(x, y).matrixTransform(transform),
@@ -662,17 +701,43 @@ export function drawMaterialStack(
   const padY = padX;
   const perCssX = sw / Math.max(1, w);
   const perCssY = sh / Math.max(1, h);
+  const cropX = sx - padShape * perCssX;
+  const cropY = sy - padShape * perCssY;
+  const cropW = sw + padShape * 2 * perCssX;
+  const cropH = sh + padShape * 2 * perCssY;
+  if (interactive) {
+    // 手势帧走降级通道：不读像素、不算距离场、不做逐像素折射，
+    // 只用「放大一点点的背景 + 细模糊 + 形状遮罩」。肉眼几乎分不出，
+    // 但每帧省掉几十万次像素运算，拖动才是跟手的。
+    const fastMask = buildMaskCanvas(width, height, trace, x - padShape, y - padShape, pixelScale);
+    const layerCanvas = gestureCanvas(gestureLayerCanvas, width, height);
+    gestureLayerCanvas = layerCanvas;
+    const fastCtx = layerCanvas.getContext('2d');
+    if (!fastCtx) return;
+    fastCtx.save();
+    if (backdrop) {
+      fastCtx.filter = `blur(${Math.max(0.5, 1.1 * pixelScale).toFixed(2)}px) saturate(1.3)`;
+      // 放大 4% 制造凸透镜位移感；对应非手势路径的 mag。
+      fastCtx.drawImage(backdrop, cropX, cropY, cropW, cropH, -width * 0.02, -height * 0.02, width * 1.04, height * 1.04);
+      fastCtx.filter = 'none';
+    } else {
+      fastCtx.fillStyle = 'rgba(255, 255, 255, 0.06)';
+      fastCtx.fillRect(0, 0, width, height);
+    }
+    fastCtx.restore();
+    fastCtx.globalCompositeOperation = 'destination-in';
+    fastCtx.drawImage(fastMask, 0, 0);
+    fastCtx.globalCompositeOperation = 'source-over';
+    const top = layers.reduce((max, item) => Math.max(max, typeof item.opacity === 'number' ? item.opacity : 1), 0);
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, top)) * Math.max(0, Math.min(1, node.opacity));
+    ctx.drawImage(layerCanvas, x - padShape, y - padShape, regionW, regionH);
+    ctx.restore();
+    return;
+  }
+  const mask = buildMask(width, height, trace, x - padShape, y - padShape, pixelScale);
   const backdropImage = backdrop
-    ? backdropPixels(
-        backdrop,
-        sx - padShape * perCssX,
-        sy - padShape * perCssY,
-        sw + padShape * 2 * perCssX,
-        sh + padShape * 2 * perCssY,
-        width,
-        height,
-        padX,
-      )
+    ? backdropPixels(backdrop, cropX, cropY, cropW, cropH, width, height, padX)
     : null;
   for (const layer of layers) {
     if (!layer.visible || layer.opacity <= 0) continue;

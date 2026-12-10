@@ -9,7 +9,7 @@ function base({ size = 16, ...rest }: IconProps) {
     viewBox: '0 0 16 16',
     fill: 'none',
     stroke: 'currentColor',
-    strokeWidth: 1.4,
+    strokeWidth: 1.3,
     strokeLinecap: 'round' as const,
     strokeLinejoin: 'round' as const,
     ...rest,

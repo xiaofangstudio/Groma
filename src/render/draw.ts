@@ -1923,6 +1923,7 @@ function drawMaterialOverlay(
   h: number,
   scale: number,
   backdrop: HTMLCanvasElement | null,
+  interactive = false,
 ) {
   if (!backdrop || !materialEligible(node)) return;
   ctx.save();
@@ -1938,6 +1939,7 @@ function drawMaterialOverlay(
     scale,
     backdrop,
     (materialCtx) => materialTraceShape(materialCtx, node, x, y, w, h, scale),
+    interactive,
   );
   ctx.restore();
 }
@@ -2258,7 +2260,7 @@ function drawNode(
   } else {
     drawNodeCore(ctx, doc, node, ox, oy, v, opts, bounds, depth);
   }
-  if (backdrop) drawMaterialOverlay(ctx, node, x, y, w, h, v.scale, backdrop);
+  if (backdrop) drawMaterialOverlay(ctx, node, x, y, w, h, v.scale, backdrop, opts.interactive === true);
   if (blend) ctx.restore();
 }
 

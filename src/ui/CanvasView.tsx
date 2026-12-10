@@ -904,6 +904,7 @@ export function CanvasView() {
   useEffect(() => {
     return () => {
       if (panRafRef.current) window.cancelAnimationFrame(panRafRef.current);
+      if (moveRafRef.current) window.cancelAnimationFrame(moveRafRef.current);
     };
   }, []);
 
@@ -2420,13 +2421,31 @@ export function CanvasView() {
     }
   }
 
+  // 指针移动统一合并到一帧：120Hz 鼠标一帧能来 2 次事件，
+  // 每次都写 store 会让整棵树（含右栏）重渲染两遍，拖动就发涩。
+  const moveRafRef = useRef(0);
+  const movePendingRef = useRef<{ e: React.PointerEvent<HTMLCanvasElement>; el: HTMLCanvasElement } | null>(null);
+
   function onPointerMove(e: React.PointerEvent<HTMLCanvasElement>) {
+    movePendingRef.current = { e, el: e.currentTarget };
+    if (moveRafRef.current) return;
+    moveRafRef.current = window.requestAnimationFrame(() => {
+      moveRafRef.current = 0;
+      const pending = movePendingRef.current;
+      movePendingRef.current = null;
+      if (!pending) return;
+      if (!pending.el.isConnected) return;
+      processPointerMove(pending.e, pending.el);
+    });
+  }
+
+  function processPointerMove(e: React.PointerEvent<HTMLCanvasElement>, el: HTMLCanvasElement) {
     const current = getState();
     if (current.tool === 'eyedropper') {
       const point = contentPoint(e);
       const color = sampleCanvasColor(point);
       setEyeHover(color ? { clientX: e.clientX, clientY: e.clientY, color, hint: current.selectedIds.length > 0 ? '点击应用' : '点击复制' } : null);
-      e.currentTarget.style.cursor = 'crosshair';
+      el.style.cursor = 'crosshair';
     } else if (eyeHover) {
       setEyeHover(null);
     }
@@ -2434,18 +2453,18 @@ export function CanvasView() {
       const point = contentPoint(e);
       const world = screenToWorld(current.viewport, point.x, point.y);
       const corner = scaleHandleAt(world.x, world.y);
-      e.currentTarget.style.cursor =
+      el.style.cursor =
         corner === 'tl' || corner === 'br' ? 'nwse-resize' : corner === 'tr' || corner === 'bl' ? 'nesw-resize' : 'default';
-    } else if (e.currentTarget.style.cursor.includes('resize')) {
-      e.currentTarget.style.cursor = '';
+    } else if (el.style.cursor.includes('resize')) {
+      el.style.cursor = '';
     }
     if (current.tool === 'move' && !arcRef.current && current.selectedIds.length === 1) {
       const p = contentPoint(e);
       const world = screenToWorld(current.viewport, p.x, p.y);
       if (arcHandleAt(current.doc, current.selectedIds[0], world.x, world.y, current.viewport.scale)) {
-        e.currentTarget.style.cursor = 'grab';
-      } else if (e.currentTarget.style.cursor === 'grab') {
-        e.currentTarget.style.cursor = '';
+        el.style.cursor = 'grab';
+      } else if (el.style.cursor === 'grab') {
+        el.style.cursor = '';
       }
     }
     const pencil = pencilRef.current;
@@ -3040,6 +3059,14 @@ export function CanvasView() {
   }
 
   function finish(e: React.PointerEvent<HTMLCanvasElement>) {
+    // 松手前先把还没落地的移动补上，避免最后 1 帧的位移被丢掉（元素会差几个像素）。
+    if (moveRafRef.current) {
+      window.cancelAnimationFrame(moveRafRef.current);
+      moveRafRef.current = 0;
+    }
+    const pendingMove = movePendingRef.current;
+    movePendingRef.current = null;
+    if (pendingMove && pendingMove.el.isConnected) processPointerMove(pendingMove.e, pendingMove.el);
     if (arcRef.current?.pointerId === e.pointerId) {
       arcRef.current = null;
       editor.endTransaction();
@@ -3380,6 +3407,11 @@ export function CanvasView() {
   }
 
   function cancel(e: React.PointerEvent<HTMLCanvasElement>) {
+    if (moveRafRef.current) {
+      window.cancelAnimationFrame(moveRafRef.current);
+      moveRafRef.current = 0;
+    }
+    movePendingRef.current = null;
     if (arcRef.current) {
       arcRef.current = null;
       editor.cancelTransaction();

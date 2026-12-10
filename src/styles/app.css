@@ -11272,3 +11272,31 @@ select:focus-visible {
   font-weight: 700;
   line-height: 1;
 }
+
+/* ---------- 高分屏细线校准 ----------
+   1px CSS 在 150%/200% 缩放下会被放大成 1.5~2 个物理像素，右栏的框线因此显得又厚又重。
+   在 hidpi 上把这些结构线降到 0.5px，同时把浅色分隔线再压淡一档，
+   形状还在、但不再抢内容的注意力。 */
+@media (min-resolution: 1.4dppx) {
+  .ins-section,
+  .field-input,
+  .field-select,
+  .scrub-number-input,
+  .material-card,
+  .material-glass,
+  .ins-row,
+  .inspector-sel,
+  .layer-row,
+  .tabs,
+  .segmented {
+    border-width: 0.5px;
+  }
+  .ins-section {
+    border-bottom-width: 0.5px;
+  }
+  .scrub-number-input:focus,
+  .field-input:focus,
+  .field-select:focus {
+    border-width: 1px;
+  }
+}
