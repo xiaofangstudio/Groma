@@ -53,12 +53,46 @@ export function ScrubNumber({
   const [draft, setDraft] = useState(format(value));
   const [scrubbing, setScrubbing] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const rootRef = useRef<HTMLLabelElement>(null);
+  const wheelEnd = useRef(0);
   const drag = useRef<{ startX: number; startValue: number; pointerId: number; started: boolean } | null>(null);
   const txn = useRef(false);
 
   useEffect(() => {
     setDraft(format(value));
   }, [value, precision]);
+
+  // 滚轮微调：指针停在数值框上滚一格走一个 step（Shift ×10，Alt ×0.1）。
+  // 只在数值框上拦截，别的地方滚轮仍然滚面板。
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const onWheel = (event: WheelEvent) => {
+      if (disabled) return;
+      if (event.target !== inputRef.current) return;
+      event.preventDefault();
+      const direction = event.deltaY > 0 ? -1 : 1;
+      const unit = step * (event.shiftKey ? 10 : event.altKey ? 0.1 : 1);
+      const next = clampStep(value + direction * unit, min, max, step, precision);
+      if (next === value) return;
+      beginTxn();
+      onChange(next);
+      if (wheelEnd.current) window.clearTimeout(wheelEnd.current);
+      wheelEnd.current = window.setTimeout(() => {
+        wheelEnd.current = 0;
+        endTxn();
+      }, 400);
+    };
+    root.addEventListener('wheel', onWheel, { passive: false });
+    return () => root.removeEventListener('wheel', onWheel);
+  }, [value, min, max, step, precision, disabled]);
+
+  useEffect(
+    () => () => {
+      if (wheelEnd.current) window.clearTimeout(wheelEnd.current);
+    },
+    [],
+  );
 
   const beginTxn = () => {
     if (txn.current) return;
@@ -128,8 +162,9 @@ export function ScrubNumber({
 
   return (
     <label
+      ref={rootRef}
       className={rootClass}
-      title={disabled ? undefined : '单击输入数值；按住左右拖动调整；Shift ×10，Alt ×0.1'}
+      title={disabled ? undefined : '单击输入数值；按住左右拖动调整；滚轮微调；Shift ×10，Alt ×0.1'}
       onPointerDown={startScrub}
       onPointerMove={moveScrub}
       onPointerUp={endScrub}

@@ -742,6 +742,7 @@ body.is-resizing-panel * {
   gap: 1px;
   overflow-y: auto;
   overflow-x: hidden;
+  overscroll-behavior: contain;
   padding: 6px;
   border-bottom: 1px solid var(--line);
 }
@@ -1267,6 +1268,7 @@ body.is-resizing-panel * {
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
+  overscroll-behavior: contain;
   padding: 8px 6px;
 }
 
@@ -1722,6 +1724,8 @@ body.is-resizing-panel * {
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
+  /* 滚到尽头不要带动整页/画布回弹，专业软件里这属于误操作。 */
+  overscroll-behavior: contain;
 }
 
 .layer-order-bar {
@@ -1971,10 +1975,16 @@ body.is-scrubbing-number {
   align-items: center;
   gap: 5px;
   min-width: 0;
-  min-height: 22px;
+  min-height: 26px;
+  padding: 0 2px;
   border-radius: var(--r-sm);
   cursor: ew-resize;
   user-select: none;
+  transition: background var(--dur-120) var(--ease);
+}
+
+.scrub-number:hover {
+  background: rgba(34, 28, 0, 0.035);
 }
 
 .scrub-number.is-scrubbing {
@@ -1991,8 +2001,8 @@ body.is-scrubbing-number {
   flex: 1 1 auto;
   min-width: 0;
   width: 100%;
-  height: 22px;
-  padding: 0 6px;
+  height: 26px;
+  padding: 0 7px;
   border: 1px solid var(--line);
   border-radius: var(--r-sm);
   background: transparent;
@@ -2001,6 +2011,12 @@ body.is-scrubbing-number {
   font-variant-numeric: tabular-nums;
   text-align: right;
   cursor: ew-resize;
+  transition: border-color var(--dur-120) var(--ease), background var(--dur-120) var(--ease);
+}
+
+.scrub-number:hover .scrub-number-input {
+  border-color: var(--line-strong);
+  background: var(--bg-panel);
 }
 
 .scrub-number-input:hover {
