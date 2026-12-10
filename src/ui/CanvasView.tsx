@@ -3406,7 +3406,30 @@ export function CanvasView() {
     }
   }
 
-  function cancel(e: React.PointerEvent<HTMLCanvasElement>) {
+  /** 是否正处于某种画布拖动/绘制会话中。 */
+  function hasActiveGesture(): boolean {
+    return Boolean(
+      moveRef.current ||
+        resizeRef.current ||
+        multiResizeRef.current ||
+        rotateRef.current ||
+        scaleRef.current ||
+        arcRef.current ||
+        cornerRadiusRef.current ||
+        rotationOriginRef.current ||
+        gradientRef.current ||
+        cropRef.current ||
+        guideRef.current ||
+        panRef.current ||
+        drawRef.current ||
+        marqueeRef.current ||
+        penEditRef.current ||
+        penHandleRef.current,
+    );
+  }
+
+  /** 中断当前手势：回滚事务、清掉预览，不留半截状态。 */
+  function abortInteraction() {
     if (moveRafRef.current) {
       window.cancelAnimationFrame(moveRafRef.current);
       moveRafRef.current = 0;
@@ -3498,10 +3521,27 @@ export function CanvasView() {
     interactingRef.current = false;
     setDragSnapHint(false);
     clearSnapGuides();
+  }
+
+  function cancel(e: React.PointerEvent<HTMLCanvasElement>) {
+    abortInteraction();
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
   }
+
+  // 拖动中按 Esc 直接放弃这次修改：位置/尺寸/旋转回到按下前，和右键取消同义。
+  useEffect(() => {
+    const onKeyEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (!hasActiveGesture()) return;
+      event.preventDefault();
+      event.stopPropagation();
+      abortInteraction();
+    };
+    window.addEventListener('keydown', onKeyEscape, true);
+    return () => window.removeEventListener('keydown', onKeyEscape, true);
+  }, []);
 
   function onDoubleClick(e: React.MouseEvent<HTMLCanvasElement>) {
     if (togglePenAnchorAt(e)) return;

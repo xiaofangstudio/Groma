@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { evalEquation } from '../core/numeric';
 
 interface ScrubNumberProps {
   value: number;
@@ -26,6 +27,21 @@ function clampStep(value: number, min: number, max: number, step: number, decima
 function stepDecimals(step: number): number {
   const text = String(step);
   return text.includes('.') ? text.split('.')[1].length : 0;
+}
+
+/**
+ * 输入框里的算式与右栏几何字段同一套规则（core/numeric.ts）：
+ * `120+40`、`300/2`、`+10`、`*2`、`x/2+6` 都能算，`x` 代表当前值。
+ * 不是算式时按普通数字解析。
+ */
+export function parseNumberInput(raw: string, base = 0): number | null {
+  const text = raw.replace(/[×✕]/g, '*').replace(/[÷]/g, '/').trim();
+  if (!text) return null;
+  const equation = evalEquation(text, base);
+  if (equation !== null) return equation;
+  if (!/^[+\-]?[\d.,\s]+$/.test(text)) return null;
+  const plain = Number(text.replace(/,/g, '.'));
+  return Number.isFinite(plain) ? plain : null;
 }
 
 /**
@@ -106,8 +122,8 @@ export function ScrubNumber({
   };
 
   function commit(raw: string) {
-    const n = Number(raw.replace(',', '.'));
-    if (!raw.trim() || !Number.isFinite(n)) {
+    const n = parseNumberInput(raw, value);
+    if (n === null) {
       setDraft(format(value));
       return;
     }
@@ -164,7 +180,7 @@ export function ScrubNumber({
     <label
       ref={rootRef}
       className={rootClass}
-      title={disabled ? undefined : '单击输入数值；按住左右拖动调整；滚轮微调；Shift ×10，Alt ×0.1'}
+      title={disabled ? undefined : '单击输入数值（支持 120+40、300/2 这类算式）；按住左右拖动调整；滚轮微调；Shift ×10，Alt ×0.1'}
       onPointerDown={startScrub}
       onPointerMove={moveScrub}
       onPointerUp={endScrub}
