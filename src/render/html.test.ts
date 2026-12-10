@@ -84,6 +84,26 @@ describe('HTML 导出', () => {
     expect(result?.html).toContain('border-right:0 solid transparent');
   });
 
+  it('多描边输出多层 box-shadow 环', () => {
+    const doc = createDoc('HTML 多描边', 400, 300);
+    const page = doc.pages[0];
+    const frameId = doc.nodes[page.rootId].children[0];
+    const node = rectNode('rect-multi-stroke', frameId);
+    node.strokes = [
+      { color: '#FF3B30', opacity: 1, width: 2, dash: [], cap: 'butt', join: 'miter' },
+      { color: '#34C759', opacity: 1, width: 6, dash: [], cap: 'butt', join: 'miter' },
+      { color: '#0A84FF', opacity: 1, width: 12, dash: [], cap: 'butt', join: 'miter' },
+    ];
+    doc.nodes[node.id] = node;
+    doc.nodes[frameId].children = [node.id];
+    const result = renderFrameHtml(doc, frameId);
+    expect(result?.html).toContain('box-shadow:');
+    expect(result?.html).toContain('rgba(255, 59, 48, 1)');
+    expect(result?.html).toContain('rgba(52, 199, 89, 1)');
+    expect(result?.html).toContain('rgba(10, 132, 255, 1)');
+    expect(result?.html).not.toContain('border:2px');
+  });
+
   it('输出独立网页、尺寸、坐标、渐变与圆角', () => {
     const doc = createDoc('HTML 测试', 400, 300);
     const page = doc.pages[0];

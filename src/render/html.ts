@@ -105,12 +105,15 @@ function effectBackdrop(node: SceneNode): string {
 }
 
 function effectBoxShadow(node: SceneNode): string {
-  const shadows = activeEffects(node)
-    .filter((effect) => effect.type === 'inner-shadow')
-    .map(
-      (effect) =>
-        `inset ${num(effect.x)}px ${num(effect.y)}px ${num(effect.blur)}px ${num(effect.spread ?? 0)}px ${rgba(effect.color, effect.opacity)}`,
-    );
+  const shadows = [
+    ...strokeRingShadows(node),
+    ...activeEffects(node)
+      .filter((effect) => effect.type === 'inner-shadow')
+      .map(
+        (effect) =>
+          `inset ${num(effect.x)}px ${num(effect.y)}px ${num(effect.blur)}px ${num(effect.spread ?? 0)}px ${rgba(effect.color, effect.opacity)}`,
+      ),
+  ];
   return shadows.length > 0 ? `box-shadow:${shadows.join(',')};` : '';
 }
 
@@ -127,14 +130,35 @@ function radiusStyle(node: SceneNode): string {
     : '';
 }
 
+function visibleStrokeStack(node: SceneNode) {
+  return (node.strokes ?? []).filter((stroke) => stroke.visible !== false && stroke.width > 0 && stroke.opacity > 0);
+}
+
 function firstVisibleStroke(node: SceneNode) {
-  return (node.strokes ?? []).find((stroke) => stroke.visible !== false && stroke.width > 0 && stroke.opacity > 0);
+  return visibleStrokeStack(node)[0];
+}
+
+/** 多圈描边在 HTML 里用 box-shadow 环近似；位置/虚线与可变宽仍由 Canvas/SVG 负责。 */
+function strokeRingShadows(node: SceneNode): string[] {
+  const strokes = visibleStrokeStack(node);
+  if (strokes.length < 2 || strokes.some((stroke) => isPartialStroke(stroke))) return [];
+  return strokes.flatMap((stroke) => {
+    const color = rgba(stroke.color, stroke.opacity);
+    const width = Math.max(0, stroke.width);
+    const align = stroke.align ?? 'center';
+    if (align === 'inside') return [`inset 0 0 0 ${num(width)}px ${color}`];
+    if (align === 'outside') return [`0 0 0 ${num(width)}px ${color}`];
+    const half = width / 2;
+    return [`0 0 0 ${num(half)}px ${color}`, `inset 0 0 0 ${num(half)}px ${color}`];
+  });
 }
 
 /** 描边转 CSS 边框；逐边描边用四条 border-*，缺边显式透明。 */
 function strokeCss(node: SceneNode): string {
   const stroke = firstVisibleStroke(node);
   if (!stroke || node.type === 'text' || node.type === 'path' || node.type === 'boolean' || stroke.width <= 0 || stroke.opacity <= 0) return '';
+  const stack = visibleStrokeStack(node);
+  if (stack.length > 1 && !stack.some((item) => isPartialStroke(item))) return '';
   const color = rgba(stroke.color, stroke.opacity);
   if (!isPartialStroke(stroke)) return `border:${num(stroke.width)}px solid ${color};`;
   const sides = strokeSidesOf(stroke);
