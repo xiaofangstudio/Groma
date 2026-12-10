@@ -48,6 +48,26 @@ describe('图层 CSS', () => {
     expect(css).toContain("clip-path: path('M 25.6 0");
   });
 
+  it('多描边转多层 box-shadow 环，不再只输出一条边框', () => {
+    const doc = createDoc('CSS 多描边', 400, 300);
+    const frameId = doc.nodes[doc.pages[0].rootId].children[0];
+    doc.nodes['multi'] = {
+      ...card('multi', frameId),
+      strokes: [
+        { color: '#FF3B30', opacity: 1, width: 2, dash: [], cap: 'butt', join: 'miter' },
+        { color: '#34C759', opacity: 1, width: 6, dash: [], cap: 'butt', join: 'miter' },
+        { color: '#0A84FF', opacity: 1, width: 12, dash: [], cap: 'butt', join: 'miter' },
+      ],
+      effects: [],
+    };
+    const css = nodeCss(doc, 'multi');
+    expect(css).toContain('box-shadow:');
+    expect(css).toContain('0 0 0 1px rgba(255, 59, 48, 1)');
+    expect(css).toContain('0 0 0 3px rgba(52, 199, 89, 1)');
+    expect(css).toContain('0 0 0 6px rgba(10, 132, 255, 1)');
+    expect(css).not.toContain('border: 2px solid');
+  });
+
   it('文本输出字体与颜色', () => {
     const doc = createDoc('CSS 文本', 400, 300);
     const frameId = doc.nodes[doc.pages[0].rootId].children[0];

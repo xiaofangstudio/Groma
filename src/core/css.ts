@@ -4,6 +4,7 @@ import { cornerRadiiOf, cornerSmoothingOf, smoothedCornerPathData } from './corn
 import { visibleFills } from './fills';
 import { rotationPivot } from './geometry';
 import { patternCssBackground } from './pattern';
+import { isPartialStroke } from './strokeSides';
 
 function round(value: number): number {
   return Math.round(value * 1000) / 1000;
@@ -89,22 +90,32 @@ function cssBlock(doc: GromaDoc, nodeId: string, className: string, isRoot: bool
       lines.push('background-repeat: repeat;');
     }
   }
-  const stroke = node.strokes?.[0];
-  if (stroke && stroke.width > 0) lines.push(`border: ${strokeValue(stroke)};`);
+  const strokeStack = (node.strokes ?? []).filter(
+    (item) => item.visible !== false && item.width > 0 && item.opacity > 0,
+  );
+  const ringShadows = strokeStack.length > 1 && !strokeStack.some((item) => isPartialStroke(item))
+    ? strokeStack.flatMap((item) => {
+        const color = rgba(item.color, item.opacity);
+        if (item.align === 'inside') return [`inset 0 0 0 ${round(item.width)}px ${color}`];
+        if (item.align === 'outside') return [`0 0 0 ${round(item.width)}px ${color}`];
+        const half = item.width / 2;
+        return [`0 0 0 ${round(half)}px ${color}`, `inset 0 0 0 ${round(half)}px ${color}`];
+      })
+    : [];
+  const stroke = strokeStack[0];
+  if (stroke && ringShadows.length === 0) lines.push(`border: ${strokeValue(stroke)};`);
   const shadows = activeEffects(node).filter(
     (effect) => effect.type === 'drop-shadow' || effect.type === 'inner-shadow',
   );
-  if (shadows.length > 0) {
-    lines.push(
-      `box-shadow: ${shadows
-        .map((effect) => {
-          const spread = effectSpread(effect);
-          const spreadPart = spread === 0 ? '' : ` ${round(spread)}px`;
-          return `${effect.type === 'inner-shadow' ? 'inset ' : ''}${round(effect.x)}px ${round(effect.y)}px ${round(effect.blur)}px${spreadPart} ${rgba(effect.color, effect.opacity)}`;
-        })
-        .join(', ')};`,
-    );
-  }
+  const shadowParts = [
+    ...ringShadows,
+    ...shadows.map((effect) => {
+      const spread = effectSpread(effect);
+      const spreadPart = spread === 0 ? '' : ` ${round(spread)}px`;
+      return `${effect.type === 'inner-shadow' ? 'inset ' : ''}${round(effect.x)}px ${round(effect.y)}px ${round(effect.blur)}px${spreadPart} ${rgba(effect.color, effect.opacity)}`;
+    }),
+  ];
+  if (shadowParts.length > 0) lines.push(`box-shadow: ${shadowParts.join(', ')};`);
   const blurs = activeEffects(node).filter((effect) => effect.type === 'layer-blur');
   if (blurs.length > 0) lines.push(`filter: blur(${blurs.map((effect) => `${round(effect.blur)}px`).join(' ')});`);
   const backdrop = activeEffects(node).find((effect) => effect.type === 'background-blur');
