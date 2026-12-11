@@ -1,4 +1,5 @@
 import type { SceneNode } from './types';
+import { laidOutTextHeight, layoutText } from './textLayout';
 
 let measureCanvas: HTMLCanvasElement | null = null;
 
@@ -30,6 +31,14 @@ export function measureTextBox(node: SceneNode): { w: number; h: number } {
   const height =
     lines.length * lineHeight + Math.max(0, lines.length - 1) * Math.max(0, node.paragraphSpacing ?? 0);
   return { w: Math.max(1, Math.ceil(width + 2)), h: Math.max(1, Math.ceil(height + 2)) };
+}
+
+/** 固定宽度下的自动高度：按当前宽度真正折行后再算高，窄框不会被算成一行。 */
+export function measureWrappedHeight(node: SceneNode): number {
+  // 从“适应宽”切过来时节点还标着 width，layoutText 会当成不折行；这里强制按固定宽度排。
+  const wrapped = { ...node, textAutoResize: 'height' as const };
+  const layout = layoutText(wrapped);
+  return Math.max(1, Math.ceil(laidOutTextHeight(wrapped, layout.lines)));
 }
 
 /** 双击文本时把光标放到点到的那一行那一字，而不是整段全选。 */

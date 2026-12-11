@@ -33,7 +33,7 @@ import { strokeOutlineOf } from '../core/strokeOutline';
 import { nodePathContours, penContoursGeometry, type PenAnchor, type PenContour } from '../core/pen';
 import { vectorActionBuild, type BooleanOp, type VectorAction } from '../core/boolean';
 import { defaultAutoLayout, isAutoLayoutChild } from '../core/autoLayout';
-import { measureTextBox } from '../core/textFit';
+import { measureTextBox, measureWrappedHeight } from '../core/textFit';
 import { defaultOverlaySettings } from '../core/overlay';
 import { prototypeStart } from '../core/prototype';
 import { pageOfNode } from '../core/variants';
@@ -409,6 +409,8 @@ function run(doc: GromaDoc, command: SceneCommand): GromaDoc {
 }
 
 const TEXT_WIDTH_TRIGGERS = ['text', 'fontSize', 'fontFamily', 'fontWeight', 'letterSpacing', 'italic', 'lineHeight', 'paragraphSpacing', 'listStyle'];
+/** 改变换行结果也要跟着变高的字段（内容、字体度量、宽度、行高、列表等）。 */
+const TEXT_HEIGHT_TRIGGERS = [...TEXT_WIDTH_TRIGGERS, 'w', 'textAutoResize', 'listSpacing', 'truncateText', 'maxLines', 'wrapStyle', 'verticalTrim'];
 
 /** 设了“适应宽”的文本，打字或换字体时跟着内容变宽，不用每次手动点按钮。 */
 function refitAutoWidth(doc: GromaDoc, id: string, patch: NodePatch): GromaDoc {
@@ -420,6 +422,16 @@ function refitAutoWidth(doc: GromaDoc, id: string, patch: NodePatch): GromaDoc {
   const nextH = Math.abs(size.h - node.h) >= 0.5 ? size.h : undefined;
   if (nextW === undefined && nextH === undefined) return doc;
   return run(doc, { type: 'patch', id, patch: { ...(nextW !== undefined ? { w: nextW } : {}), ...(nextH !== undefined ? { h: nextH } : {}) } });
+}
+
+/** 设了“适应高”的文本：宽度不动，只在折行结果变化时改高度。 */
+function refitAutoHeight(doc: GromaDoc, id: string, patch: NodePatch): GromaDoc {
+  const node = doc.nodes[id];
+  if (!node || node.type !== 'text' || node.locked || node.textAutoResize !== 'height') return doc;
+  if (!TEXT_HEIGHT_TRIGGERS.some((key) => key in patch)) return doc;
+  const nextH = measureWrappedHeight(node);
+  if (Math.abs(nextH - node.h) < 0.5) return doc;
+  return run(doc, { type: 'patch', id, patch: { h: nextH } });
 }
 
 function withGuides(doc: GromaDoc, pageId: string, guides: Guide[]): GromaDoc {
@@ -1371,7 +1383,7 @@ export const editor = {
           : patch;
       const result = patchItems(s.doc, [{ id, patch: withName }]);
       const syncedDoc = result.items.length === 0 ? result.doc : liveSyncMasters(result.doc, result.items.map((item) => item.id));
-      const nextDoc = refitAutoWidth(syncedDoc, id, withName);
+      const nextDoc = refitAutoHeight(refitAutoWidth(syncedDoc, id, withName), id, withName);
       const synced = syncedDoc !== result.doc;
       if (result.items.length === 0 && nextDoc === result.doc) return { ...s, doc: nextDoc };
       if (scrub) {
@@ -2212,6 +2224,8 @@ export const editor = {
       if (input.type === 'text' && input.textAutoResize === 'width') {
         const size = measureTextBox(node);
         node = { ...node, w: size.w, h: size.h, textAutoResize: 'width' };
+      } else if (input.type === 'text' && input.textAutoResize === 'height') {
+        node = { ...node, textAutoResize: 'height' };
       }
       const result = applyCommand(s.doc, { type: 'insert', parentId: parent.id, node });
       const past = [
@@ -2686,7 +2700,7 @@ export const editor = {
                 return name ? { ...patch, name } : patch;
               })()
             : patch;
-        return { ...s, doc: refitAutoWidth(run(s.doc, { type: 'patch', id, patch: withName }), id, withName) };
+        return { ...s, doc: refitAutoHeight(refitAutoWidth(run(s.doc, { type: 'patch', id, patch: withName }), id, withName), id, withName) };
       } catch {
         return s;
       }
@@ -4175,7 +4189,7 @@ export const editor = {
         mode === 'width'
           ? { w: size.w, textAutoResize: 'width' as const }
           : mode === 'height'
-            ? { h: size.h, textAutoResize: 'height' as const }
+            ? { h: measureWrappedHeight(node), textAutoResize: 'height' as const }
             : { w: size.w, h: size.h, textAutoResize: 'fixed' as const };
       const result = applyCommand(s.doc, { type: 'patch', id, patch });
       if (!result.after) return s;
