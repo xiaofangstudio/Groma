@@ -416,8 +416,10 @@ function refitAutoWidth(doc: GromaDoc, id: string, patch: NodePatch): GromaDoc {
   if (!node || node.type !== 'text' || node.locked || node.textAutoResize !== 'width') return doc;
   if (!TEXT_WIDTH_TRIGGERS.some((key) => key in patch)) return doc;
   const size = measureTextBox(node);
-  if (Math.abs(size.w - node.w) < 0.5) return doc;
-  return run(doc, { type: 'patch', id, patch: { w: size.w } });
+  const nextW = Math.abs(size.w - node.w) >= 0.5 ? size.w : undefined;
+  const nextH = Math.abs(size.h - node.h) >= 0.5 ? size.h : undefined;
+  if (nextW === undefined && nextH === undefined) return doc;
+  return run(doc, { type: 'patch', id, patch: { ...(nextW !== undefined ? { w: nextW } : {}), ...(nextH !== undefined ? { h: nextH } : {}) } });
 }
 
 function withGuides(doc: GromaDoc, pageId: string, guides: Guide[]): GromaDoc {

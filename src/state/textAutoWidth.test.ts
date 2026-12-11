@@ -43,4 +43,12 @@ describe('适应宽文本实时变宽', () => {
     expect(node.w).toBeLessThan(240);
     expect(node.w).toBeGreaterThan(10);
   });
+
+  it('多行文本换行后高度跟着长，不会压在下一行上', () => {
+    const id = editor.addNode({ type: 'text', parentId: rootId(), x: 10, y: 10, w: 240, h: 40, textAutoResize: 'width' });
+    const before = getState().doc.nodes[id].h;
+    editor.updateSilent(id, { text: '第一行\n第二行\n第三行' });
+    const after = getState().doc.nodes[id].h;
+    expect(after).toBeGreaterThan(before * 2);
+  });
 });
