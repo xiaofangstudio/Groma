@@ -317,6 +317,12 @@ export function EditorShell() {
           e.preventDefault();
           return;
         }
+        const only = getState().doc.nodes[getState().selectedIds[0]];
+        if (only?.type === 'text' && !only.locked) {
+          window.dispatchEvent(new CustomEvent('groma:edit-text', { detail: { id: only.id } }));
+          e.preventDefault();
+          return;
+        }
       }
 
       if (!mod && !e.altKey && e.key === 'Tab' && getState().selectedIds.length === 1) {

@@ -662,6 +662,21 @@ export function CanvasView() {
     return () => window.removeEventListener('groma:toast', onToast);
   }, []);
 
+  // 选中文本按 Enter 直接进编辑，和 Figma 一致。
+  useEffect(() => {
+    const onEditText = (event: Event) => {
+      const id = (event as CustomEvent<{ id?: string }>).detail?.id;
+      if (!id) return;
+      const node = getState().doc.nodes[id];
+      if (!node || node.type !== 'text' || node.locked) return;
+      editor.select(id);
+      setInlineText({ id, value: node.text ?? '', original: node.text ?? '' });
+      editor.beginTransaction(id);
+    };
+    window.addEventListener('groma:edit-text', onEditText);
+    return () => window.removeEventListener('groma:edit-text', onEditText);
+  }, []);
+
   function runQuickBoolean(op: BooleanOp) {
     const current = getState();
     const label = BOOLEAN_QUICK.find((item) => item.op === op)?.label ?? '布尔';

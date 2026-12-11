@@ -40,7 +40,7 @@ const GROUPS: Group[] = [
   {
     title: '选择与图层',
     items: [
-      { keys: ['Enter'], label: '进入子层' },
+      { keys: ['Enter'], label: '进入子层 / 编辑文字' },
       { keys: ['Shift', 'Enter'], label: '选父层' },
       { keys: ['Tab'], label: '下一个同级图层' },
       { keys: ['Shift', 'Tab'], label: '上一个同级图层' },
