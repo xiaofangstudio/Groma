@@ -18,6 +18,7 @@ import {
   type PenContour,
 } from '../core/pen';
 import { shapePath } from '../core/shapes';
+import { caretIndexAt } from '../core/textFit';
 import { pencilAnchors, simplifyStroke, smoothStroke, type StrokePoint } from '../core/pencil';
 import {
   absolutePosition,
@@ -547,7 +548,7 @@ export function CanvasView() {
   const [rotateHover, setRotateHover] = useState(false);
   const [rotationOriginOpen, setRotationOriginOpen] = useState(false);
   const [boardRename, setBoardRename] = useState<{ id: string; left: number; top: number; width: number; value: string } | null>(null);
-  const [inlineText, setInlineText] = useState<{ id: string; value: string; original: string } | null>(null);
+  const [inlineText, setInlineText] = useState<{ id: string; value: string; original: string; caret?: number } | null>(null);
   const [assetTick, setAssetTick] = useState(0);
   const [scalePreview, setScalePreview] = useState<{ bounds: { x: number; y: number; w: number; h: number }; factor: number; anchor: { x: number; y: number } } | null>(null);
   const [measureHoverId, setMeasureHoverId] = useState<string | null>(null);
@@ -670,7 +671,7 @@ export function CanvasView() {
       const node = getState().doc.nodes[id];
       if (!node || node.type !== 'text' || node.locked) return;
       editor.select(id);
-      setInlineText({ id, value: node.text ?? '', original: node.text ?? '' });
+      setInlineText({ id, value: node.text ?? '', original: node.text ?? '', caret: (node.text ?? '').length });
       editor.beginTransaction(id);
     };
     window.addEventListener('groma:edit-text', onEditText);
@@ -2398,7 +2399,13 @@ export function CanvasView() {
       if (existing && !existing.locked) {
         editor.select(existing.id);
         editor.setTool('move');
-        setInlineText({ id: existing.id, value: existing.text ?? '', original: existing.text ?? '' });
+        const abs = absoluteRect(current.doc, existing.id);
+        setInlineText({
+          id: existing.id,
+          value: existing.text ?? '',
+          original: existing.text ?? '',
+          caret: caretIndexAt(existing, world.x - abs.x, world.y - abs.y),
+        });
         editor.beginTransaction(existing.id);
         e.preventDefault();
         return;
@@ -3614,7 +3621,13 @@ export function CanvasView() {
       }
       editor.select(hit.id);
       editor.beginTransaction(hit.id);
-      setInlineText({ id: hit.id, value: node.text ?? '', original: node.text ?? '' });
+      const abs = absoluteRect(current.doc, hit.id);
+      setInlineText({
+        id: hit.id,
+        value: node.text ?? '',
+        original: node.text ?? '',
+        caret: caretIndexAt(node, world.x - abs.x, world.y - abs.y),
+      });
       e.preventDefault();
       return;
     }
@@ -3818,7 +3831,13 @@ export function CanvasView() {
           ref={(el) => {
             if (el && document.activeElement !== el) {
               el.focus();
-              el.select();
+              const caret = inlineText.caret;
+              if (caret === undefined) {
+                el.select();
+              } else {
+                const at = Math.max(0, Math.min(caret, el.value.length));
+                el.setSelectionRange(at, at);
+              }
             }
           }}
           style={{

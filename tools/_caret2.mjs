@@ -1,0 +1,41 @@
+const port = process.env.CDP_PORT || '9364';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+const page = list.find((t) => t.type === 'page');
+const ws = new WebSocket(page.webSocketDebuggerUrl);
+await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+let id = 0;
+const pending = new Map();
+ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); } };
+const send = (method, params = {}) => new Promise((res) => { const mid = ++id; pending.set(mid, res); ws.send(JSON.stringify({ id: mid, method, params })); });
+const evaluate = async (expression) => (await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })).result?.result?.value;
+const click = async (x, y) => {
+  await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
+  await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+};
+const dblclick = async (x, y) => {
+  await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
+  await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+  await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 2 });
+  await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 2 });
+};
+await sleep(2600);
+await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 't', code: 'KeyT', windowsVirtualKeyCode: 84 });
+await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 't', code: 'KeyT', windowsVirtualKeyCode: 84 });
+await click(400, 300);
+await sleep(400);
+await send('Input.insertText', { text: '小方字体工作室' });
+await sleep(300);
+await evaluate(`(() => { document.querySelector('.canvas-text-edit')?.blur(); return true; })()`);
+await sleep(380);
+await dblclick(424, 302);
+await sleep(480);
+const info = await evaluate(`(() => {
+  const a = document.querySelector('.canvas-text-edit');
+  if (!a) return null;
+  const r = a.getBoundingClientRect();
+  const cs = getComputedStyle(a);
+  return { rect: { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }, pos: cs.position, fs: cs.fontSize, sel: [a.selectionStart, a.selectionEnd], len: a.value.length };
+})()`);
+console.log(JSON.stringify(info));
+ws.close();

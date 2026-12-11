@@ -31,3 +31,31 @@ export function measureTextBox(node: SceneNode): { w: number; h: number } {
     lines.length * lineHeight + Math.max(0, lines.length - 1) * Math.max(0, node.paragraphSpacing ?? 0);
   return { w: Math.max(1, Math.ceil(width + 2)), h: Math.max(1, Math.ceil(height + 2)) };
 }
+
+/** 双击文本时把光标放到点到的那一行那一字，而不是整段全选。 */
+export function caretIndexAt(node: SceneNode, localX: number, localY: number): number {
+  const fontSize = Math.max(1, node.fontSize ?? 24);
+  const lineHeight = fontSize * (node.lineHeight ?? 1.3);
+  const lines = (node.text ?? '').split('\n');
+  const lineIndex = Math.min(lines.length - 1, Math.max(0, Math.floor((localY + 2) / Math.max(1, lineHeight))));
+  const line = lines[lineIndex] ?? '';
+  const ctx = measureContext();
+  const prefix = (count: number) => lines.slice(0, lineIndex).reduce((sum, item) => sum + item.length + 1, 0) + count;
+  if (!ctx) {
+    const approx = Array.from(line).reduce((sum, char) => sum + (char.charCodeAt(0) > 255 ? fontSize : fontSize * 0.56), 0);
+    if (approx <= 0) return prefix(0);
+    const count = Math.max(0, Math.min(Array.from(line).length, Math.round((localX / approx) * Array.from(line).length)));
+    return prefix(count);
+  }
+  const family = node.fontFamily ?? '"Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif';
+  ctx.font = `${node.italic ? 'italic ' : ''}${node.fontWeight ?? 500} ${fontSize}px ${family}`;
+  (ctx as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = `${node.letterSpacing ?? 0}px`;
+  const chars = Array.from(line);
+  let width = 0;
+  for (let index = 0; index < chars.length; index += 1) {
+    const next = width + ctx.measureText(chars[index]).width + (node.letterSpacing ?? 0);
+    if (localX < (width + next) / 2) return prefix(index);
+    width = next;
+  }
+  return prefix(chars.length);
+}
