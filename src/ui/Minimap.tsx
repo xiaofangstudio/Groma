@@ -95,9 +95,10 @@ export function Minimap({ viewW, viewH }: { viewW: number; viewH: number }) {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  // 内容比视口大不到 1.5 倍时没有导航价值，自动收起；Shift+M 只管用户自己的开关心愿。
+  // 内容比视口大不到 2.2 倍时没有导航价值，自动收起（也避免盖住右下角画布）；
+  // Shift+M 只管用户自己的开关心愿。
   const autoHide = Boolean(
-    content && content.w < Math.max(1, viewW) * 1.5 && content.h < Math.max(1, viewH) * 1.5,
+    content && content.w < Math.max(1, viewW) * 2.2 && content.h < Math.max(1, viewH) * 2.2,
   );
   if (!on || autoHide) return null;
 
