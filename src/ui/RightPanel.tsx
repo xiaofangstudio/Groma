@@ -19,6 +19,7 @@ import { collectSelectionColors } from '../core/selectionColors';
 import { copyText } from './clipboard';
 import { ColorPopover } from './ColorPicker';
 import { ScrubNumber } from './ScrubNumber';
+import { FontPicker } from './FontPicker';
 import { DEFAULT_BACKGROUND_BLUR, DEFAULT_DROP_SHADOW, DEFAULT_INNER_SHADOW, DEFAULT_LAYER_BLUR, DEFAULT_NOISE, activeEffects } from '../core/effects';
 import {
   GLASS_FEATHER_PRESETS,
@@ -912,20 +913,6 @@ function GradientStopRow({
     </div>
   );
 }
-
-const FONT_FAMILIES = [
-  '"Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif',
-  '"Microsoft YaHei", "微软雅黑", sans-serif',
-  '"PingFang SC", "Microsoft YaHei", sans-serif',
-  '"Source Han Sans SC", "思源黑体", "Microsoft YaHei", sans-serif',
-  '"LXGW WenKai", "霞鹜文楷", "Microsoft YaHei", serif',
-  'Arial, "Microsoft YaHei", sans-serif',
-  'Helvetica, Arial, sans-serif',
-  'Georgia, "Times New Roman", serif',
-  '"Times New Roman", "SimSun", serif',
-  'Consolas, "Courier New", monospace',
-  '"Courier New", monospace',
-];
 
 const FILL_TYPES = [
   { type: 'solid', label: '纯色' },
@@ -6024,28 +6011,22 @@ function ShapeInspector({ node }: { node: SceneNode }) {
             />
           ) : null}
           <div className="text-meta">
-            <LineField
-              label="字体"
-              value={node.fontFamily ?? ''}
-              placeholder="系统默认（Segoe UI / 微软雅黑）"
-              ariaLabel="字体族"
-              disabled={node.locked}
-              listId="groma-font-options"
-              onCommit={(fontFamily) => editor.applyPatch(node.id, { fontFamily: fontFamily || undefined })}
-            />
+            <div className="text-font-field">
+              <span className="text-font-label">字体</span>
+              <FontPicker
+                value={node.fontFamily}
+                disabled={node.locked}
+                onPick={(fontFamily) => editor.applyPatch(node.id, { fontFamily })}
+              />
+            </div>
             <button
               type="button"
               className="mini-action text-fonts-open"
-              title="打开字体浏览器，检查缺失字体并整篇替换"
+              title="检查缺失字体并整篇替换"
               onClick={() => window.dispatchEvent(new CustomEvent('groma:fonts'))}
             >
               字体库
             </button>
-            <datalist id="groma-font-options">
-              {FONT_FAMILIES.map((font) => (
-                <option key={font} value={font} />
-              ))}
-            </datalist>
           </div>
           <div className="field-grid text-meta is-triple">
             <NumField
