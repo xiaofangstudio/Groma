@@ -22,6 +22,7 @@ import { pathDataToContours } from '../io/pathEditable';
 import { alignDeltas, alignToAreaDeltas, alignToParentDeltas, distributeDeltas, distributeGapDeltas, type AlignMode, type DistributeMode } from '../core/align';
 import { buildLayerNames, matchLayerName } from '../core/rename';
 import { collectTextReplacements, textReplacePatch } from '../core/textReplace';
+import { autoTextName } from '../core/textName';
 import { pickStyle, type NodeStyle, type StyleKey } from '../core/style';
 import { orphanAssetIds } from '../core/assets';
 import { absolutePosition, absoluteRect, deepestFrame, selectionBounds, topLevelSelection } from '../core/geometry';
@@ -1346,7 +1347,15 @@ export const editor = {
   applyPatch(id: string, patch: NodePatch) {
     set((s) => {
       const beforeDoc = s.doc;
-      const result = patchItems(s.doc, [{ id, patch }]);
+      const target = s.doc.nodes[id];
+      const withName =
+        target?.type === 'text' && typeof patch.text === 'string'
+          ? (() => {
+              const name = autoTextName(target.name, patch.text as string);
+              return name ? { ...patch, name } : patch;
+            })()
+          : patch;
+      const result = patchItems(s.doc, [{ id, patch: withName }]);
       const nextDoc = result.items.length === 0 ? result.doc : liveSyncMasters(result.doc, result.items.map((item) => item.id));
       if (result.items.length === 0) return { ...s, doc: result.doc };
       const synced = nextDoc !== result.doc;
@@ -2648,7 +2657,15 @@ export const editor = {
   updateSilent(id: string, patch: NodePatch) {
     set((s) => {
       try {
-        return { ...s, doc: run(s.doc, { type: 'patch', id, patch }) };
+        const target = s.doc.nodes[id];
+        const withName =
+          target?.type === 'text' && typeof patch.text === 'string'
+            ? (() => {
+                const name = autoTextName(target.name, patch.text as string);
+                return name ? { ...patch, name } : patch;
+              })()
+            : patch;
+        return { ...s, doc: run(s.doc, { type: 'patch', id, patch: withName }) };
       } catch {
         return s;
       }

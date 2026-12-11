@@ -2377,6 +2377,17 @@ export function CanvasView() {
     }
 
     if (current.tool === 'text') {
+      // 点在已有文字上就接着改，不要压一层新文本。
+      const deep = hitTestDeep(current.doc, statePage, world.x, world.y);
+      const existing = deep?.type === 'text' ? deep : null;
+      if (existing && !existing.locked) {
+        editor.select(existing.id);
+        editor.setTool('move');
+        setInlineText({ id: existing.id, value: existing.text ?? '', original: existing.text ?? '' });
+        editor.beginTransaction(existing.id);
+        e.preventDefault();
+        return;
+      }
       const parent = deepestFrame(current.doc, statePage, world.x, world.y) ?? root;
       const parentAbs = parent.type === 'page' ? { x: 0, y: 0 } : absolutePosition(current.doc, parent.id);
       const id = editor.addNode({
