@@ -2412,6 +2412,7 @@ export function CanvasView() {
         y: world.y - parentAbs.y,
         w: 240,
         h: 40,
+        textAutoResize: 'width',
       });
       editor.select(id);
       editor.setTool('move');

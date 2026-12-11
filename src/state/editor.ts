@@ -408,6 +408,18 @@ function run(doc: GromaDoc, command: SceneCommand): GromaDoc {
   return applyCommand(doc, command).doc;
 }
 
+const TEXT_WIDTH_TRIGGERS = ['text', 'fontSize', 'fontFamily', 'fontWeight', 'letterSpacing', 'italic', 'lineHeight', 'paragraphSpacing', 'listStyle'];
+
+/** 设了“适应宽”的文本，打字或换字体时跟着内容变宽，不用每次手动点按钮。 */
+function refitAutoWidth(doc: GromaDoc, id: string, patch: NodePatch): GromaDoc {
+  const node = doc.nodes[id];
+  if (!node || node.type !== 'text' || node.locked || node.textAutoResize !== 'width') return doc;
+  if (!TEXT_WIDTH_TRIGGERS.some((key) => key in patch)) return doc;
+  const size = measureTextBox(node);
+  if (Math.abs(size.w - node.w) < 0.5) return doc;
+  return run(doc, { type: 'patch', id, patch: { w: size.w } });
+}
+
 function withGuides(doc: GromaDoc, pageId: string, guides: Guide[]): GromaDoc {
   return {
     ...doc,
@@ -1356,9 +1368,10 @@ export const editor = {
             })()
           : patch;
       const result = patchItems(s.doc, [{ id, patch: withName }]);
-      const nextDoc = result.items.length === 0 ? result.doc : liveSyncMasters(result.doc, result.items.map((item) => item.id));
-      if (result.items.length === 0) return { ...s, doc: result.doc };
-      const synced = nextDoc !== result.doc;
+      const syncedDoc = result.items.length === 0 ? result.doc : liveSyncMasters(result.doc, result.items.map((item) => item.id));
+      const nextDoc = refitAutoWidth(syncedDoc, id, withName);
+      const synced = syncedDoc !== result.doc;
+      if (result.items.length === 0 && nextDoc === result.doc) return { ...s, doc: nextDoc };
       if (scrub) {
         return { ...s, doc: nextDoc };
       }
@@ -1367,7 +1380,7 @@ export const editor = {
         doc: nextDoc,
         past: [
           ...s.past,
-          synced
+          synced || result.items.length === 0
             ? ({ kind: 'doc', beforeDoc, afterDoc: nextDoc } as HistoryEntry)
             : ({ kind: 'batch', items: result.items } as HistoryEntry),
         ].slice(-200),
@@ -2092,6 +2105,8 @@ export const editor = {
     text?: string;
     fontSize?: number;
     fontWeight?: number;
+    /** 新建文本默认按内容定宽，打字时跟着变长，和 Figma 一致。 */
+    textAutoResize?: 'fixed' | 'width' | 'height';
   }): string {
     const id = newNodeId(input.type);
     set((s) => {
@@ -2146,7 +2161,7 @@ export const editor = {
             : input.type === 'section' || input.type === 'slice'
               ? []
               : [{ type: 'solid' as const, color: input.fill ?? '#221C00', opacity: 1 }];
-      const node: SceneNode = {
+      let node: SceneNode = {
         id,
         type: input.type,
         name: input.name ?? `${typeName} ${sameShape + 1}`,
@@ -2192,6 +2207,10 @@ export const editor = {
           ? { text: input.text ?? '文本', fontSize: input.fontSize ?? 24, fontWeight: input.fontWeight ?? 600 }
           : {}),
       };
+      if (input.type === 'text' && input.textAutoResize === 'width') {
+        const size = measureTextBox(node);
+        node = { ...node, w: size.w, h: size.h, textAutoResize: 'width' };
+      }
       const result = applyCommand(s.doc, { type: 'insert', parentId: parent.id, node });
       const past = [
         ...s.past,
@@ -2665,7 +2684,7 @@ export const editor = {
                 return name ? { ...patch, name } : patch;
               })()
             : patch;
-        return { ...s, doc: run(s.doc, { type: 'patch', id, patch: withName }) };
+        return { ...s, doc: refitAutoWidth(run(s.doc, { type: 'patch', id, patch: withName }), id, withName) };
       } catch {
         return s;
       }
