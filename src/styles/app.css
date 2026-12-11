@@ -5624,6 +5624,8 @@ body.is-scrubbing-number {
   border-radius: 7px;
   cursor: crosshair;
   touch-action: none;
+  /* 页面底色是白的，小地图底也要有灰底，否则整块看不出边界。 */
+  background: #E9E5DA;
 }
 
 .minimap-empty {

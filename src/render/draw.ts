@@ -3348,7 +3348,7 @@ export function drawMinimapBase(
   if (!ctx) return null;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, cssW, cssH);
-  ctx.fillStyle = '#FBF9F4';
+  ctx.fillStyle = '#E7E2D6';
   ctx.fillRect(0, 0, cssW, cssH);
 
   const content = pageContentBounds(doc, page);
@@ -3368,6 +3368,21 @@ export function drawMinimapBase(
       const child = doc.nodes[childId];
       if (child) drawNode(ctx, doc, child, 0, 0, { x: fit.x, y: fit.y, scale: fit.scale }, opts);
     }
+    // 白画板叠灰底几乎看不出边界，补一圈细描边，小地图才一眼分得清画板。
+    ctx.save();
+    ctx.strokeStyle = 'rgba(34, 28, 0, 0.22)';
+    ctx.lineWidth = 1;
+    for (const childId of root.children) {
+      const child = doc.nodes[childId];
+      if (!child || (child.type !== 'frame' && child.type !== 'section')) continue;
+      ctx.strokeRect(
+        fit.x + child.x * fit.scale + 0.5,
+        fit.y + child.y * fit.scale + 0.5,
+        Math.max(1, child.w * fit.scale - 1),
+        Math.max(1, child.h * fit.scale - 1),
+      );
+    }
+    ctx.restore();
   }
   return fit;
 }
