@@ -172,6 +172,42 @@ function guideFor(axis: SnapAxis, candidate: Candidate, moved: Rect): SnapGuide 
 }
 
 /**
+ * 绘制形状时吸附正在拖的那个角：起点固定，只让对角吸到同级图层的边/中心或手动参考线。
+ * 起点所在的边不参与吸附，避免画出一个宽高为 0 的框。
+ */
+export function snapDrawCorner(
+  start: { x: number; y: number },
+  corner: { x: number; y: number },
+  targets: Rect[],
+  guides: Guide[],
+  threshold: number,
+  disabled = false,
+): { point: { x: number; y: number }; guides: SnapGuide[] } {
+  if (disabled || (targets.length === 0 && guides.length === 0)) return { point: corner, guides: [] };
+  const away = (origin: number) => (value: number) => Math.abs(value - origin) > 1;
+  const x = closer(
+    nearestAnchor([corner.x], targets, 'x', threshold, away(start.x)),
+    nearestGuide([corner.x], guides, 'x', threshold, away(start.x)),
+  );
+  const y = closer(
+    nearestAnchor([corner.y], targets, 'y', threshold, away(start.y)),
+    nearestGuide([corner.y], guides, 'y', threshold, away(start.y)),
+  );
+  const point = { x: x ? x.value : corner.x, y: y ? y.value : corner.y };
+  if (!x && !y) return { point, guides: [] };
+  const rect = {
+    x: Math.min(start.x, point.x),
+    y: Math.min(start.y, point.y),
+    w: Math.abs(point.x - start.x),
+    h: Math.abs(point.y - start.y),
+  };
+  const out: SnapGuide[] = [];
+  if (x) out.push(guideFor('x', x, rect));
+  if (y) out.push(guideFor('y', y, rect));
+  return { point, guides: out };
+}
+
+/**
  * 拖动选区时的边/中心吸附。位移按整条选区计算，不逐节点各吸各的。
  * threshold 是世界坐标，调用方用 8 / viewport.scale 换算。
  */

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createDoc } from './doc';
 import {
   collectSnapTargets,
+  snapDrawCorner,
   snapResizeEdge,
   snapResizeRect,
   snapSelectionBounds,
@@ -210,5 +211,29 @@ describe('snapping', () => {
     const targets = collectSnapTargets(doc, page, [frame.id]);
     expect(targets).toHaveLength(1);
     expect(targets[0]).toEqual({ x: 1500, y: 40, w: 100, h: 50 });
+  });
+});
+
+describe('snapDrawCorner', () => {
+  const targets = [{ x: 200, y: 100, w: 100, h: 80 }];
+
+  it('对角吸到目标左边与上边，参考线覆盖起点到落点', () => {
+    const result = snapDrawCorner({ x: 0, y: 0 }, { x: 196, y: 96 }, targets, [], 8);
+    expect(result.point).toEqual({ x: 200, y: 100 });
+    expect(result.guides.map((g) => [g.axis, g.position])).toEqual([
+      ['x', 200],
+      ['y', 100],
+    ]);
+  });
+
+  it('起点所在的边不吸，避免画出零宽', () => {
+    const result = snapDrawCorner({ x: 200, y: 0 }, { x: 203, y: 40 }, targets, [], 8);
+    expect(result.point.x).toBe(203);
+    expect(result.guides.some((g) => g.axis === 'x')).toBe(false);
+  });
+
+  it('超出阈值不吸附，按住 Alt 时整体禁用', () => {
+    expect(snapDrawCorner({ x: 0, y: 0 }, { x: 160, y: 60 }, targets, [], 8).point).toEqual({ x: 160, y: 60 });
+    expect(snapDrawCorner({ x: 0, y: 0 }, { x: 196, y: 96 }, targets, [], 8, true).point).toEqual({ x: 196, y: 96 });
   });
 });

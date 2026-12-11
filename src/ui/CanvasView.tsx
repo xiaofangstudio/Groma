@@ -35,6 +35,7 @@ import {
 } from '../core/geometry';
 import {
   collectSnapTargets,
+  snapDrawCorner,
   snapResizeEdge,
   snapResizeRect,
   snapSelectionBounds,
@@ -1230,7 +1231,10 @@ export function CanvasView() {
   }, []);
 
   function contentPoint(e: React.PointerEvent<HTMLCanvasElement> | React.MouseEvent<HTMLCanvasElement>) {
-    const r = e.currentTarget.getBoundingClientRect();
+    // 指针事件会被 rAF 延后处理，此时 React 已把 currentTarget 置空，退回 canvasRef 取元素。
+    const el = (e.currentTarget as HTMLCanvasElement | null) ?? canvasRef.current;
+    if (!el) return { x: -1, y: -1 };
+    const r = el.getBoundingClientRect();
     return { x: e.clientX - r.left - RULER, y: e.clientY - r.top - RULER };
   }
 
@@ -2449,6 +2453,7 @@ export function CanvasView() {
         parent,
         parentAbs,
       };
+      clearSnapGuides();
       setInteracting(true);
       if (current.tool === 'line' || current.tool === 'arrow') {
         setPreview(null);
@@ -3091,8 +3096,21 @@ export function CanvasView() {
 
     const draft = drawRef.current;
     if (draft && draft.pointerId === e.pointerId) {
-      draft.currentWorld = snapDrawPoint(draft.tool, world);
+      // 画形状时对角吸附同级图层的边/中心：和拖动移动用同一套智能参考线。
+      const page = current.doc.pages.find((pg) => pg.id === current.pageId) ?? current.doc.pages[0];
+      const raw = snapDrawPoint(draft.tool, world);
+      const targets = collectSnapTargets(current.doc, page, []);
+      const snapped = snapDrawCorner(
+        draft.startWorld,
+        raw,
+        targets,
+        page.guides ?? [],
+        8 / current.viewport.scale,
+        e.altKey,
+      );
+      draft.currentWorld = snapped.point;
       drawShiftRef.current = e.shiftKey;
+      showSnapGuides(snapped.guides);
       paintDrawPreview(draft, e.shiftKey);
     }
   }
@@ -3433,6 +3451,7 @@ export function CanvasView() {
       drawShiftRef.current = false;
       setPreview(null);
       setLinePreview(null);
+      clearSnapGuides();
       editor.setTool('move');
     }
 
