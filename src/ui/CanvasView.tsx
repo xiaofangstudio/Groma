@@ -2389,6 +2389,11 @@ export function CanvasView() {
       });
       editor.select(id);
       editor.setTool('move');
+      // 建完文本直接进入输入态，不用再双击一次；默认“文本”全选，打字即替换。
+      setInlineText({ id, value: '文本', original: '文本' });
+      editor.beginTransaction(id);
+      // 手指/鼠标松开时别把焦点抢回画布，否则刚挂上的输入框立刻失焦退出。
+      e.preventDefault();
       return;
     }
 
