@@ -26,13 +26,11 @@ import {
   IconChevronLeft,
   IconChevronRight,
   IconClose,
-  IconComment,
   IconDeviceFrame,
   IconExpand,
   IconExternal,
   IconPlay,
   IconRefresh,
-  IconShare,
   IconSidebar,
   IconSliders,
 } from './icons';
@@ -121,6 +119,7 @@ export function PrototypePlayer() {
   const [showDeviceFrame, setShowDeviceFrame] = useState(true);
   const [shortcuts, setShortcuts] = useState(true);
   const [showHints, setShowHints] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(false);
   const [hideUI, setHideUI] = useState(false);
   const [sidebar, setSidebar] = useState(!inline);
   const [menu, setMenu] = useState<Menu>('none');
@@ -877,7 +876,13 @@ export function PrototypePlayer() {
 
   const advancedMenu = (
     <div className="pv-menu is-sub" role="menu" aria-label="高级设置">
-      <button type="button" className="pv-menu-item" onClick={() => setShortcuts((value) => !value)}>
+      <button
+        type="button"
+        className="pv-menu-item"
+        onClick={() => setShortcuts((value) => !value)}
+        aria-checked={shortcuts}
+        role="menuitemcheckbox"
+      >
         <span className="pv-menu-check">{shortcuts ? '✓' : ''}</span>
         启用快捷键
       </button>
@@ -885,13 +890,16 @@ export function PrototypePlayer() {
         <span className="pv-menu-check">{showHints ? '✓' : ''}</span>
         点击时显示提示
       </button>
-      <button type="button" className="pv-menu-item" disabled title="Groma 暂无读屏与辅助技术桥接">
-        <span className="pv-menu-check" />
-        辅助功能控制…
-      </button>
-      <button type="button" className="pv-menu-item" disabled title="Groma 暂无云端缓存，离线包待账号体系">
-        <span className="pv-menu-check" />
-        离线可用
+      <button
+        type="button"
+        className="pv-menu-item"
+        onClick={() => setReducedMotion((value) => !value)}
+        aria-checked={reducedMotion}
+        role="menuitemcheckbox"
+        title="关闭转场与滚动动画，方便看清跳转结果"
+      >
+        <span className="pv-menu-check">{reducedMotion ? '✓' : ''}</span>
+        减少动效
       </button>
     </div>
   );
@@ -1040,7 +1048,12 @@ export function PrototypePlayer() {
   }
 
   return (
-    <div className={`pv-backdrop${hideUI ? ' is-bare' : ''}`} role="dialog" aria-modal="true" aria-label="原型演示">
+    <div
+      className={`pv-backdrop${hideUI ? ' is-bare' : ''}${reducedMotion ? ' is-still' : ''}`}
+      role="dialog"
+      aria-modal="true"
+      aria-label="原型演示"
+    >
       {!hideUI ? (
         <header className="pv-top">
           <button type="button" className="pv-brand" title="返回编辑器" aria-label="返回编辑器" onClick={() => editor.closePrototype()}>
@@ -1056,15 +1069,8 @@ export function PrototypePlayer() {
           >
             <IconSidebar size={16} />
           </button>
-          <button type="button" className="pv-icon is-light" disabled title="Groma 暂无批注模型，等批注层落地再开">
-            <IconComment size={16} />
-          </button>
           <span className="pv-top-spacer" />
           <span className="pv-flow-label">{activeFlow?.name ?? frame.name}</span>
-          <button type="button" className="pv-share" disabled title="Groma 暂无云端分享，等待账号体系">
-            <IconShare size={14} />
-            分享原型
-          </button>
           <button
             type="button"
             className="pv-icon is-light"

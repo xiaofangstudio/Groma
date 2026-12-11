@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { filterFonts, primaryFamily, type FontOption } from './fontCatalog';
+import {
+  filterFonts,
+  FONT_WEIGHTS,
+  nearestWeight,
+  orderByRecent,
+  primaryFamily,
+  pushRecent,
+  type FontOption,
+} from './fontCatalog';
 
 const FONTS: FontOption[] = [
   { family: 'Microsoft YaHei', note: '黑体' },
@@ -39,5 +47,37 @@ describe('fontCatalog', () => {
     expect(primaryFamily('"Segoe UI", "Microsoft YaHei", sans-serif')).toBe('Segoe UI');
     expect(primaryFamily("Microsoft YaHei")).toBe('Microsoft YaHei');
     expect(primaryFamily(undefined)).toBe('');
+  });
+
+  it('字重归到最近的命名档位，未设置默认 Regular', () => {
+    expect(FONT_WEIGHTS.map((item) => item.value)).toEqual([100, 200, 300, 400, 500, 600, 700, 800, 900]);
+    expect(nearestWeight(undefined)).toBe(400);
+    expect(nearestWeight(640)).toBe(600);
+    expect(nearestWeight(680)).toBe(700);
+    expect(nearestWeight(50)).toBe(100);
+    expect(nearestWeight(1000)).toBe(900);
+  });
+
+  it('最近用过的字体排前，其余保持原顺序', () => {
+    const ordered = orderByRecent(FONTS, ['consolas', 'Inter']);
+    expect(ordered.map((item) => item.family).slice(0, 2)).toEqual(['Consolas', 'Inter']);
+    expect(ordered.map((item) => item.family).slice(2)).toEqual([
+      'Microsoft YaHei',
+      'Microsoft YaHei UI',
+      'SimSun',
+      'Source Han Sans SC',
+    ]);
+    expect(orderByRecent(FONTS, [])).toEqual(FONTS);
+  });
+
+  it('最近列表去重、忽略大小写、最多 6 条', () => {
+    let recent: string[] = [];
+    for (const name of ['Inter', 'Consolas', 'inter', 'SimSun', 'Segoe UI', 'Arial', 'Helvetica', 'Georgia']) {
+      recent = pushRecent(recent, name);
+    }
+    expect(recent).toHaveLength(6);
+    expect(recent[0]).toBe('Georgia');
+    expect(recent.filter((name) => name.toLowerCase() === 'inter')).toHaveLength(1);
+    expect(pushRecent(recent, '')).toEqual(recent);
   });
 });

@@ -145,3 +145,85 @@ export function primaryFamily(family: string | undefined): string {
   const first = (family ?? '').split(',')[0]?.trim() ?? '';
   return first.replace(/^["']|["']$/g, '');
 }
+
+/** 字重档位：图层面板直接给名字，比记 100–900 好认。 */
+export const FONT_WEIGHTS: Array<{ value: number; label: string }> = [
+  { value: 100, label: 'Thin' },
+  { value: 200, label: 'ExtraLight' },
+  { value: 300, label: 'Light' },
+  { value: 400, label: 'Regular' },
+  { value: 500, label: 'Medium' },
+  { value: 600, label: 'SemiBold' },
+  { value: 700, label: 'Bold' },
+  { value: 800, label: 'ExtraBold' },
+  { value: 900, label: 'Black' },
+];
+
+/** 把任意数值归到最近的档位，避免下拉出现空白项。 */
+export function nearestWeight(value: number | undefined): number {
+  const raw = Number.isFinite(value) ? (value as number) : 400;
+  let best = FONT_WEIGHTS[0].value;
+  let distance = Infinity;
+  for (const item of FONT_WEIGHTS) {
+    const diff = Math.abs(item.value - raw);
+    if (diff < distance) {
+      distance = diff;
+      best = item.value;
+    }
+  }
+  return best;
+}
+
+/** 当前字体族本机是否真的装了；没装要明说，不能让人以为换了字体。 */
+export function isFamilyMissing(family: string | undefined): boolean {
+  const name = primaryFamily(family);
+  if (!name) return false;
+  return !isFontAvailable(name);
+}
+
+const RECENT_KEY = 'groma.fonts.recent';
+const RECENT_MAX = 6;
+
+/** 最近用过的字体排到最前；比较时忽略大小写，避免同名字体重复出现。 */
+export function orderByRecent<T extends { family: string }>(items: T[], recent: string[]): T[] {
+  if (recent.length === 0) return items;
+  const rank = new Map<string, number>();
+  recent.forEach((name, index) => {
+    const key = name.toLowerCase();
+    if (!rank.has(key)) rank.set(key, index);
+  });
+  return items
+    .map((item, index) => ({ item, index, rank: rank.get(item.family.toLowerCase()) ?? Number.MAX_SAFE_INTEGER }))
+    .sort((a, b) => (a.rank === b.rank ? a.index - b.index : a.rank - b.rank))
+    .map((entry) => entry.item);
+}
+
+/** 把字体推到最近列表最前并去重。 */
+export function pushRecent(recent: string[], family: string): string[] {
+  const name = primaryFamily(family);
+  if (!name) return recent;
+  const rest = recent.filter((item) => item.toLowerCase() !== name.toLowerCase());
+  return [name, ...rest].slice(0, RECENT_MAX);
+}
+
+export function readRecentFonts(): string[] {
+  try {
+    const raw = window.localStorage.getItem(RECENT_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item): item is string => typeof item === 'string' && item.trim().length > 0).slice(0, RECENT_MAX);
+  } catch {
+    return [];
+  }
+}
+
+export function rememberRecentFont(family: string): string[] {
+  const next = pushRecent(readRecentFonts(), family);
+  try {
+    window.localStorage.setItem(RECENT_KEY, JSON.stringify(next));
+  } catch {
+    /* 存储被禁用时只是没有最近记录，不影响换字体 */
+  }
+  return next;
+}

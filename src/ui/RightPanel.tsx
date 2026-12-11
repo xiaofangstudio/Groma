@@ -20,6 +20,7 @@ import { copyText } from './clipboard';
 import { ColorPopover } from './ColorPicker';
 import { ScrubNumber } from './ScrubNumber';
 import { FontPicker } from './FontPicker';
+import { FONT_WEIGHTS, isFamilyMissing, nearestWeight, primaryFamily } from '../core/fontCatalog';
 import { DEFAULT_BACKGROUND_BLUR, DEFAULT_DROP_SHADOW, DEFAULT_INNER_SHADOW, DEFAULT_LAYER_BLUR, DEFAULT_NOISE, activeEffects } from '../core/effects';
 import {
   GLASS_FEATHER_PRESETS,
@@ -5592,6 +5593,7 @@ function ShapeInspector({ node }: { node: SceneNode }) {
   const sideWidthsCustom = Boolean(stroke?.sideWidths);
   const showSideWidths = sideWidthsOpen || sideWidthsCustom;
   const isText = node.type === 'text';
+  const missingFamily = isText && isFamilyMissing(node.fontFamily);
   const isRect = node.type === 'rect';
   const isPen =
     node.type === 'path' &&
@@ -6012,22 +6014,34 @@ function ShapeInspector({ node }: { node: SceneNode }) {
           ) : null}
           <div className="text-meta">
             <div className="text-font-field">
-              <span className="text-font-label">字体</span>
               <FontPicker
                 value={node.fontFamily}
                 disabled={node.locked}
                 onPick={(fontFamily) => editor.applyPatch(node.id, { fontFamily })}
               />
             </div>
-            <button
-              type="button"
-              className="mini-action text-fonts-open"
-              title="检查缺失字体并整篇替换"
-              onClick={() => window.dispatchEvent(new CustomEvent('groma:fonts'))}
-            >
-              字体库
-            </button>
+            <label className="field select-field text-weight-field">
+              <span className="field-label">字重</span>
+              <select
+                className="field-select"
+                value={nearestWeight(node.fontWeight)}
+                disabled={node.locked}
+                aria-label="字重"
+                onChange={(event) => editor.applyPatch(node.id, { fontWeight: Number(event.currentTarget.value) })}
+              >
+                {FONT_WEIGHTS.map((item) => (
+                  <option key={item.value} value={item.value}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
+          {missingFamily ? (
+            <p className="font-missing" role="status">
+              本机没有「{primaryFamily(node.fontFamily)}」，画布已回退到系统字体；在字体列表底部可以整篇换掉。
+            </p>
+          ) : null}
           <div className="field-grid text-meta is-triple">
             <NumField
               label="字号"
@@ -6036,14 +6050,6 @@ function ShapeInspector({ node }: { node: SceneNode }) {
               max={512}
               disabled={node.locked}
               onCommit={(n) => editor.applyPatch(node.id, { fontSize: n })}
-            />
-            <NumField
-              label="字重"
-              value={node.fontWeight ?? 600}
-              min={100}
-              max={900}
-              disabled={node.locked}
-              onCommit={(n) => editor.applyPatch(node.id, { fontWeight: n })}
             />
             <NumField
               label="字距"

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { availableFonts, filterFonts, primaryFamily } from '../core/fontCatalog';
+import { availableFonts, filterFonts, orderByRecent, primaryFamily, rememberRecentFont, readRecentFonts } from '../core/fontCatalog';
 
 interface FontPickerProps {
   /** 当前字体族（可能带回退链）。 */
@@ -21,7 +21,12 @@ export function FontPicker({ value, disabled, onPick }: FontPickerProps) {
   const listRef = useRef<HTMLDivElement>(null);
 
   const fonts = useMemo(() => availableFonts(), []);
+  const [recent, setRecent] = useState<string[]>(() => readRecentFonts());
   const filtered = useMemo(() => filterFonts(fonts, query), [fonts, query]);
+  const rows = useMemo(
+    () => (query.trim() ? filtered : orderByRecent(filtered, recent)),
+    [filtered, query, recent],
+  );
   const current = primaryFamily(value);
 
   // 面板会裁剪子元素，弹层必须挂到 body 上按视口定位。
@@ -31,7 +36,8 @@ export function FontPicker({ value, disabled, onPick }: FontPickerProps) {
     if (!trigger) return;
     const width = Math.min(292, window.innerWidth - 16);
     const left = Math.max(8, Math.min(trigger.right - width, window.innerWidth - width - 8));
-    const top = trigger.bottom + 4;
+    // 弹层最高 360，靠近窗口底部时要往上翻，别让列表底部和「检查缺失字体」被切掉。
+    const top = Math.max(8, Math.min(trigger.bottom + 4, window.innerHeight - 368));
     setAnchor({ top, left, width });
   }, [open]);
 
@@ -58,14 +64,14 @@ export function FontPicker({ value, disabled, onPick }: FontPickerProps) {
     if (active < 0) return;
     const node = listRef.current?.querySelector<HTMLElement>(`[data-index="${active}"]`);
     node?.scrollIntoView({ block: 'nearest' });
-  }, [active, filtered.length]);
+  }, [active, rows.length]);
 
   const commit = (family: string | undefined) => {
     onPick(family);
+    if (family) setRecent(rememberRecentFont(family));
     setOpen(false);
   };
 
-  const rows = filtered;
   const custom = query.trim() && !rows.some((item) => item.family.toLowerCase() === query.trim().toLowerCase())
     ? query.trim()
     : '';
@@ -171,6 +177,16 @@ export function FontPicker({ value, disabled, onPick }: FontPickerProps) {
             ) : null}
             {rows.length === 0 && !custom ? <div className="font-empty">没有匹配的字体</div> : null}
           </div>
+          <button
+            type="button"
+            className="font-footer"
+            onClick={() => {
+              setOpen(false);
+              window.dispatchEvent(new CustomEvent('groma:fonts'));
+            }}
+          >
+            检查缺失字体，整篇替换…
+          </button>
             </div>,
             document.body,
           )
