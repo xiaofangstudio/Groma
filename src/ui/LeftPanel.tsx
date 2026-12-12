@@ -345,6 +345,8 @@ export function LeftPanel() {
   const layerDragRef = useRef<{ id: string; targetId: string; mode: 'before' | 'after' | 'inside'; parentId: string; index: number } | null>(null);
   const layerDropRowRef = useRef<HTMLDivElement | null>(null);
   const layerDragIdRef = useRef<string | null>(null);
+  /** 正被图层拖拽悬停的页面行，用来出跨页投放提示。 */
+  const [pageDropId, setPageDropId] = useState<string | null>(null);
 
   const searchResults = useMemo(
     () => (searchOpen ? searchPageNodes(s.doc, searchQuery, 30) : []),
@@ -1015,6 +1017,28 @@ export function LeftPanel() {
 
   function onLayerDragEnd() {
     layerDragIdRef.current = null;
+    setPageDropId(null);
+    clearLayerDrop();
+  }
+
+  /** 图层拖到页面行：整棵子树搬到目标页根层，并保持屏幕绝对位置。 */
+  function onPageDragOver(e: ReactDragEvent<HTMLDivElement>, pageId: string) {
+    const id = layerDragIdRef.current;
+    if (!id) return;
+    const node = s.doc.nodes[id];
+    const page = s.doc.pages.find((item) => item.id === pageId);
+    if (!node || node.type === 'page' || !page || node.parentId === page.rootId) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    if (pageDropId !== pageId) setPageDropId(pageId);
+  }
+
+  function onPageDrop(e: ReactDragEvent<HTMLDivElement>, pageId: string) {
+    e.preventDefault();
+    const id = layerDragIdRef.current;
+    if (id) editor.moveNodeToPage(id, pageId);
+    layerDragIdRef.current = null;
+    setPageDropId(null);
     clearLayerDrop();
   }
 
@@ -1473,7 +1497,7 @@ export function LeftPanel() {
           return (
             <div
               key={item.id}
-              className={`page-row${current ? ' is-current' : ''}${draggingId === item.id ? ' is-dragging' : ''}`}
+              className={`page-row${current ? ' is-current' : ''}${draggingId === item.id ? ' is-dragging' : ''}${pageDropId === item.id ? ' is-drop-target' : ''}`}
               role="button"
               tabIndex={editing ? -1 : 0}
               aria-current={current ? 'page' : undefined}
@@ -1484,6 +1508,12 @@ export function LeftPanel() {
                 else pageRows.current.delete(item.id);
               }}
               onPointerDown={(e) => beginPageDrag(item, e)}
+              onDragOver={(e) => onPageDragOver(e, item.id)}
+              onDragLeave={(e) => {
+                if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+                setPageDropId((value) => (value === item.id ? null : value));
+              }}
+              onDrop={(e) => onPageDrop(e, item.id)}
               onClick={() => {
                 if (suppressClickRef.current === item.id) {
                   suppressClickRef.current = null;

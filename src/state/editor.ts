@@ -4590,6 +4590,48 @@ export const editor = {
     });
   },
 
+  /** 把图层拖到另一页的根层：保持屏幕绝对位置，不因换父级跳位。 */
+  moveNodeToPage(id: string, pageId: string) {
+    set((s) => {
+      const node = s.doc.nodes[id];
+      const page = s.doc.pages.find((item) => item.id === pageId);
+      const root = page ? s.doc.nodes[page.rootId] : null;
+      if (!node || !page || !root || node.type === 'page' || node.id === root.id) return s;
+      if (node.parentId === root.id) return s;
+      try {
+        const absolute = absoluteRect(s.doc, id);
+        const result = applyCommand(s.doc, {
+          type: 'reparent',
+          id,
+          parentId: root.id,
+          toIndex: root.children.length,
+        });
+        if (!result.beforeNodes || !result.afterNodes || Object.keys(result.beforeNodes).length === 0) return s;
+        const moved = result.doc.nodes[id];
+        if (moved) {
+          const dx = Math.round(absolute.x - (root.x ?? 0) - moved.x);
+          const dy = Math.round(absolute.y - (root.y ?? 0) - moved.y);
+          if (dx !== 0 || dy !== 0) {
+            result.afterNodes[id] = { ...moved, x: moved.x + dx, y: moved.y + dy };
+            result.doc = { ...result.doc, nodes: { ...result.doc.nodes, [id]: { ...moved, x: moved.x + dx, y: moved.y + dy } } };
+          }
+        }
+        const entry: HistoryEntry = {
+          kind: 'structure',
+          beforeNodes: result.beforeNodes,
+          afterNodes: result.afterNodes,
+          undoRemove: [],
+          redoRemove: [],
+          selectionBefore: s.selectedIds,
+          selectionAfter: s.selectedIds,
+        };
+        return { ...s, doc: result.doc, past: [...s.past, entry].slice(-200), future: [] };
+      } catch {
+        return s;
+      }
+    });
+  },
+
   /** 上移/下移一层；同级多选保持相对顺序，整批只进一条撤销。 */
   moveSelectedLayer(direction: -1 | 1) {
     set((s) => {
