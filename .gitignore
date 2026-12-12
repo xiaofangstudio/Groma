@@ -8,3 +8,5 @@ src-tauri/gen/
 .acceptance/chrome-profile/
 shots/_edgeprofile*/
 shots/_chrome*/
+
+shots/
