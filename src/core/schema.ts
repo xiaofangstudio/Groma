@@ -1117,6 +1117,9 @@ function validateNode(node: SceneNode, key: string, assets: Record<string, Image
     ) {
       issues.push(`文本节点 ${key} 的 letterCase 必须是 none/upper/lower/capitalize/smallCaps`);
     }
+    if (node.textScript !== undefined && !['normal', 'super', 'sub'].includes(String(node.textScript))) {
+      issues.push(`文本节点 ${key} 的 textScript 必须是 normal/super/sub`);
+    }
     if (node.hangingPunctuation !== undefined && typeof node.hangingPunctuation !== 'boolean') {
       issues.push(`文本节点 ${key} 的 hangingPunctuation 必须是布尔值`);
     }

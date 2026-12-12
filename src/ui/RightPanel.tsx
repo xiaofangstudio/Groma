@@ -6209,6 +6209,24 @@ function ShapeInspector({ node }: { node: SceneNode }) {
             />
           </div>
           <div className="field-grid text-meta is-triple">
+            {([
+              { value: 'normal', label: '正常' },
+              { value: 'super', label: '上标' },
+              { value: 'sub', label: '下标' },
+            ] as const).map((item) => (
+              <button
+                key={item.value}
+                type="button"
+                className={`text-toggle ${(node.textScript ?? 'normal') === item.value ? 'is-on' : ''}`}
+                aria-pressed={(node.textScript ?? 'normal') === item.value}
+                disabled={node.locked}
+                onClick={() => editor.applyPatch(node.id, { textScript: item.value === 'normal' ? undefined : item.value })}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+          <div className="field-grid text-meta is-triple">
             <button
               type="button"
               className={`text-toggle ${node.hangingPunctuation ? 'is-on' : ''}`}

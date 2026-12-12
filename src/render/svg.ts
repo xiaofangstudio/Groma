@@ -19,7 +19,7 @@ import { ellipseArcOf, ellipseArcPath } from '../core/ellipseArc';
 import { cornerPathData, cornerRadiiOf, cornerSmoothingOf, smoothedCornerPathData, squircleRectCommands, type CornerRadii } from '../core/corners';
 import { alignedEllipseBox, alignedStrokeBox, strokeAlignOf } from '../core/strokeGeometry';
 import { canHaveStrokeSides, isPartialStroke, STROKE_SIDES, strokeSideInset, strokeSidesOf, strokeSideSegments, strokeSideWidth } from '../core/strokeSides';
-import { layoutText, renderLines, textFontSize, textMeasure, verticalTrimInset } from '../core/textLayout';
+import { layoutText, renderLines, textFontSize, textMeasure, textScriptStyle, verticalTrimInset } from '../core/textLayout';
 
 export interface SvgExport {
   svg: string;
@@ -754,10 +754,12 @@ function emitNode(
       return imageTag;
     }
     if (node.type === 'text') {
-      const fs = textFontSize(node);
+      const baseFs = textFontSize(node);
+      const script = textScriptStyle(node);
+      const fs = baseFs * script.scale;
       const layout = layoutText(node);
       const rows = renderLines(node, layout);
-      const lineHeight = fs * (node.lineHeight ?? 1.3);
+      const lineHeight = baseFs * (node.lineHeight ?? 1.3);
       const family = node.fontFamily ?? 'Segoe UI, Microsoft YaHei UI, sans-serif';
       const italic = node.italic ? ' font-style="italic"' : '';
       const spacing = node.letterSpacing !== undefined && node.letterSpacing !== 0 ? ` letter-spacing="${n(node.letterSpacing)}"` : '';
@@ -776,7 +778,7 @@ function emitNode(
       const verticalAlign = node.verticalAlign ?? 'top';
       const textTop =
         (verticalAlign === 'middle' ? y + (r.h - total) / 2 : verticalAlign === 'bottom' ? y + r.h - total : y) -
-        verticalTrimInset(node) / 2;
+        verticalTrimInset(node) / 2 + script.shift;
       const spans = rows
         .map((row, index) => {
           const display = row.prefixOutside ? row.text : `${row.prefix}${row.text}`;

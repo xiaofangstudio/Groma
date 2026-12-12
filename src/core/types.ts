@@ -313,6 +313,8 @@ export interface TextStyle {
   listStyle: 'none' | 'bullet' | 'number';
   textDecoration?: 'none' | 'underline' | 'strikethrough';
   letterCase?: 'none' | 'upper' | 'lower' | 'capitalize' | 'smallCaps';
+  /** 上标 / 下标：整段文字缩小到 70% 并上下偏移，画布与导出保持一致。 */
+  textScript?: 'normal' | 'super' | 'sub';
   verticalAlign?: 'top' | 'middle' | 'bottom';
   hangingPunctuation?: boolean;
   hangingLists?: boolean;
@@ -677,6 +679,8 @@ export interface SceneNode {
   textDecoration?: 'none' | 'underline' | 'strikethrough';
   /** 字母大小写转换；smallCaps 用小号大写近似。 */
   letterCase?: 'none' | 'upper' | 'lower' | 'capitalize' | 'smallCaps';
+  /** 上标 / 下标：整段文字缩小到 70% 并上下偏移。 */
+  textScript?: 'normal' | 'super' | 'sub';
   /** 悬挂标点：行首标点移到文本框外。 */
   hangingPunctuation?: boolean;
   /** 悬挂列表：项目符号/序号移到文本框外。 */

@@ -17,6 +17,13 @@ export function textFontSize(node: SceneNode): number {
   return node.letterCase === 'smallCaps' ? Math.max(1, base * 0.85) : base;
 }
 
+/** 上标/下标：缩到 70%，并给出相对基线的纵向偏移（负值向上）。 */
+export function textScriptStyle(node: SceneNode): { scale: number; shift: number } {
+  if (node.textScript === 'super') return { scale: 0.7, shift: -textFontSize(node) * 0.42 };
+  if (node.textScript === 'sub') return { scale: 0.7, shift: textFontSize(node) * 0.2 };
+  return { scale: 1, shift: 0 };
+}
+
 /** 字母大小写转换，对应 Figma Type settings 的 Letter case。 */
 export function applyLetterCase(text: string, letterCase?: SceneNode['letterCase']): string {
   switch (letterCase) {

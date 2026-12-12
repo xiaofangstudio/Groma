@@ -24,7 +24,7 @@ import { hasCornerRadii, scaledCornerRadii, cornerPathData, cornerSmoothingOf, s
 import { childStackIndices } from '../core/autoLayout';
 import { alignedEllipseBox, alignedStrokeBox } from '../core/strokeGeometry';
 import { canHaveStrokeSides, isPartialStroke, STROKE_SIDES, strokeSideInset, strokeSidesOf, strokeSideSegments, strokeSideWidth, type StrokeSide } from '../core/strokeSides';
-import { layoutText, listPrefix, renderLines, textFontSize, textMeasure, verticalTrimInset } from '../core/textLayout';
+import { layoutText, listPrefix, renderLines, textFontSize, textMeasure, textScriptStyle, verticalTrimInset } from '../core/textLayout';
 import { pathTextPlacements, pathTextRoute } from '../core/pathText';
 import { ellipseArcOf, isFullEllipse, traceEllipseArc } from '../core/ellipseArc';
 import { multiResizeEligible } from '../core/selectionResize';
@@ -1004,7 +1004,9 @@ function drawShape(
   } else if (node.type === 'text') {
     ctx.translate(x, y);
     ctx.scale(v.scale, v.scale);
-    const fs = textFontSize(node);
+    const baseFs = textFontSize(node);
+    const script = textScriptStyle(node);
+    const fs = baseFs * script.scale;
     const weight = node.fontWeight ?? 500;
     const family = node.fontFamily ?? '"Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif';
     ctx.font = `${node.italic ? 'italic ' : ''}${weight} ${fs}px ${family}`;
@@ -1017,11 +1019,13 @@ function drawShape(
     const listBleed = node.hangingLists && node.listStyle !== 'none' ? measure(listPrefix(node, 9)) : 0;
     const bleed = hanging ? fs + listBleed : 0;
     ctx.beginPath();
-    ctx.rect(-bleed, 0, Math.max(node.w, 1) + bleed, Math.max(node.h, 1));
+    // 上标会把字形抬到文本框上方，裁剪区跟着抬高一点，不然首行会被切头。
+    const scriptLift = Math.max(0, -script.shift);
+    ctx.rect(-bleed, -scriptLift, Math.max(node.w, 1) + bleed, Math.max(node.h, 1) + scriptLift);
     ctx.clip();
     const layout = layoutText(node, measure);
     const rows = renderLines(node, layout);
-    const lineHeight = fs * (node.lineHeight ?? 1.3);
+    const lineHeight = baseFs * (node.lineHeight ?? 1.3);
     const listGap = node.listStyle && node.listStyle !== 'none' ? Math.max(0, node.listSpacing ?? 0) : 0;
     const step = lineHeight + (node.paragraphSpacing ?? 0) + listGap;
     const total = rows.length > 0 ? rows.length * step - (step - lineHeight) : 0;
@@ -1053,7 +1057,7 @@ function drawShape(
           : node.align === 'right'
             ? node.w - width
             : row.indent;
-      const top = baseY + index * step;
+      const top = baseY + script.shift + index * step;
       if (row.prefixOutside) {
         const prefixWidth = measure(row.prefix);
         const prefixX = Math.min(-prefixWidth, lineX + row.shift - prefixWidth);

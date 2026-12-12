@@ -10,7 +10,7 @@ import { getAssetDataUrl } from '../io/images';
 import { imageAdjustCss } from '../core/imageAdjust';
 import { isPartialStroke, STROKE_SIDES, strokeSideWidth, strokeSidesOf } from '../core/strokeSides';
 import { renderNodeSvg } from './svg';
-import { layoutText, renderLines, textFontSize } from '../core/textLayout';
+import { layoutText, renderLines, textFontSize, textScriptStyle } from '../core/textLayout';
 import { buildPresentationHtml, type DeviceFrameId } from '../io/deviceFrame';
 
 export interface HtmlExport {
@@ -181,8 +181,10 @@ function squircleClipStyle(node: SceneNode): string {
 }
 
 function textMarkup(node: SceneNode, common: string): string {
-  const fs = textFontSize(node);
-  const lineHeight = fs * (node.lineHeight ?? 1.3);
+  const baseFs = textFontSize(node);
+  const script = textScriptStyle(node);
+  const fs = baseFs * script.scale;
+  const lineHeight = baseFs * (node.lineHeight ?? 1.3);
   const fills = visibleFills(node.fills);
   const top = fills[0];
   const paint =
@@ -227,7 +229,8 @@ function textMarkup(node: SceneNode, common: string): string {
         : '';
   const hanging = node.hangingPunctuation ? 'hanging-punctuation:first;' : '';
   const indent = node.paragraphIndent ? `text-indent:${num(node.paragraphIndent)}px;` : '';
-  return `<div class="groma-node groma-text" data-node="${esc(node.id)}" style="${common}${vertical}font-family:${esc(node.fontFamily ?? '"Segoe UI", "Microsoft YaHei UI", sans-serif')};font-size:${num(fs)}px;font-weight:${node.fontWeight ?? 500};line-height:${num(lineHeight)}px;letter-spacing:${num(node.letterSpacing ?? 0)}px;text-align:${align};font-style:${node.italic ? 'italic' : 'normal'};${decoration}${letterCase}${hanging}${indent}${paint}${textStroke}">${node.link ? `<a href="${esc(node.link)}" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:inherit;">${content}</a>` : content}</div>`;
+  const scriptShift = script.shift !== 0 ? `position:relative;top:${num(script.shift)}px;` : '';
+  return `<div class="groma-node groma-text" data-node="${esc(node.id)}" style="${common}${vertical}font-family:${esc(node.fontFamily ?? '"Segoe UI", "Microsoft YaHei UI", sans-serif')};font-size:${num(fs)}px;font-weight:${node.fontWeight ?? 500};line-height:${num(lineHeight)}px;letter-spacing:${num(node.letterSpacing ?? 0)}px;text-align:${align};font-style:${node.italic ? 'italic' : 'normal'};${decoration}${letterCase}${hanging}${indent}${scriptShift}${paint}${textStroke}">${node.link ? `<a href="${esc(node.link)}" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:inherit;">${content}</a>` : content}</div>`;
 }
 
 function nodeMarkup(doc: GromaDoc, node: SceneNode, rootX: number, rootY: number, isRoot = false): string {
