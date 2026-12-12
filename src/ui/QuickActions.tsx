@@ -189,7 +189,7 @@ export function QuickActions({ onClose, selectedIds }: { onClose: () => void; se
     {
       id: 'outline-stroke',
       label: '描边转轮廓',
-      hint: '把居中实线描边变成可编辑的填充路径',
+      hint: '把居中实线/虚线描边变成可编辑的填充路径',
       shortcut: 'Ctrl+Shift+O',
       run: () => {
         if (editor.outlineStroke() === 0) {
@@ -197,7 +197,7 @@ export function QuickActions({ onClose, selectedIds }: { onClose: () => void; se
         }
       },
       enabled: outlineSupport.ok,
-      disabledReason: outlineSupport.reason ?? '选一个带居中实线描边的图层',
+      disabledReason: outlineSupport.reason ?? '选一个带居中描边的图层',
     },
     {
       id: 'same-fill',
