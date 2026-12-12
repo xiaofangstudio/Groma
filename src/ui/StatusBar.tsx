@@ -126,7 +126,18 @@ export function StatusBar() {
             </button>
           </span>
         ) : null}
-        <span className={`status-save${s.saveState === 'error' ? ' is-error' : ''}`}>{saveLabel}</span>
+        {s.saveState === 'error' ? (
+          <button
+            type="button"
+            className="status-save is-error"
+            title="自动保存失败，点击重试"
+            onClick={() => editor.retrySave()}
+          >
+            {saveLabel} · 重试
+          </button>
+        ) : (
+          <span className="status-save">{saveLabel}</span>
+        )}
         <span className="status-zoom">{Math.round(s.viewport.scale * 100)}%</span>
       </div>
     </footer>

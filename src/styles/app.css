@@ -6238,6 +6238,20 @@ body.is-scrubbing-number {
   color: var(--danger);
 }
 
+button.status-save {
+  height: 18px;
+  padding: 0 6px;
+  border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent);
+  border-radius: var(--r-xs, 6px);
+  background: color-mix(in srgb, var(--danger) 7%, transparent);
+  font: inherit;
+  cursor: pointer;
+}
+
+button.status-save:hover {
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+}
+
 /* ---------- 弹窗 ---------- */
 
 .modal-backdrop {

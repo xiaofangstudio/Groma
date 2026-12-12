@@ -224,30 +224,42 @@ export function EditorShell() {
 
   // 自动保存：改动停下 600ms 后落盘，写前由 Rust 侧做快照。
   // 打开工程时 doc 与工程 id 都是初始值，直接跳过，避免“只打开一下就多一个版本”。
+  // 失败不直接判死：按 0.5s→1s→2s→4s→8s 退避重试 5 次，仍失败才标红等用户点重试。
   useEffect(() => {
     if (!projectId) return;
     if (savedDocRef.current === doc && savedProjectRef.current === projectId) return;
     let alive = true;
+    let attempt = 0;
+    let timer = 0;
     editor.setSaveState('saving');
-    const timer = window.setTimeout(() => {
+    const run = () => {
       saveProject(projectId, doc)
         .then(() => {
-          if (alive) {
-            savedDocRef.current = doc;
-            savedProjectRef.current = projectId;
-            editor.setSaveState('saved');
-          }
+          if (!alive) return;
+          savedDocRef.current = doc;
+          savedProjectRef.current = projectId;
+          editor.setSaveState('saved');
         })
         .catch((err) => {
           console.error('Groma 自动保存失败', err);
-          if (alive) editor.setSaveState('error');
+          if (!alive) return;
+          attempt += 1;
+          if (attempt > 5) {
+            editor.setSaveState('error');
+            window.dispatchEvent(
+              new CustomEvent('groma:toast', { detail: '自动保存失败，点右下角“保存失败”可重试' }),
+            );
+            return;
+          }
+          timer = window.setTimeout(run, Math.min(8000, 500 * 2 ** (attempt - 1)));
         });
-    }, 600);
+    };
+    timer = window.setTimeout(run, 600);
     return () => {
       alive = false;
       window.clearTimeout(timer);
     };
-  }, [doc, projectId]);
+  }, [doc, projectId, s.saveNonce]);
 
   // 当前页与各页视口是界面状态，不写进设计文件；按工程记在本地，重开接着用。
   useEffect(() => {

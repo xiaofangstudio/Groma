@@ -106,6 +106,8 @@ interface EditorState {
   selectedIds: string[];
   projectId: string | null;
   saveState: SaveState;
+  /** 点“保存失败”重试时自增，用来把已经失败的自动保存重新排一次。 */
+  saveNonce: number;
   viewport: Viewport;
   viewports: Record<string, Viewport>;
   viewSize: { w: number; h: number };
@@ -195,6 +197,7 @@ function freshState(): EditorState {
     selectedIds: [],
     projectId: null,
     saveState: 'local',
+    saveNonce: 0,
     viewport: { x: 0, y: 0, scale: 1 },
     viewports: {},
     viewSize: { w: 0, h: 0 },
@@ -1304,6 +1307,11 @@ export const editor = {
 
   setSaveState(saveState: SaveState) {
     set((s) => (s.saveState === saveState ? s : { ...s, saveState }));
+  },
+
+  /** 手动重试自动保存；只递增 nonce，由 EditorShell 的保存副作用重新排队。 */
+  retrySave() {
+    set((s) => ({ ...s, saveState: s.projectId ? 'saving' : s.saveState, saveNonce: s.saveNonce + 1 }));
   },
 
   loadDoc(doc: GromaDoc, projectId: string, ui?: ProjectUiState) {
