@@ -2285,11 +2285,12 @@ function strokeSelectionOutline(
 ) {
   ctx.save();
   ctx.setLineDash([]);
-  ctx.strokeStyle = 'rgba(255, 252, 242, 0.9)';
-  ctx.lineWidth = 3;
+  // 亮底上 1px 主色最容易糊，用 2px 半透明描边做隔离，再压 1px 主色，接近 Figma 的细选线。
+  ctx.strokeStyle = 'rgba(255, 252, 242, 0.62)';
+  ctx.lineWidth = 2;
   ctx.strokeRect(x, y, w, h);
   ctx.strokeStyle = `rgba(242, 183, 5, ${alpha})`;
-  ctx.lineWidth = 1.5;
+  ctx.lineWidth = 1;
   ctx.strokeRect(x, y, w, h);
   ctx.restore();
 }
@@ -2307,7 +2308,7 @@ function selectionHandle(
   ctx.shadowOffsetY = 1;
   ctx.fillStyle = '#FFFFFF';
   ctx.strokeStyle = '#B78100';
-  ctx.lineWidth = 1.25;
+  ctx.lineWidth = 1;
   if (typeof ctx.roundRect === 'function') {
     ctx.beginPath();
     ctx.roundRect(cx - width / 2, cy - height / 2, width, height, 1.5);
@@ -2329,7 +2330,7 @@ function selectionCircleHandle(ctx: CanvasRenderingContext2D, cx: number, cy: nu
   ctx.shadowOffsetY = 1;
   ctx.fillStyle = '#FFFFFF';
   ctx.strokeStyle = '#B78100';
-  ctx.lineWidth = 1.25;
+  ctx.lineWidth = 1;
   if (typeof ctx.arc === 'function') {
     ctx.beginPath();
     ctx.arc(cx, cy, radius, 0, Math.PI * 2);
