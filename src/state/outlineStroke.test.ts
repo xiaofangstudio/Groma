@@ -50,7 +50,7 @@ describe('描边转轮廓命令', () => {
     expect(getState().doc.nodes[rect as string].strokes?.length).toBe(1);
   });
 
-  it('虚线描边不做转换，保持原样', () => {
+  it('虚线描边转成多段填充轮廓，原图层描边被清掉', () => {
     const rect = editor.addNode({
       type: 'rect',
       parentId: rootId(),
@@ -61,7 +61,14 @@ describe('描边转轮廓命令', () => {
       strokes: [{ color: '#221C00', opacity: 1, width: 4, dash: [4, 4], cap: 'butt', join: 'miter', align: 'center' }],
     });
     editor.select(rect as string);
-    expect(editor.outlineStroke()).toBe(0);
+    expect(editor.outlineStroke()).toBe(1);
+    const s = getState();
+    const outline = s.doc.nodes[s.selectedIds[0]];
+    expect(outline.type).toBe('path');
+    expect(outline.pathContours?.length ?? 0).toBeGreaterThan(1);
+    expect(outline.fills?.length).toBe(1);
+    expect(s.doc.nodes[rect as string].strokes?.length).toBe(0);
+    editor.undo();
     expect(getState().doc.nodes[rect as string].strokes?.length).toBe(1);
   });
 });

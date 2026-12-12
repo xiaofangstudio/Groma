@@ -128,7 +128,6 @@ export function strokeOutlineSupport(node: SceneNode): StrokeOutlineSupport {
   const stroke = (node.strokes ?? []).find((item) => item.visible !== false && item.width > 0 && item.opacity > 0);
   if (!stroke) return { ok: false, reason: '这张图层没有可见描边' };
   if ((stroke.align ?? 'center') !== 'center') return { ok: false, reason: '仅支持居中对齐的描边' };
-  if (stroke.dash.length > 0) return { ok: false, reason: '虚线描边暂不支持转轮廓' };
   if (node.type === 'boolean' || node.type === 'text' || node.type === 'group' || node.type === 'section' || node.type === 'page') {
     return { ok: false, reason: '这类图层没有可用的轮廓' };
   }

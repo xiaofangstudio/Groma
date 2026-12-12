@@ -176,7 +176,94 @@ export function variableStrokePathData(contours: PathContour[], stroke: Stroke, 
   return parts.length > 0 ? parts.join(' ') : null;
 }
 
-/** 转轮廓：均匀/可变宽、居中实线描边都能变成一块填充多边形。 */
+/** 把虚线按弧长拆成 [起点, 终点] 区间；奇数长度按 canvas 规则重复一遍。 */
+function dashIntervals(total: number, dash: number[], offset: number): Array<[number, number]> {
+  const pattern = dash.filter((value) => Number.isFinite(value) && value > 0);
+  if (pattern.length === 0 || total <= 0) return [];
+  const sequence = pattern.length % 2 === 0 ? pattern : [...pattern, ...pattern];
+  const period = sequence.reduce((sum, value) => sum + value, 0);
+  if (period <= 0) return [];
+  const phase = ((offset % period) + period) % period;
+  const intervals: Array<[number, number]> = [];
+  let index = 0;
+  let cellStart = -phase;
+  let guard = 0;
+  while (cellStart < total && guard < 200000) {
+    const cellEnd = cellStart + sequence[index];
+    if (index % 2 === 0) {
+      const start = Math.max(0, cellStart);
+      const end = Math.min(total, cellEnd);
+      if (end - start > 0.01) intervals.push([start, end]);
+    }
+    cellStart = cellEnd;
+    index = (index + 1) % sequence.length;
+    guard += 1;
+  }
+  return intervals;
+}
+
+function pointAtDistance(
+  points: Array<{ x: number; y: number }>,
+  lengths: number[],
+  distance: number,
+): { x: number; y: number } {
+  if (points.length === 0) return { x: 0, y: 0 };
+  if (distance <= 0) return points[0];
+  for (let index = 1; index < points.length; index += 1) {
+    if (lengths[index] < distance) continue;
+    const span = lengths[index] - lengths[index - 1];
+    const t = span <= 0 ? 0 : (distance - lengths[index - 1]) / span;
+    return {
+      x: points[index - 1].x + (points[index].x - points[index - 1].x) * t,
+      y: points[index - 1].y + (points[index].y - points[index - 1].y) * t,
+    };
+  }
+  return points[points.length - 1];
+}
+
+/** 截取折线 [start, end] 这一段，产出一条开放轮廓。 */
+function routeSlice(
+  points: Array<{ x: number; y: number }>,
+  lengths: number[],
+  start: number,
+  end: number,
+): PathContour | null {
+  if (points.length < 2 || end - start <= 0.001) return null;
+  const anchors: PathContour['anchors'] = [];
+  const push = (point: { x: number; y: number }) => {
+    const last = anchors[anchors.length - 1];
+    if (last && Math.abs(last.x - point.x) < 0.001 && Math.abs(last.y - point.y) < 0.001) return;
+    anchors.push({ x: point.x, y: point.y, inX: point.x, inY: point.y, outX: point.x, outY: point.y });
+  };
+  push(pointAtDistance(points, lengths, start));
+  for (let index = 1; index < points.length - 1; index += 1) {
+    if (lengths[index] <= start || lengths[index] >= end) continue;
+    push(points[index]);
+  }
+  push(pointAtDistance(points, lengths, end));
+  if (anchors.length < 2) return null;
+  return { anchors, closed: false };
+}
+
+/** 虚线描边转轮廓：逐段裁剪中心线，再用圆头/方头/平头封口。 */
+export function dashedStrokePathData(contours: PathContour[], stroke: Stroke): string | null {
+  if (stroke.dash.length === 0) return null;
+  const parts: string[] = [];
+  for (const contour of contours) {
+    const route = contourPolyline(contour, 1.5);
+    if (route.points.length < 2 || route.total <= 0) continue;
+    for (const [start, end] of dashIntervals(route.total, stroke.dash, stroke.dashOffset ?? 0)) {
+      const piece = routeSlice(route.points, route.lengths, start, end);
+      if (!piece) continue;
+      const data = variableStrokePathData([piece], { ...stroke, dash: [] }, true);
+      if (data) parts.push(data);
+    }
+  }
+  return parts.length > 0 ? parts.join(' ') : null;
+}
+
+/** 转轮廓：均匀/可变宽、居中实线/虚线描边都能变成填充多边形。 */
 export function outlineStrokePathData(contours: PathContour[], stroke: Stroke): string | null {
+  if (stroke.dash.length > 0) return dashedStrokePathData(contours, stroke);
   return variableStrokePathData(contours, stroke, true);
 }

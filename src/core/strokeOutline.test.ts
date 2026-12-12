@@ -54,9 +54,22 @@ describe('strokeOutline', () => {
     expect(result?.stroke.opacity).toBe(0.5);
   });
 
-  it('虚线、内外对齐、无描边、锁定都返回明确原因', () => {
-    expect(strokeOutlineOf(rect({ strokes: [stroke({ dash: [4, 4] })] }))).toBeNull();
-    expect(strokeOutlineSupport(rect({ strokes: [stroke({ dash: [4, 4] })] })).reason).toContain('虚线');
+  it('虚线可以转轮廓，拆成多段并保留描边颜色', () => {
+    const result = strokeOutlineOf(rect({ strokes: [stroke({ width: 6, dash: [12, 8] })] }));
+    expect(result).not.toBeNull();
+    expect(result?.pathContours.length).toBeGreaterThan(1);
+    const xs = result!.pathContours.flatMap((contour) => contour.anchors.map((anchor) => anchor.x));
+    const ys = result!.pathContours.flatMap((contour) => contour.anchors.map((anchor) => anchor.y));
+    expect(Math.min(...xs)).toBeGreaterThan(-6);
+    expect(Math.max(...xs)).toBeLessThan(106);
+    expect(Math.min(...ys)).toBeGreaterThan(-6);
+    expect(Math.max(...ys)).toBeLessThan(66);
+    expect(result?.pathContours.every((contour) => contour.closed)).toBe(true);
+    expect(result?.stroke.color).toBe('#112233');
+    expect(strokeOutlineSupport(rect({ strokes: [stroke({ dash: [4, 4] })] })).ok).toBe(true);
+  });
+
+  it('内外对齐、无描边、锁定都返回明确原因', () => {
     expect(strokeOutlineSupport(rect({ strokes: [stroke({ align: 'inside' })] })).reason).toContain('居中');
     expect(strokeOutlineSupport(rect({ strokes: [] })).reason).toContain('描边');
     expect(strokeOutlineSupport(rect({ locked: true })).reason).toContain('锁定');
