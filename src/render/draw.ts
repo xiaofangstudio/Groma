@@ -28,6 +28,7 @@ import { layoutText, listPrefix, renderLines, textFontSize, textMeasure, vertica
 import { pathTextPlacements, pathTextRoute } from '../core/pathText';
 import { ellipseArcOf, isFullEllipse, traceEllipseArc } from '../core/ellipseArc';
 import { multiResizeEligible } from '../core/selectionResize';
+import { nodeExportBleed } from './exportBleed';
 
 export const RULER = 20;
 
@@ -3134,7 +3135,10 @@ function renderNodeRaster(
 ): FrameExport | null {
   const node = doc.nodes[nodeId];
   if (!node || node.type === 'page' || node.type === 'slice' || node.type === 'frame' || node.type === 'section') return null;
-  const region = absoluteRect(doc, nodeId);
+  const bounds = absoluteRect(doc, nodeId);
+  // 描边、投影、模糊都可能超出几何包围盒；单层导出要带上外扩区，不能把头尾切掉。
+  const bleed = nodeExportBleed(node);
+  const region = { x: bounds.x - bleed, y: bounds.y - bleed, w: bounds.w + bleed * 2, h: bounds.h + bleed * 2 };
   const safeScale = Math.max(0.5, Math.min(4, scale));
   const width = Math.max(1, Math.round(region.w * safeScale));
   const height = Math.max(1, Math.round(region.h * safeScale));
@@ -3149,13 +3153,8 @@ function renderNodeRaster(
     ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(0, 0, region.w, region.h);
   }
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(0, 0, region.w, region.h);
-  ctx.clip();
   const exportOpts: InternalDrawOptions = { interactive: false, hideChrome: true, exporting: true, stats: newStats() };
-  drawNode(ctx, doc, node, -node.x, -node.y, { x: 0, y: 0, scale: 1 }, exportOpts);
-  ctx.restore();
+  drawNode(ctx, doc, node, bleed - node.x, bleed - node.y, { x: 0, y: 0, scale: 1 }, exportOpts);
   return {
     dataUrl: encodeRaster(canvas, mime, quality),
     width: region.w,
