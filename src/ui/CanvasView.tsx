@@ -4112,6 +4112,18 @@ export function CanvasView() {
                   <span>{ctxNode.type === 'boolean' ? '解散布尔组' : '解散分组'}</span>
                 </button>
               ) : null}
+              {ctxNode?.type === 'path' ? (
+                <>
+                  <div className="canvas-context-sep" />
+                  <button type="button" className="canvas-context-item" onClick={() => { setContextMenu(null); editor.simplifySelectedPath(); }}>
+                    <span>简化路径</span>
+                  </button>
+                  <button type="button" className="canvas-context-item" onClick={() => { setContextMenu(null); editor.smoothSelectedPath(); }}>
+                    <span>平滑路径</span>
+                  </button>
+                  <div className="canvas-context-sep" />
+                </>
+              ) : null}
               {ctxNode?.type === 'boolean' ? (
                 <button type="button" className="canvas-context-item" onClick={() => { setContextMenu(null); editor.vectorSelected('flatten'); }}>
                   <span>拍平为路径</span>

@@ -31,6 +31,7 @@ import { planFontReplace } from '../core/fonts';
 import { shapePath, type ShapeKind } from '../core/shapes';
 import { strokeOutlineOf } from '../core/strokeOutline';
 import { nodePathContours, penContoursGeometry, type PenAnchor, type PenContour } from '../core/pen';
+import { contourAnchorCount, simplifyContours, smoothContours } from '../core/pathSmooth';
 import { vectorActionBuild, type BooleanOp, type VectorAction } from '../core/boolean';
 import { defaultAutoLayout, isAutoLayoutChild } from '../core/autoLayout';
 import { measureTextBox, measureWrappedHeight } from '../core/textFit';
@@ -1001,6 +1002,55 @@ export const editor = {
       };
     });
     return removed;
+  },
+
+  /** 简化选中钢笔路径：按屏幕容差丢近似共线点，节点包围盒跟着收紧；一步撤销。 */
+  simplifySelectedPath(tolerance = 1.5) {
+    const s = state;
+    const node = s.selectedId ? s.doc.nodes[s.selectedId] : null;
+    if (!node || node.type !== 'path') return false;
+    const contours = nodePathContours(node);
+    if (contourAnchorCount(contours) < 4) return false;
+    const worldTolerance = tolerance / Math.max(0.25, s.viewport.scale);
+    const geometry = penContoursGeometry(simplifyContours(contours, worldTolerance));
+    if (!geometry) return false;
+    editor.applyPatch(node.id, {
+      x: node.x + geometry.x,
+      y: node.y + geometry.y,
+      w: geometry.w,
+      h: geometry.h,
+      pathW: geometry.pathW,
+      pathH: geometry.pathH,
+      pathData: geometry.pathData,
+      pathContours: geometry.contours,
+      pathAnchors: undefined,
+      pathClosed: undefined,
+    });
+    return true;
+  },
+
+  /** 平滑选中钢笔路径：按相邻锚点生成对称手柄，端点不动；一步撤销。 */
+  smoothSelectedPath(tension = 0.5) {
+    const s = state;
+    const node = s.selectedId ? s.doc.nodes[s.selectedId] : null;
+    if (!node || node.type !== 'path') return false;
+    const contours = nodePathContours(node);
+    if (contourAnchorCount(contours) < 3) return false;
+    const geometry = penContoursGeometry(smoothContours(contours, tension));
+    if (!geometry) return false;
+    editor.applyPatch(node.id, {
+      x: node.x + geometry.x,
+      y: node.y + geometry.y,
+      w: geometry.w,
+      h: geometry.h,
+      pathW: geometry.pathW,
+      pathH: geometry.pathH,
+      pathData: geometry.pathData,
+      pathContours: geometry.contours,
+      pathAnchors: undefined,
+      pathClosed: undefined,
+    });
+    return true;
   },
 
   /**
