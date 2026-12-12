@@ -4055,12 +4055,16 @@ export function CanvasView() {
               <button type="button" className="canvas-context-item" onClick={() => { setContextMenu(null); editor.duplicateSelected(); }}>
                 <span>复制图层</span><kbd>Ctrl+D</kbd>
               </button>
-              <button type="button" className="canvas-context-item" onClick={() => { setContextMenu(null); editor.flipSelected('x'); }}>
-                <span>水平翻转</span><kbd>Shift+H</kbd>
-              </button>
-              <button type="button" className="canvas-context-item" onClick={() => { setContextMenu(null); editor.flipSelected('y'); }}>
-                <span>垂直翻转</span><kbd>Shift+V</kbd>
-              </button>
+              {ctxTop.every((id) => s.doc.nodes[id]?.type !== 'text' && s.doc.nodes[id]?.type !== 'slice') && (
+                <>
+                  <button type="button" className="canvas-context-item" onClick={() => { setContextMenu(null); editor.flipSelected('x'); }}>
+                    <span>水平翻转</span><kbd>Shift+H</kbd>
+                  </button>
+                  <button type="button" className="canvas-context-item" onClick={() => { setContextMenu(null); editor.flipSelected('y'); }}>
+                    <span>垂直翻转</span><kbd>Shift+V</kbd>
+                  </button>
+                </>
+              )}
               <button type="button" className="canvas-context-item" onClick={() => { setContextMenu(null); window.dispatchEvent(new CustomEvent('groma:rename')); }}>
                 <span>重命名图层</span><kbd>Ctrl+R</kbd>
               </button>

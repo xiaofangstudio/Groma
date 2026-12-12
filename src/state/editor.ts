@@ -70,7 +70,7 @@ interface DeleteItem {
   subtree: Record<string, SceneNode>;
 }
 
-type HistoryEntry =
+export type HistoryEntry =
   | { kind: 'patch'; id: string; before: SceneNode; after: SceneNode }
   | { kind: 'batch'; items: PatchItem[] }
   | { kind: 'add'; node: SceneNode; parentId: string; index: number; subtree?: Record<string, SceneNode> }
@@ -97,6 +97,38 @@ type HistoryEntry =
       selectionBefore: string[];
       selectionAfter: string[];
     };
+
+/** 撤销/重做按钮的可读操作名，让用户知道下一步会退掉什么。 */
+export function historyEntryLabel(entry: HistoryEntry | undefined): string {
+  if (!entry) return '';
+  switch (entry.kind) {
+    case 'patch':
+      return `改了「${entry.after.name || '图层'}」`;
+    case 'batch': {
+      if (entry.items.length === 1) return `改了「${entry.items[0].after.name || '图层'}」`;
+      const names = entry.items.slice(0, 2).map((item) => item.after.name).filter(Boolean);
+      return names.length ? `批量改了 ${names.join('、')}${entry.items.length > 2 ? ' 等' : ''}` : `批量改了 ${entry.items.length} 个图层`;
+    }
+    case 'add':
+      return `新建「${entry.node.name || '图层'}」`;
+    case 'addBatch':
+      return `新建 ${entry.items.length} 个图层`;
+    case 'delete':
+      return `删除「${Object.values(entry.subtree)[0]?.name ?? '图层'}」`;
+    case 'deleteBatch':
+      return `删除 ${entry.items.length} 个图层`;
+    case 'guides':
+      return '调整参考线';
+    case 'doc':
+      return '修改文档';
+    case 'pages':
+      return '切换/改动页面';
+    case 'structure':
+      return '调整图层结构';
+    default:
+      return '编辑';
+  }
+}
 
 interface EditorState {
   doc: GromaDoc;

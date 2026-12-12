@@ -11572,3 +11572,36 @@ select:focus-visible {
 }
 
 
+
+/* 导出进度：不遮挡按钮，只占一行，取消立刻生效（下一张前中断）。 */
+.export-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: var(--fs-11);
+  color: var(--ink-muted);
+}
+
+.export-progress-track {
+  flex: 1;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--bg-sunken);
+  overflow: hidden;
+}
+
+.export-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--brand);
+  transition: width 160ms linear;
+}
+
+.export-progress-label {
+  min-width: 0;
+  max-width: 46%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

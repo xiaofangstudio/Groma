@@ -15,7 +15,7 @@ interface Group {
  * 快捷键一览：只列真正接在 keydown 上的组合，改快捷键时同步这里。
  * 来源：EditorShell 全局监听、CanvasView 画布监听、RightPanel 检查器监听。
  */
-const GROUPS: Group[] = [
+export const SHORTCUT_GROUPS: Group[] = [
   {
     title: '工具',
     items: [
@@ -132,13 +132,29 @@ interface Props {
   onClose: () => void;
 }
 
+/** 同一组合键出现在两个不同命令上就是冲突；Esc 属于上下文键，允许重复。 */
+export function findShortcutConflicts(groups: Group[] = SHORTCUT_GROUPS): Array<{ key: string; labels: string[] }> {
+  const map = new Map<string, string[]>();
+  for (const group of groups) {
+    for (const item of group.items) {
+      const key = item.keys.join('+');
+      if (key === 'Esc') continue;
+      map.set(key, [...(map.get(key) ?? []), item.label]);
+    }
+  }
+  return [...map.entries()]
+    .filter(([, labels]) => labels.length > 1)
+    .map(([key, labels]) => ({ key, labels }));
+}
+
 export function ShortcutsDialog({ onClose }: Props) {
   const [query, setQuery] = useState('');
+  const conflicts = useMemo(() => findShortcutConflicts(), []);
 
-  const groups = useMemo(() => {
+  const filteredGroups = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    if (!needle) return GROUPS;
-    return GROUPS.map((group) => ({
+    if (!needle) return SHORTCUT_GROUPS;
+    return SHORTCUT_GROUPS.map((group) => ({
       ...group,
       items: group.items.filter((item) =>
         `${item.label} ${item.keys.join(' ')}`.toLowerCase().includes(needle),
@@ -170,10 +186,15 @@ export function ShortcutsDialog({ onClose }: Props) {
           }}
         />
         <div className="shortcuts-scroll">
-          {groups.length === 0 ? (
+          {conflicts.length > 0 && (
+            <p className="shortcuts-empty" role="alert">
+              快捷键冲突：{conflicts.map((item) => `${item.key}（${item.labels.join(' / ')}）`).join('；')}
+            </p>
+          )}
+          {filteredGroups.length === 0 ? (
             <p className="shortcuts-empty">没有匹配的命令。换个词，或清空搜索看全部。</p>
           ) : (
-            groups.map((group) => (
+            filteredGroups.map((group) => (
               <section className="shortcuts-group" key={group.title}>
                 <h3>{group.title}</h3>
                 <ul>

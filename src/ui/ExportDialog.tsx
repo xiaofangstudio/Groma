@@ -143,6 +143,8 @@ export function ExportDialog({ onClose, onDone }: Props) {
   const [zip, setZip] = useState(false);
   const [device, setDevice] = useState<DeviceFrameId>(prefs.device ?? 'none');
   const [busy, setBusy] = useState(false);
+  const cancelRef = useRef(false);
+  const [progress, setProgress] = useState<{ done: number; total: number; name: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [estimate, setEstimate] = useState('');
   const running = useRef(false);
@@ -267,12 +269,17 @@ export function ExportDialog({ onClose, onDone }: Props) {
       return;
     }
     running.current = true;
+    cancelRef.current = false;
     setBusy(true);
+    setProgress({ done: 0, total: targets.length, name: '' });
     setError(null);
     try {
       await preloadDocImages(s.doc);
       const entries: { name: string; extension: ExportFormat; payload: string }[] = [];
-      for (const targetItem of targets) {
+      for (let index = 0; index < targets.length; index += 1) {
+        if (cancelRef.current) throw new Error('已取消导出');
+        const targetItem = targets[index];
+        setProgress({ done: index, total: targets.length, name: targetItem.node.name });
         const target = targetItem.node;
         const prefix = scope === 'document' ? `${targetItem.pageName}-` : '';
         const sliced = target.type === 'slice';
@@ -355,6 +362,7 @@ export function ExportDialog({ onClose, onDone }: Props) {
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+      setProgress(null);
       setBusy(false);
       running.current = false;
     }
@@ -588,6 +596,23 @@ export function ExportDialog({ onClose, onDone }: Props) {
               恢复默认
             </button>
           </div>
+          {busy && progress && (
+            <div className="export-progress" role="status" aria-live="polite">
+              <div className="export-progress-track">
+                <div
+                  className="export-progress-fill"
+                  style={{ width: `${progress.total ? Math.round((progress.done / progress.total) * 100) : 0}%` }}
+                />
+              </div>
+              <span className="export-progress-label">
+                {progress.done}/{progress.total}
+                {progress.name ? ` · ${progress.name}` : ' · 准备中'}
+              </span>
+              <button type="button" className="export-reset" onClick={() => (cancelRef.current = true)}>
+                取消
+              </button>
+            </div>
+          )}
           {error && <div className="export-error">{error}</div>}
         </div>
 

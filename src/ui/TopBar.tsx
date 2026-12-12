@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
-import { editor, getState, useEditor, type Tool } from '../state/editor';
+import { editor, getState, historyEntryLabel, useEditor, type Tool } from '../state/editor';
 import { vectorActionEligibility, type VectorAction } from '../core/boolean';
 import { renameProject } from '../io/project';
 import { parseSvgDrawing } from '../io/importSvg';
@@ -491,7 +491,7 @@ export function TopBar() {
           <span className="tool-sep" />
           <button
             className="tool-btn"
-            title="撤销 Ctrl+Z"
+            title={s.past.length ? `撤销：${historyEntryLabel(s.past[s.past.length - 1])} · Ctrl+Z` : '撤销 Ctrl+Z'}
             aria-label="撤销"
             disabled={s.past.length === 0}
             onClick={() => editor.undo()}
@@ -500,7 +500,7 @@ export function TopBar() {
           </button>
           <button
             className="tool-btn"
-            title="重做 Ctrl+Shift+Z"
+            title={s.future.length ? `重做：${historyEntryLabel(s.future[s.future.length - 1])} · Ctrl+Shift+Z` : '重做 Ctrl+Shift+Z'}
             aria-label="重做"
             disabled={s.future.length === 0}
             onClick={() => editor.redo()}
