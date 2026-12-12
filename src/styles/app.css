@@ -603,6 +603,10 @@ body.is-resizing-panel * {
   background: var(--bg-app);
   border-left: 1px solid var(--line);
   overflow: hidden;
+  /* 右栏是信息密度最高的地方：整块把线降到 hairline 一档，
+     高 DPI / 125% 缩放下 1px 放大后也不会像一圈粗黑框。 */
+  --line: var(--hairline);
+  --line-strong: var(--hairline-strong);
 }
 
 .panel-head {
