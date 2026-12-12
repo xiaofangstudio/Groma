@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { FloatingWindow } from './FloatingWindow';
 
 interface Props {
@@ -5,6 +6,14 @@ interface Props {
 }
 
 export function AboutDialog({ onClose }: Props) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
   return (
     <FloatingWindow
       storageKey="groma.window.about"

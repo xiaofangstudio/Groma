@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { editor, useEditor } from '../state/editor';
 import { FloatingWindow } from './FloatingWindow';
 import { collectFonts, DEFAULT_FONT_FAMILY, isFontAvailable, FONT_LIBRARY } from '../core/fonts';
@@ -9,6 +9,14 @@ function toast(text: string) {
 
 /** 字体浏览器：列出文档用到的字体、标记系统缺失项，并支持一键换成本机已有字体。 */
 export function FontsDialog({ onClose }: { onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
   const s = useEditor();
   const [targets, setTargets] = useState<Record<string, string>>({});
 

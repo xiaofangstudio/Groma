@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { editor, useEditor } from '../state/editor';
 import { FloatingWindow } from './FloatingWindow';
 import { DEFAULT_RENAME_OPTIONS, planBatchRename, renameWarning, type RenameMode, type RenameOptions } from '../core/batchRename';
@@ -9,6 +9,14 @@ function toast(text: string) {
 
 /** 批量重命名：模板（`#` 递增 / `{name}` 原名）与查找替换两种模式，先预览再应用。 */
 export function BatchRenameDialog({ onClose }: { onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
   const s = useEditor();
   const [options, setOptions] = useState<RenameOptions>(DEFAULT_RENAME_OPTIONS);
 

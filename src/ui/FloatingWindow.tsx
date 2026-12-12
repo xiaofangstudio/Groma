@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useFocusTrap } from './useFocusTrap';
 import type { ReactNode } from 'react';
 
 export interface FloatSize {
@@ -98,6 +99,7 @@ export function FloatingWindow({
   const [z, setZ] = useState(() => (zCounter += 1));
   const [restore, setRestore] = useState<Geometry | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(rootRef);
   const dragRef = useRef<{ mode: string; startX: number; startY: number; base: Geometry } | null>(null);
   const geoRef = useRef(geo);
   geoRef.current = geo;
