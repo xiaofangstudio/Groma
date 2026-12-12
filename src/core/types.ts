@@ -11,6 +11,8 @@ export type GuideAxis = 'x' | 'y';
 export interface Guide {
   axis: GuideAxis;
   position: number;
+  /** 单条参考线颜色；缺省跟随文档 guideColor。 */
+  color?: string;
 }
 
 export interface PaintStop {

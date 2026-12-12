@@ -1012,6 +1012,23 @@ describe('editor 命令与历史', () => {
     expect(getState().doc.pages[0].guides).toEqual([]);
   });
 
+  it('单条参考线可单独配色，也能恢复跟随全局并一步撤销', () => {
+    editor.addGuide('x', 100);
+    editor.addGuide('y', 200);
+    editor.setGuideLineColor(0, '#0D99FF');
+    expect(getState().doc.pages[0].guides?.[0]).toEqual({ axis: 'x', position: 100, color: '#0D99FF' });
+    expect(getState().doc.pages[0].guides?.[1]).toEqual({ axis: 'y', position: 200 });
+
+    editor.setGuideLineColor(0, 'not-a-color');
+    expect(getState().doc.pages[0].guides?.[0]?.color).toBe('#0D99FF');
+
+    editor.setGuideLineColor(0, null);
+    expect(getState().doc.pages[0].guides?.[0]).toEqual({ axis: 'x', position: 100 });
+
+    editor.undo();
+    expect(getState().doc.pages[0].guides?.[0]).toEqual({ axis: 'x', position: 100, color: '#0D99FF' });
+  });
+
   it('批量删除一次撤销即可全部恢复', () => {
     const frame = getState().doc.nodes[rootId()].children[0];
     const a = editor.addNode({ type: 'rect', parentId: frame, x: 0, y: 0, w: 40, h: 40 });

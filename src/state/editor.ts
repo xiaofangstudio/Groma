@@ -854,6 +854,21 @@ export const editor = {
     });
   },
 
+  /** 单条参考线配色；传 null 恢复跟随文档统一颜色。 */
+  setGuideLineColor(index: number, color: string | null) {
+    set((s) => {
+      const page = s.doc.pages.find((item) => item.id === s.pageId) ?? s.doc.pages[0];
+      const before = page?.guides ?? [];
+      const current = before[index];
+      if (!page || !current) return s;
+      if (color !== null && !/^#[0-9a-f]{6}$/i.test(color)) return s;
+      const after = before.slice();
+      after[index] = color === null ? { axis: current.axis, position: current.position } : { ...current, color };
+      if (JSON.stringify(after) === JSON.stringify(before)) return s;
+      return guideState(s, page.id, before, after);
+    });
+  },
+
   select(id: string | null, additive = false) {
     set((s) => {
       if (id === null) return withSelection(s, []);

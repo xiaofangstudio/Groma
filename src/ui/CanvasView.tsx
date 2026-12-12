@@ -74,6 +74,9 @@ interface ArcHandleDrag {
 
 const SNAP_PX = 8;
 
+/** 参考线可选的单条配色：默认金 + Figma 常用语义色。 */
+const GUIDE_COLORS = ['#F2B705', '#0D99FF', '#14AE5C', '#F24822', '#9747FF'];
+
 const BOOLEAN_QUICK: Array<{ op: BooleanOp; label: string; hint: string }> = [
   { op: 'union', label: '并集', hint: '合并所有轮廓' },
   { op: 'subtract', label: '差集', hint: '上层减去下层' },
@@ -556,6 +559,8 @@ export function CanvasView() {
   const [eyeHover, setEyeHover] = useState<{ clientX: number; clientY: number; color: string; hint: string } | null>(null);
   const lastPointerRef = useRef<{ x: number; y: number } | null>(null);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
+  /** 右键命中的参考线序号；非空时右键菜单切到参考线配色。 */
+  const [ctxGuide, setCtxGuide] = useState<number | null>(null);
 
   // 右键菜单位移：菜单高度随内容变化，挂载后量一次，向上/向左收进视口
   useLayoutEffect(() => {
@@ -1946,6 +1951,14 @@ export function CanvasView() {
     const p = contentPoint(e);
     const current = getState();
     const statePage = current.doc.pages.find((pg) => pg.id === current.pageId) ?? current.doc.pages[0];
+    // 参考线优先：贴着线右键时给配色和删除，不要落到下面的图层。
+    const guideAt = p.x >= 0 && p.y >= 0 ? hitTestGuide(statePage.guides ?? [], p, current.viewport, 6) : null;
+    if (guideAt) {
+      setCtxGuide(guideAt.index);
+      setContextMenu({ x: Math.round(e.clientX), y: Math.round(e.clientY) });
+      return;
+    }
+    setCtxGuide(null);
     let hit: SceneNode | null = null;
     if (p.x >= 0 && p.y >= 0) {
       const world = screenToWorld(current.viewport, p.x, p.y);
@@ -3960,7 +3973,64 @@ export function CanvasView() {
           }}
         />
       )}
-      {contextMenu
+      {contextMenu && ctxGuide !== null
+        ? createPortal(
+        <div
+          className="canvas-context-menu"
+          role="menu"
+          aria-label="参考线右键菜单"
+          style={{
+            left: Math.max(8, Math.min(contextMenu.x, window.innerWidth - 238)),
+            top: Math.max(8, contextMenu.y),
+          }}
+          onContextMenu={(e) => e.preventDefault()}
+        >
+          <div className="canvas-context-head">参考线配色</div>
+          <div className="guide-color-row" role="group" aria-label="参考线颜色">
+            {GUIDE_COLORS.map((color) => (
+              <button
+                key={color}
+                type="button"
+                className={`guide-color-swatch${(page.guides?.[ctxGuide]?.color ?? null) === color ? ' is-active' : ''}`}
+                style={{ background: color }}
+                title={color}
+                aria-label={`参考线颜色 ${color}`}
+                onClick={() => {
+                  editor.setGuideLineColor(ctxGuide, color);
+                  setContextMenu(null);
+                  setCtxGuide(null);
+                }}
+              />
+            ))}
+          </div>
+          <button
+            type="button"
+            className="canvas-context-item"
+            onClick={() => {
+              editor.setGuideLineColor(ctxGuide, null);
+              setContextMenu(null);
+              setCtxGuide(null);
+            }}
+          >
+            <span>跟随全局颜色</span>
+          </button>
+          <div className="canvas-context-sep" />
+          <button
+            type="button"
+            className="canvas-context-item is-danger"
+            onClick={() => {
+              editor.removeGuide(ctxGuide);
+              setContextMenu(null);
+              setCtxGuide(null);
+            }}
+          >
+            <span>删除参考线</span><kbd>Del</kbd>
+          </button>
+        </div>,
+          document.body,
+        )
+        : null}
+      {contextMenu && ctxGuide === null
         ? createPortal(
         <div
           ref={contextMenuRef}
@@ -4185,8 +4255,8 @@ export function CanvasView() {
             aria-hidden="true"
             style={
               guide.axis === 'x'
-                ? ({ left: RULER + screen, top: RULER, height: Math.max(1, viewSize.h - RULER), '--guide-color': s.doc.guideColor ?? '#F2B705' } as CSSProperties)
-                : ({ left: RULER, top: RULER + screen, width: Math.max(1, viewSize.w - RULER), '--guide-color': s.doc.guideColor ?? '#F2B705' } as CSSProperties)
+                ? ({ left: RULER + screen, top: RULER, height: Math.max(1, viewSize.h - RULER), '--guide-color': guide.color ?? s.doc.guideColor ?? '#F2B705' } as CSSProperties)
+                : ({ left: RULER, top: RULER + screen, width: Math.max(1, viewSize.w - RULER), '--guide-color': guide.color ?? s.doc.guideColor ?? '#F2B705' } as CSSProperties)
             }
           />
         );

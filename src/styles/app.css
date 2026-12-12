@@ -6006,6 +6006,31 @@ body.is-scrubbing-number {
   height: 1px;
 }
 
+/* 右键参考线：单条配色盘 */
+.guide-color-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px 8px;
+}
+
+.guide-color-swatch {
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  border: 1px solid rgba(0, 0, 0, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+  transition: transform var(--dur-120) var(--ease), box-shadow var(--dur-120) var(--ease);
+}
+
+.guide-color-swatch:hover {
+  transform: scale(1.08);
+}
+
+.guide-color-swatch.is-active {
+  box-shadow: 0 0 0 2px var(--bg-panel), 0 0 0 3.5px var(--ink);
+}
+
 .manual-guide.is-hover,
 .manual-guide.is-draft {
   background: var(--brand);

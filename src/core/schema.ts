@@ -285,7 +285,8 @@ function validatePathContour(value: unknown): boolean {
 
 function validateGuide(value: unknown): value is Guide {
   if (!isRecord(value)) return false;
-  return (value.axis === 'x' || value.axis === 'y') && isFiniteNumber(value.position);
+  const colorOk = value.color === undefined || (typeof value.color === 'string' && /^#[0-9a-f]{6}$/i.test(value.color));
+  return (value.axis === 'x' || value.axis === 'y') && isFiniteNumber(value.position) && colorOk;
 }
 
 function validateAsset(value: unknown): value is ImageAsset {
