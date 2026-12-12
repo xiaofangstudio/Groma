@@ -613,7 +613,7 @@ body.is-resizing-panel * {
   gap: 4px;
   padding: 0 8px;
   min-width: 0;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--hairline);
 }
 
 .inspector-tabs {
@@ -1922,7 +1922,7 @@ body.is-resizing-panel * {
   height: var(--h-field);
   display: flex;
   align-items: center;
-  border: 1px solid var(--line);
+  border: 1px solid var(--hairline);
   border-radius: var(--r-sm);
   background: var(--bg-panel);
   min-width: 0;
@@ -1944,7 +1944,7 @@ body.is-resizing-panel * {
   display: flex;
   align-items: center;
   justify-content: center;
-  border-right: 1px solid var(--line);
+  border-right: 1px solid var(--hairline);
   font-size: var(--fs-11);
   color: var(--ink-dim);
   white-space: nowrap;

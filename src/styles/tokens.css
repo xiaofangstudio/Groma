@@ -17,6 +17,10 @@
 
   --line: #E4E0D7;
   --line-strong: #D2CCC0;
+  /* 面板里的“线框”统一走这一档：比 --line 再淡一档，
+     1px 在高 DPI 下放大后不会显得是一根粗黑条。 */
+  --hairline: #ECE8E0;
+  --hairline-strong: #DED8CC;
   --danger: #C2412D;
 
   --r-xs: 6px;

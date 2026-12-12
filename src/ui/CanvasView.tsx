@@ -721,7 +721,11 @@ export function CanvasView() {
     clearSpacingMarks();
   }
 
+  const spacingFrameRef = useRef(0);
   function showSpacingMarks(bounds: Rect, targets: Rect[], maxGap: number) {
+    // 大工程拖动时，间距标注要把整页候选全扫一遍，逐帧算会直接吃掉拖动预算。
+    // 候选超过 150 个就隔帧更新一次，视觉上只是标注慢半拍，手感明显更顺。
+    if (targets.length > 150 && (spacingFrameRef.current++ & 1) === 1) return;
     const next = spacingHints(bounds, targets, maxGap);
     const key = next.map((mark) => `${mark.side}:${mark.gap}:${mark.x1}/${mark.y1}/${mark.x2}/${mark.y2}`).join('|');
     if (key === spacingKeyRef.current) return;
