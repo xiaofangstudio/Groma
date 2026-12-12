@@ -4148,6 +4148,9 @@ export function CanvasView() {
                   </button>
                 </>
               ) : null}
+              <button type="button" className="canvas-context-item" onClick={() => { setContextMenu(null); editor.selectSameType(); }}>
+                <span>选择同类型图层</span><kbd>Ctrl+Alt+A</kbd>
+              </button>
               <button type="button" className="canvas-context-item is-danger" onClick={() => { setContextMenu(null); editor.deleteSelected(); }}>
                 <span>删除</span><kbd>Del</kbd>
               </button>

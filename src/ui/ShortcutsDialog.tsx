@@ -45,6 +45,7 @@ const GROUPS: Group[] = [
       { keys: ['Tab'], label: '下一个同级图层' },
       { keys: ['Shift', 'Tab'], label: '上一个同级图层' },
       { keys: ['Ctrl', 'A'], label: '全选' },
+      { keys: ['Ctrl', 'Alt', 'A'], label: '选择同类型图层' },
       { keys: ['Ctrl', 'Shift', 'A'], label: '反选' },
       { keys: ['Esc'], label: '取消选择 / 退出工具' },
       { keys: ['M'], label: '切换点击追加选择' },

@@ -28,7 +28,7 @@ import { layoutText, listPrefix, renderLines, textFontSize, textMeasure, vertica
 import { pathTextPlacements, pathTextRoute } from '../core/pathText';
 import { ellipseArcOf, isFullEllipse, traceEllipseArc } from '../core/ellipseArc';
 import { multiResizeEligible } from '../core/selectionResize';
-import { nodeExportBleed } from './exportBleed';
+import { nodeExportBleed, nodeStrokeBleed } from './exportBleed';
 
 export const RULER = 20;
 
@@ -1738,7 +1738,7 @@ function drawNodeWithEffects(
   const y = (oy + node.y) * v.scale + v.y;
   const w = node.w * v.scale;
   const h = node.h * v.scale;
-  const pad = effectsPadding(effects);
+  const pad = Math.max(effectsPadding(effects), nodeStrokeBleed(node) * v.scale + 1);
   if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) {
     drawNodeCore(ctx, doc, node, ox, oy, v, opts, bounds, depth);
     return;

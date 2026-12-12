@@ -893,6 +893,31 @@ export const editor = {
     });
   },
 
+  /** 选中与当前选区同类型的所有图层（Figma「Select all with same type」），跨嵌套层级、跳过隐藏与锁定。 */
+  selectSameType() {
+    set((s) => {
+      const types = new Set(
+        s.selectedIds
+          .map((id) => s.doc.nodes[id])
+          .filter((node): node is SceneNode => Boolean(node) && node.type !== 'page')
+          .map((node) => node.type),
+      );
+      if (types.size === 0) return s;
+      const page = s.doc.pages.find((item) => item.id === s.pageId) ?? s.doc.pages[0];
+      const root = s.doc.nodes[page.rootId];
+      if (!root) return s;
+      const ids: string[] = [];
+      const visit = (id: string) => {
+        const node = s.doc.nodes[id];
+        if (!node || !node.visible || node.locked) return;
+        if (types.has(node.type)) ids.push(node.id);
+        for (const childId of node.children) visit(childId);
+      };
+      for (const childId of root.children) visit(childId);
+      return withSelection(s, validSelection(s.doc, ids));
+    });
+  },
+
   clearSelection() {
     set((s) => (s.selectedIds.length === 0 ? s : withSelection(s, [])));
   },

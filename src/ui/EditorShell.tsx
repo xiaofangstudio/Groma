@@ -374,6 +374,7 @@ export function EditorShell() {
         } else if (key === 'a') {
           e.preventDefault();
           if (e.shiftKey) editor.selectInverse();
+          else if (e.altKey) editor.selectSameType();
           else editor.selectAll();
         } else if (key === 'c' && e.altKey) {
           e.preventDefault();

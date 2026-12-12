@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SceneNode, Stroke } from '../core/types';
-import { nodeExportBleed } from './exportBleed';
+import { nodeExportBleed, nodeStrokeBleed } from './exportBleed';
 
 function stroke(patch: Partial<Stroke> = {}): Stroke {
   return { color: '#000000', opacity: 1, width: 10, dash: [], cap: 'butt', join: 'miter', align: 'center', ...patch };
@@ -59,5 +59,12 @@ describe('nodeExportBleed', () => {
   it('图层模糊与 512 上限', () => {
     expect(nodeExportBleed(node({ effects: [{ type: 'layer-blur', blur: 12, visible: true }] }))).toBe(19);
     expect(nodeExportBleed(node({ strokes: [stroke({ width: 4000, align: 'outside' })] }))).toBe(512);
+  });
+
+  it('nodeStrokeBleed 只算描边，供画布效果层留边', () => {
+    expect(nodeStrokeBleed(node())).toBe(0);
+    expect(nodeStrokeBleed(node({ strokes: [stroke({ width: 20, align: 'outside' })] }))).toBe(21);
+    expect(nodeStrokeBleed(node({ strokes: [stroke({ width: 20, align: 'inside' })] }))).toBe(0);
+    expect(nodeStrokeBleed(node({ effects: [{ type: 'layer-blur', blur: 12, visible: true }] }))).toBe(0);
   });
 });
