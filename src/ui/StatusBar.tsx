@@ -1,5 +1,7 @@
 import { editor, useEditor } from '../state/editor';
+import { useEffect, useState } from 'react';
 import type { CSSProperties } from 'react';
+import { invoke } from '@tauri-apps/api/core';
 import { useCursor } from '../state/cursor';
 import { countArtboards } from '../core/doc';
 import { IconCursor, IconEye, IconEyeOff, IconGridLayout, IconLock, IconTrash, IconUnlock } from './icons';
@@ -12,7 +14,26 @@ export function StatusBar() {
   const frames = root ? countArtboards(s.doc, root.id) : 0;
   const guideCount = page.guides?.length ?? 0;
   const selected = s.selectedId ? s.doc.nodes[s.selectedId] : null;
-
+  // 真实进程常驻内存（RSS）。读不到就整项不渲染，绝不显示假数字。
+  const [memMb, setMemMb] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    const tick = () => {
+      invoke<number>('process_memory_mb')
+        .then((mb) => {
+          if (alive && typeof mb === 'number' && mb > 0) setMemMb(mb);
+        })
+        .catch(() => {
+          if (alive) setMemMb(0);
+        });
+    };
+    tick();
+    const timer = window.setInterval(tick, 3000);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, []);
   const saveLabel = !s.projectId
     ? '未落盘'
     : s.saveState === 'saving'
@@ -138,6 +159,11 @@ export function StatusBar() {
         ) : (
           <span className="status-save">{saveLabel}</span>
         )}
+        {memMb > 0 ? (
+          <span className="status-mem" title="整个应用进程树的常驻内存（RSS，含 WebView2 子进程），每 3 秒刷新">
+            内存 {memMb} MB
+          </span>
+        ) : null}
         <span className="status-zoom">{Math.round(s.viewport.scale * 100)}%</span>
       </div>
     </footer>

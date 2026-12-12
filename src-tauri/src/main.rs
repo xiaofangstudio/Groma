@@ -1450,6 +1450,42 @@ fn launch_mode() -> LaunchInfo {
     parse_launch_args(&args)
 }
 
+/// 应用整棵进程树的常驻内存（RSS，含 WebView2 子进程），单位 MB；读不到返回 0，前端不显示。
+#[tauri::command]
+fn process_memory_mb() -> u64 {
+    use sysinfo::ProcessesToUpdate;
+    use sysinfo::System;
+    let Ok(root) = sysinfo::get_current_pid() else {
+        return 0;
+    };
+    let mut system = System::new();
+    system.refresh_processes(ProcessesToUpdate::All, true);
+    let mut members = vec![root];
+    loop {
+        let mut grew = false;
+        for (pid, proc_) in system.processes() {
+            if members.contains(pid) {
+                continue;
+            }
+            if let Some(parent) = proc_.parent() {
+                if members.contains(&parent) {
+                    members.push(*pid);
+                    grew = true;
+                }
+            }
+        }
+        if !grew {
+            break;
+        }
+    }
+    let bytes: u64 = members
+        .iter()
+        .filter_map(|pid| system.process(*pid))
+        .map(|proc_| proc_.memory())
+        .sum();
+    bytes / (1024 * 1024)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1565,6 +1601,7 @@ fn main() {
         .plugin(tauri_plugin_clipboard_manager::init())
         .invoke_handler(tauri::generate_handler![
             launch_mode,
+            process_memory_mb,
             groma_create_project,
             groma_duplicate_project,
             groma_save_project,
