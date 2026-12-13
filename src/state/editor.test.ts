@@ -1772,4 +1772,25 @@ describe('文本实时编辑', () => {
     editor.undo();
     expect(getState().doc.variables?.[collectionId].variables[variableId!]).toBeTruthy();
   });
+
+  it('变量绑定可整组复制到同级层，并且一步撤销', () => {
+    const frameId = editor.addNode({ type: 'frame', parentId: rootId(), x: 0, y: 0, w: 320, h: 200 });
+    const source = editor.addNode({ type: 'rect', parentId: frameId, x: 0, y: 0, w: 80, h: 40 });
+    const sibling = editor.addNode({ type: 'rect', parentId: frameId, x: 100, y: 0, w: 80, h: 40 });
+    const other = editor.addNode({ type: 'rect', parentId: frameId, x: 200, y: 0, w: 80, h: 40 });
+    const collectionId = editor.createVariableCollection('主题');
+    const variableId = editor.addVariable(collectionId, '主色', 'color');
+    expect(variableId).toBeTruthy();
+    expect(editor.bindVariable('fill', variableId!, source)).toBe(true);
+
+    editor.select(source);
+    expect(editor.copyVariableBindingsToSiblings()).toBe(2);
+    expect(getState().doc.nodes[sibling].variableBindings?.fill).toBe(variableId);
+    expect(getState().doc.nodes[other].variableBindings?.fill).toBe(variableId);
+
+    editor.undo();
+    expect(getState().doc.nodes[sibling].variableBindings).toBeUndefined();
+    expect(getState().doc.nodes[other].variableBindings).toBeUndefined();
+    expect(getState().doc.nodes[source].variableBindings?.fill).toBe(variableId);
+  });
 });

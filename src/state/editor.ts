@@ -2172,6 +2172,57 @@ export const editor = {
     return true;
   },
 
+  /**
+   * 把当前图层的变量绑定整组复制到同级层，覆盖对方原有绑定。
+   * 批量操作只产生一条撤销记录。
+   */
+  copyVariableBindingsToSiblings(): number {
+    const source = state.selectedIds
+      .map((id) => state.doc.nodes[id])
+      .find((node) => node && !node.locked && node.variableBindings && Object.keys(node.variableBindings).length > 0);
+    if (!source) return 0;
+    const parent = state.doc.nodes[source.parentId ?? ''];
+    if (!parent) return 0;
+    const siblings = parent.children
+      .map((id) => state.doc.nodes[id])
+      .filter((node): node is SceneNode => Boolean(node) && node.id !== source.id && !node.locked);
+    if (siblings.length === 0) return 0;
+    set((s) => {
+      const patches = siblings.map((sibling) => {
+        const materialized = materializeNodeVariables(
+          s.doc,
+          { ...sibling, variableBindings: { ...source.variableBindings } },
+          effectiveVariableModes(s.doc, sibling),
+        );
+        return {
+          id: sibling.id,
+          patch: {
+            variableBindings: { ...source.variableBindings },
+            fills: materialized.fills,
+            strokes: materialized.strokes,
+            layout: materialized.layout,
+            cornerRadius: materialized.cornerRadius,
+            cornerRadii: materialized.cornerRadii,
+            fontSize: materialized.fontSize,
+            letterSpacing: materialized.letterSpacing,
+            paragraphSpacing: materialized.paragraphSpacing,
+            opacity: materialized.opacity,
+            visible: materialized.visible,
+          } as NodePatch,
+        };
+      });
+      const result = patchItems(s.doc, patches);
+      if (result.items.length === 0) return s;
+      return {
+        ...s,
+        doc: result.doc,
+        past: [...s.past, { kind: 'batch', items: result.items } as HistoryEntry].slice(-200),
+        future: [],
+      };
+    });
+    return siblings.length;
+  },
+
   clearVariableBinding(prop: VariableProp, nodeId?: string): boolean {
     const id = nodeId ?? state.selectedId;
     const node = id ? state.doc.nodes[id] : undefined;

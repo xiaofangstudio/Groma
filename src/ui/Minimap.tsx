@@ -141,6 +141,23 @@ export function Minimap({ viewW, viewH }: { viewW: number; viewH: number }) {
       ) : (
         <div className="minimap-empty">本页还没有画板</div>
       )}
+      {s.doc.pages.length > 1 && (
+        <div className="minimap-pages" role="tablist" aria-label="切换页面">
+          {s.doc.pages.map((item, index) => (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={item.id === page.id}
+              className={`minimap-page${item.id === page.id ? ' is-on' : ''}`}
+              title={item.name}
+              onClick={() => editor.setPage(item.id)}
+            >
+              {index + 1}
+            </button>
+          ))}
+        </div>
+      )}
       <button
         type="button"
         className="minimap-close"

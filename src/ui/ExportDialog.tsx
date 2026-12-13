@@ -150,6 +150,8 @@ export function ExportDialog({ onClose, onDone }: Props) {
   const [progress, setProgress] = useState<{ done: number; total: number; name: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [estimate, setEstimate] = useState('');
+  const [queue, setQueue] = useState<Array<{ name: string; ok: boolean; path?: string; error?: string }> | null>(null);
+  const failedEntries = useRef<Array<{ name: string; extension: ExportFormat; payload: string }>>([]);
   const running = useRef(false);
 
   useEffect(() => {
@@ -276,6 +278,8 @@ export function ExportDialog({ onClose, onDone }: Props) {
     setBusy(true);
     setProgress({ done: 0, total: targets.length, name: '' });
     setError(null);
+    setQueue(null);
+    failedEntries.current = [];
     try {
       await preloadDocImages(s.doc);
       const entries: { name: string; extension: ExportFormat; payload: string }[] = [];
@@ -371,8 +375,27 @@ export function ExportDialog({ onClose, onDone }: Props) {
         return;
       }
       const paths: string[] = [];
+      const failed: typeof entries = [];
+      const results: Array<{ name: string; ok: boolean; path?: string; error?: string }> = [];
       for (const entry of entries) {
-        paths.push(await exportFile(s.projectId, entry.name, entry.extension, entry.payload));
+        try {
+          const path = await exportFile(s.projectId, entry.name, entry.extension, entry.payload);
+          paths.push(path);
+          results.push({ name: `${entry.name}.${entry.extension}`, ok: true, path });
+        } catch (e) {
+          const message = e instanceof Error ? e.message : String(e);
+          failed.push(entry);
+          results.push({ name: `${entry.name}.${entry.extension}`, ok: false, error: message });
+        }
+      }
+      setQueue(results);
+      if (failed.length > 0) {
+        failedEntries.current = failed;
+        setError(`${failed.length} 个文件写入失败，可在下方队列里重试。`);
+        setProgress(null);
+        setBusy(false);
+        running.current = false;
+        return;
       }
       if (paths.length === 1) {
         onDone(`${format.toUpperCase()} 已导出`, paths[0]);
@@ -386,6 +409,42 @@ export function ExportDialog({ onClose, onDone }: Props) {
       running.current = false;
     }
   }
+
+  /** 只重写失败项，成功文件不重复导出。 */
+  const retryFailed = async () => {
+    if (running.current || failedEntries.current.length === 0 || !s.projectId) return;
+    running.current = true;
+    setBusy(true);
+    setError(null);
+    const pending = [...failedEntries.current];
+    const remaining: typeof pending = [];
+    const successes = new Map<string, string>();
+    for (const entry of pending) {
+      try {
+        const path = await exportFile(s.projectId, entry.name, entry.extension, entry.payload);
+        successes.set(`${entry.name}.${entry.extension}`, path);
+      } catch (e) {
+        remaining.push(entry);
+        successes.set(`${entry.name}.${entry.extension}`, '');
+      }
+    }
+    failedEntries.current = remaining;
+    setQueue((prev) =>
+      (prev ?? []).map((item) => {
+        if (!successes.has(item.name)) return item;
+        const path = successes.get(item.name) ?? '';
+        return path ? { ...item, ok: true, path, error: undefined } : item;
+      }),
+    );
+    if (remaining.length === 0) {
+      const last = [...successes.values()].filter(Boolean).pop();
+      onDone(`已重试并导出 ${pending.length} 个文件`, last ? parentDir(last) : '');
+    } else {
+      setError(`仍有 ${remaining.length} 个文件写入失败，检查磁盘空间或同名文件占用后再试。`);
+    }
+    setBusy(false);
+    running.current = false;
+  };
 
   const resetPrefs = () => {
     if (busy) return;
@@ -652,6 +711,31 @@ export function ExportDialog({ onClose, onDone }: Props) {
               <button type="button" className="export-reset" onClick={() => (cancelRef.current = true)}>
                 取消
               </button>
+            </div>
+          )}
+          {queue && queue.length > 0 && !busy && (
+            <div className="export-queue" aria-label="导出队列">
+              <div className="export-queue-head">
+                <strong>导出队列</strong>
+                <span>
+                  {queue.filter((item) => item.ok).length} 成功 · {queue.filter((item) => !item.ok).length} 失败
+                </span>
+              </div>
+              <div className="export-queue-list">
+                {queue.map((item) => (
+                  <div key={item.name} className={`export-queue-row${item.ok ? '' : ' is-failed'}`}>
+                    <span className="export-queue-name" title={item.path ?? item.error}>
+                      {item.name}
+                    </span>
+                    <span className="export-queue-state">{item.ok ? '已写入' : '写入失败'}</span>
+                  </div>
+                ))}
+              </div>
+              {failedEntries.current.length > 0 && (
+                <button type="button" className="wide-action" onClick={() => void retryFailed()}>
+                  重试 {failedEntries.current.length} 个失败项
+                </button>
+              )}
             </div>
           )}
           {error && <div className="export-error">{error}</div>}

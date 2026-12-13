@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { childrenOf, countArtboards, createDoc, visibleLayerOrder } from './doc';
+import { childrenOf, countArtboards, createDoc, visibleLayerOrder, visibleLayerRows } from './doc';
 
 describe('createDoc', () => {
   it('新建工程包含一页、一个根节点和一个 1440×900 画板', () => {
@@ -111,5 +111,13 @@ describe('visibleLayerOrder', () => {
     root.children = [frame.id];
     expect(visibleLayerOrder(doc, root.id, new Set())).toEqual([frame.id]);
     expect(visibleLayerOrder(doc, root.id, new Set([frame.id]))).toEqual([frame.id, 'c2', 'c1']);
+    expect(visibleLayerRows(doc, root.id, new Set([frame.id]))).toEqual([
+      { id: frame.id, depth: 0 },
+      { id: 'c2', depth: 1 },
+      { id: 'c1', depth: 1 },
+    ]);
+    expect(visibleLayerOrder(doc, root.id, new Set([frame.id]))).toEqual(
+      visibleLayerRows(doc, root.id, new Set([frame.id])).map((row) => row.id),
+    );
   });
 });

@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { editor, useEditor } from '../state/editor';
-import { getAssetDataUrl, getImageProjectId, importImageAsset } from '../io/images';
+import { assetTotalBytes, formatBytes, getAssetDataUrl, getImageProjectId, importImageAsset } from '../io/images';
 import { exportTextFile, loadProject, openUrl } from '../io/project';
 import { styleTokensCss, styleTokensJson } from '../io/tokens';
 import type { AutoLayout, BlendMode, CodeConnect, ComponentProperty, Constraints, Effect, GromaDoc, OverlaySettings, LayoutAlign, LayoutGrid, LayoutJustify, Paint, PaintStop, SceneNode, StrokeAlign, StrokeCap, StrokeJoin, StrokeWidthStop, StyleKind } from '../core/types';
@@ -1256,6 +1256,7 @@ function ImageFillEditor({ node }: { node: SceneNode }) {
   const fill = node.imageFill;
   const asset = fill ? s.doc.assets?.[fill.assetId] : undefined;
   const assets = Object.values(s.doc.assets ?? {});
+  const assetBytes = assetTotalBytes(s.doc);
   const fileRef = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -1412,7 +1413,7 @@ function ImageFillEditor({ node }: { node: SceneNode }) {
                   key={item.id}
                   type="button"
                   className={`image-fill-thumb ${item.id === fill?.assetId ? 'is-on' : ''}`}
-                  title={`${item.name} · ${item.w} × ${item.h}`}
+                  title={`${item.name} · ${item.w} × ${item.h} · ${formatBytes(item.bytes)}`}
                   disabled={node.locked}
                   onClick={() => apply(item.id)}
                 >
@@ -1422,6 +1423,12 @@ function ImageFillEditor({ node }: { node: SceneNode }) {
             })}
             {assets.length === 0 && <p className="ins-note">工程里还没有图片资产。</p>}
           </div>
+          {assets.length > 0 && (
+            <p className={`ins-note asset-total${assetBytes > 64 * 1024 * 1024 ? ' is-heavy' : ''}`}>
+              共 {assets.length} 张 · {formatBytes(assetBytes)}
+              {assetBytes > 64 * 1024 * 1024 ? ' · 工程偏大，导出和同步会变慢，建议先压缩图片' : ''}
+            </p>
+          )}
           <button type="button" className="wide-action" disabled={node.locked || busy} onClick={() => fileRef.current?.click()}>
             {busy ? '导入中…' : '导入图片'}
           </button>
@@ -4660,6 +4667,23 @@ function VariablesSection({ node }: { node: SceneNode }) {
           onChange={(value) => (value === 'none' ? editor.clearVariableBinding(prop) : editor.bindVariable(prop, value))}
         />
       ))}
+      {node.variableBindings && Object.keys(node.variableBindings).length > 0 && (
+        <button
+          type="button"
+          className="wide-action"
+          disabled={node.locked}
+          onClick={() => {
+            const count = editor.copyVariableBindingsToSiblings();
+            window.dispatchEvent(
+              new CustomEvent('groma:toast', {
+                detail: count > 0 ? `已把变量绑定复制到 ${count} 个同级层` : '同级层里没有可覆盖的目标',
+              }),
+            );
+          }}
+        >
+          复制绑定到同级层
+        </button>
+      )}
       {collections.map((collection) => (
         <Row
           key={collection.id}

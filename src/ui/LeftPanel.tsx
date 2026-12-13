@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import { editor, useEditor } from '../state/editor';
-import { childrenOf, countArtboards, visibleLayerOrder } from '../core/doc';
+import { childrenOf, countArtboards, visibleLayerRows } from '../core/doc';
 import { searchPageNodes, type NodeSearchHit } from '../core/search';
 import { collectTextReplacements } from '../core/textReplace';
 import { libraryComponents } from '../core/variants';
@@ -133,6 +133,7 @@ const LayerNode = memo(function LayerNode({
   onToggle,
   onMenu,
   onSelect,
+  rowOnly = false,
 }: {
   node: SceneNode;
   depth: number;
@@ -144,6 +145,8 @@ const LayerNode = memo(function LayerNode({
   onToggle: (id: string) => void;
   onMenu: (e: ReactMouseEvent<HTMLDivElement>, node: SceneNode) => void;
   onSelect: (node: SceneNode, e: ReactMouseEvent<HTMLDivElement>) => void;
+  /** 虚拟滚动下只渲染这一行，子层由扁平列表负责。 */
+  rowOnly?: boolean;
 }) {
   const children = [...childrenOf(doc, node.id)].reverse();
   const dim = dimmed || !node.visible;
@@ -241,7 +244,7 @@ const LayerNode = memo(function LayerNode({
           </button>
         </span>
       </div>
-      {open && children.map((child) => (
+      {!rowOnly && open && children.map((child) => (
         <LayerNode
           key={child.id}
           node={child}
@@ -271,8 +274,7 @@ export function LeftPanel() {
   const s = useEditor();
   const page = s.doc.pages.find((p) => p.id === s.pageId) ?? s.doc.pages[0];
   const root = s.doc.nodes[page.rootId];
-  const top = root ? [...childrenOf(s.doc, root.id)].reverse() : [];
-  // 只数页面顶层的画板/区块，避免把画板内部的嵌套 frame 也算成“画板”，
+  const top = root ? [...childrenOf(s.doc, root.id)].reverse() : [];  // 只数页面顶层的画板/区块，避免把画板内部的嵌套 frame 也算成“画板”，
   // 让左栏页脚、页面卡片与状态栏三处的数字对得上。
   const frameCount = top.filter((node) => node.type === 'frame').length;
   const sectionCount = top.filter((node) => node.type === 'section').length;
@@ -280,10 +282,12 @@ export function LeftPanel() {
   const selectedIds = useMemo(() => new Set(s.selectedIds), [s.selectedIds]);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   /** 展开态下图层列表的真实行顺序，Shift 点击时按它做区间多选。 */
-  const rowOrder = useMemo(
-    () => visibleLayerOrder(s.doc, page.rootId, expanded),
+  const flatRows = useMemo(
+    () => visibleLayerRows(s.doc, page.rootId, expanded),
     [s.doc, page.rootId, expanded],
   );
+  const rowOrder = useMemo(() => flatRows.map((row) => row.id), [flatRows]);
+  const [layerScrollTop, setLayerScrollTop] = useState(0);
   const lastRowRef = useRef<string | null>(null);
   const onRowSelect = useCallback(
     (node: SceneNode, e: ReactMouseEvent<HTMLDivElement>) => {
@@ -342,6 +346,19 @@ export function LeftPanel() {
   const menuRef = useRef<HTMLDivElement>(null);
   const layerMenuRef = useRef<HTMLDivElement>(null);
   const layerScrollRef = useRef<HTMLDivElement>(null);
+  /**
+   * 万级图层时只渲染视口附近的行：行高与 .layer-row 的 30px 对齐，
+   * 阈值以下仍走原来的递归渲染，行为完全不变。
+   */
+  const LAYER_ROW_H = 30;
+  const virtualLayers = flatRows.length > 300;
+  const layerViewH = layerScrollRef.current?.clientHeight || 520;
+  const layerStart = virtualLayers
+    ? Math.max(0, Math.floor(layerScrollTop / LAYER_ROW_H) - 12)
+    : 0;
+  const layerEnd = virtualLayers
+    ? Math.min(flatRows.length, Math.ceil((layerScrollTop + layerViewH) / LAYER_ROW_H) + 12)
+    : flatRows.length;
   const layerDragRef = useRef<{ id: string; targetId: string; mode: 'before' | 'after' | 'inside'; parentId: string; index: number } | null>(null);
   const layerDropRowRef = useRef<HTMLDivElement | null>(null);
   const layerDragIdRef = useRef<string | null>(null);
@@ -1617,26 +1634,59 @@ export function LeftPanel() {
       <div
         ref={layerScrollRef}
         className="layer-scroll"
+        onScroll={(e) => {
+          if (virtualLayers) setLayerScrollTop(e.currentTarget.scrollTop);
+        }}
         onDragStart={onLayerDragStart}
         onDragOver={onLayerDragOver}
         onDrop={onLayerDrop}
         onDragEnd={onLayerDragEnd}
       >
-        {top.map((node) => (
-          <LayerNode
-            key={node.id}
-            node={node}
-            depth={0}
-            doc={s.doc}
-            selectedIds={selectedIds}
-            dimmed={false}
-            expanded={expanded}
-            clickAdditive={s.clickAdditive}
-            onToggle={toggleLayer}
-            onMenu={openLayerMenu}
-            onSelect={onRowSelect}
-          />
-        ))}
+        {virtualLayers ? (
+          <>
+            <div style={{ height: layerStart * LAYER_ROW_H }} aria-hidden="true" />
+            {flatRows.slice(layerStart, layerEnd).map(({ id, depth }) => {
+              const node = s.doc.nodes[id];
+              if (!node) return null;
+              return (
+                <LayerNode
+                  key={node.id}
+                  node={node}
+                  depth={depth}
+                  doc={s.doc}
+                  selectedIds={selectedIds}
+                  dimmed={false}
+                  expanded={expanded}
+                  clickAdditive={s.clickAdditive}
+                  onToggle={toggleLayer}
+                  onMenu={openLayerMenu}
+                  onSelect={onRowSelect}
+                  rowOnly
+                />
+              );
+            })}
+            <div
+              style={{ height: Math.max(0, flatRows.length - layerEnd) * LAYER_ROW_H }}
+              aria-hidden="true"
+            />
+          </>
+        ) : (
+          top.map((node) => (
+            <LayerNode
+              key={node.id}
+              node={node}
+              depth={0}
+              doc={s.doc}
+              selectedIds={selectedIds}
+              dimmed={false}
+              expanded={expanded}
+              clickAdditive={s.clickAdditive}
+              onToggle={toggleLayer}
+              onMenu={openLayerMenu}
+              onSelect={onRowSelect}
+            />
+          ))
+        )}
 
         {top.length === 0 && <div className="layer-empty">这一页还没有图层</div>}
       </div>

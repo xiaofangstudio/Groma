@@ -1086,6 +1086,17 @@ export function CanvasView() {
         delta: (pending?.delta ?? 0) + e.deltaY,
         ctrl: e.ctrlKey,
       };
+      // 触控板双指平移：deltaMode 为像素、带横向分量或小步长纵向位移；
+      // 传统鼠标滚轮是 ±100 的大步长，仍保持滚轮缩放。Ctrl/⌘+双指仍是捏合缩放。
+      const trackpadPan =
+        !e.ctrlKey &&
+        !e.metaKey &&
+        e.deltaMode === 0 &&
+        (Math.abs(e.deltaX) > 0.5 || Math.abs(e.deltaY) < 40);
+      if (trackpadPan) {
+        editor.panBy(-e.deltaX, -e.deltaY);
+        return;
+      }
       if (!zoomPreviewRef.current) {
         const cache = captureContentCache();
         if (!cache) return;
@@ -4740,7 +4751,7 @@ export function CanvasView() {
         {activeCrop
           ? '拖动裁剪框移动 · 拖四角改可见区域 · Esc 退出'
           : hand
-          ? '拖动平移 · 滚轮缩放'
+          ? '拖动平移 · 双指平移 · 滚轮缩放'
           : s.tool === 'pen'
             ? penRef.current
               ? '单击加锚点 · 拖动出手柄 · 点首点闭合 · Enter 收尾'
@@ -4760,7 +4771,7 @@ export function CanvasView() {
               : dragSnapHint
                 ? '拖动中 · 8px 吸附 · Alt 临时关闭'
                 : selectedType === 'text'
-                  ? '双击文本编辑内容 · 滚轮缩放'
+                  ? '双击文本编辑内容 · 双指平移 · 滚轮缩放'
                   : selectionCount > 1
                     ? `${selectionCount} 个图层 · ${s.clickAdditive ? '连选中' : '拖动一起移动'}`
                     : s.clickAdditive

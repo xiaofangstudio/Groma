@@ -110,3 +110,23 @@ export function visibleLayerOrder(doc: GromaDoc, rootId: string, expanded: Set<s
   if (root) walk(root.children);
   return order;
 }
+
+/** 与 visibleLayerOrder 同序，同时给出层级深度，供图层列表虚拟滚动直接切片渲染。 */
+export function visibleLayerRows(
+  doc: GromaDoc,
+  rootId: string,
+  expanded: Set<string>,
+): Array<{ id: string; depth: number }> {
+  const rows: Array<{ id: string; depth: number }> = [];
+  const walk = (ids: string[], depth: number) => {
+    for (const id of [...ids].reverse()) {
+      const node = doc.nodes[id];
+      if (!node) continue;
+      rows.push({ id, depth });
+      if (expanded.has(id) && node.children.length) walk(node.children, depth + 1);
+    }
+  };
+  const root = doc.nodes[rootId];
+  if (root) walk(root.children, 0);
+  return rows;
+}

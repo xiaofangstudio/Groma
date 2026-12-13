@@ -166,6 +166,19 @@ export interface ImportedImage {
   dataUrl: string;
 }
 
+/** 给资产面板/导入提示用的可读体积，避免只显示一串字节数。 */
+export function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+  if (bytes < 1024) return `${Math.round(bytes)} B`;
+  if (bytes < 1024 * 1024) return `${Math.round((bytes / 1024) * 10) / 10} KB`;
+  return `${Math.round((bytes / (1024 * 1024)) * 10) / 10} MB`;
+}
+
+/** 工程里所有图片资产的总体积；用于提示导出/同步成本。 */
+export function assetTotalBytes(doc: GromaDoc): number {
+  return Object.values(doc.assets ?? {}).reduce((sum, asset) => sum + (asset.bytes || 0), 0);
+}
+
 export async function importImageAsset(id: string, file: File): Promise<ImportedImage> {
   const mime = imageMime(file);
   if (!mime) throw new Error('只支持 PNG / JPG / WebP 图片');
