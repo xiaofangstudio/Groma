@@ -64,6 +64,15 @@
 
   --left-w: 216px;
   --right-w: 260px;
+  --scroll-thumb: #D6D1C5;
+  --scroll-thumb-hover: #BFB9AA;
+}
+
+@media (max-width: 1180px) {
+  :root {
+    --left-w: 196px;
+    --right-w: 248px;
+  }
 }
 
 @media (min-width: 1280px) {

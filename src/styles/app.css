@@ -5688,9 +5688,10 @@ body.is-scrubbing-number {
   background: rgba(255, 255, 255, 0.92);
   color: rgba(34, 28, 0, 0.45);
   font-size: var(--fs-11);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.45;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
   pointer-events: none;
 }
 
@@ -7789,6 +7790,19 @@ button.status-save:hover {
   margin-top: 6px;
 }
 
+.error-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.error-log-path {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: var(--fs-11);
+  color: var(--ink-faint);
+}
+
 /* ---------- 焦点与系统降级 ---------- */
 
 button:focus-visible,
@@ -9351,14 +9365,14 @@ textarea:focus-visible,
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #D6D1C5;
+  background: var(--scroll-thumb);
   border: 3px solid transparent;
   background-clip: content-box;
   border-radius: var(--r-pill);
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #BFB9AA;
+  background: var(--scroll-thumb-hover);
   background-clip: content-box;
 }
 
@@ -9591,7 +9605,8 @@ select:focus-visible {
 
 /* 10. 画布提示条：给右下角小地图留位，别再被压住半行 */
 .canvas-tip {
-  max-width: calc(100% - 208px);
+  max-width: calc(100% - 120px);
+  min-width: min(220px, calc(100% - 24px));
 }
 
 /* 11. 小地图：与弹层同一套圆角/描边/投影 */

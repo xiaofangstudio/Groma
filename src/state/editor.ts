@@ -16,6 +16,7 @@ import { createMaterialPreset, MAX_MATERIAL_PRESETS, type MaterialLayer } from '
 import { canCreateStyle, orderedStyleIds, styleApplyPatch, styleFromNode, styleName, styleValuesPatch } from '../core/styles';
 import { importedStyleName } from '../core/styleLibrary';
 import { clampScale, fitRect, zoomAt, type Viewport } from '../core/viewport';
+import { readPanelPrefs, writePanelPrefs } from './panelPrefs';
 import type { ProjectUiState } from './project-ui';
 import type { ImportedNode, SvgImport } from '../io/importSvg';
 import { pathDataToContours } from '../io/pathEditable';
@@ -237,8 +238,8 @@ function freshState(): EditorState {
     cropId: null,
     prototypeStartId: null,
     prototypeMode: null,
-    leftOpen: true,
-    rightOpen: true,
+    leftOpen: readPanelPrefs().leftOpen,
+    rightOpen: readPanelPrefs().rightOpen,
     guidesVisible: true,
     guidesLocked: false,
     pixelGrid: false,
@@ -999,11 +1000,19 @@ export const editor = {
   },
 
   toggleLeft() {
-    set((s) => ({ ...s, leftOpen: !s.leftOpen }));
+    set((s) => {
+      const leftOpen = !s.leftOpen;
+      writePanelPrefs({ leftOpen, rightOpen: s.rightOpen });
+      return { ...s, leftOpen };
+    });
   },
 
   toggleRight() {
-    set((s) => ({ ...s, rightOpen: !s.rightOpen }));
+    set((s) => {
+      const rightOpen = !s.rightOpen;
+      writePanelPrefs({ leftOpen: s.leftOpen, rightOpen });
+      return { ...s, rightOpen };
+    });
   },
 
   toggleGuidesVisible() {

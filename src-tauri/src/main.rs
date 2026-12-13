@@ -219,6 +219,52 @@ fn show_recent_project(id: &str) -> Result<(), String> {
     write_hidden_projects(&next)
 }
 
+/// 把前端崩溃写进 Documents/Groma/.logs/crash.log，返回日志路径。
+#[tauri::command]
+fn groma_log_crash(message: String) -> Result<String, String> {
+    use std::io::Write;
+    let dir = projects_root()?.join(".logs");
+    fs::create_dir_all(&dir).map_err(|e| format!("无法创建日志目录：{e}"))?;
+    let path = dir.join("crash.log");
+    let stamp = now_ms();
+    let text = message.replace(['\r', '\n'], " ");
+    let mut file = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)
+        .map_err(|e| format!("无法写入崩溃日志：{e}"))?;
+    writeln!(file, "[{stamp}] {text}").map_err(|e| format!("无法写入崩溃日志：{e}"))?;
+    Ok(path.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+fn groma_open_logs() -> Result<(), String> {
+    let dir = projects_root()?.join(".logs");
+    fs::create_dir_all(&dir).map_err(|e| format!("无法创建日志目录：{e}"))?;
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("explorer")
+            .arg(&dir)
+            .spawn()
+            .map_err(|e| format!("无法打开资源管理器：{e}"))?;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(&dir)
+            .spawn()
+            .map_err(|e| format!("无法打开 Finder：{e}"))?;
+    }
+    #[cfg(target_os = "linux")]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(&dir)
+            .spawn()
+            .map_err(|e| format!("无法打开文件管理器：{e}"))?;
+    }
+    Ok(())
+}
+
 #[tauri::command]
 fn groma_reveal_project(id: String) -> Result<(), String> {
     let path = project_dir(&id)?;
@@ -1615,6 +1661,8 @@ fn main() {
             groma_restore_trash_project,
             groma_purge_trash_project,
             groma_reveal_project,
+            groma_log_crash,
+            groma_open_logs,
             groma_rename_project,
             groma_export_png,
             groma_export_file,
