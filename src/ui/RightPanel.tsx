@@ -3581,7 +3581,37 @@ function SectionLabelSection({ node }: { node: SceneNode }) {
           }}
         />
       </div>
-      
+      <label className="proto-target-row">
+        <span className="field-label">标题</span>
+        <input
+          className="flow-desc-input"
+          defaultValue={node.sectionTitle ?? ''}
+          placeholder={node.name}
+          maxLength={200}
+          disabled={disabled}
+          onBlur={(event) => {
+            const value = event.currentTarget.value.trim();
+            editor.applyPatch(node.id, { sectionTitle: value || undefined });
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') event.currentTarget.blur();
+            if (event.key === 'Escape') {
+              event.currentTarget.value = node.sectionTitle ?? '';
+              event.currentTarget.blur();
+            }
+          }}
+        />
+      </label>
+      <div className="field-grid">
+        <NumField
+          label="字号"
+          value={node.sectionLabelSize ?? 12}
+          min={8}
+          max={32}
+          disabled={disabled}
+          onCommit={(n) => editor.applyPatch(node.id, { sectionLabelSize: n === 12 ? undefined : n })}
+        />
+      </div>
     </section>
   );
 }
@@ -3713,6 +3743,7 @@ function PrototypeSection({ node }: { node: SceneNode }) {
   const frames = framesInPage(s.doc, page).filter(
     (frame) => frame.id !== node.id && !frame.isVariantSet && !frame.variantSetId,
   );
+  const easing = node.prototype?.easing ?? [0.2, 0.8, 0.2, 1];
   const linked = node.prototype?.targetId ?? '';
   const protoVariables = Object.values(s.doc.variables ?? {}).flatMap((collection) =>
     Object.values(collection.variables)
@@ -4116,6 +4147,45 @@ function PrototypeSection({ node }: { node: SceneNode }) {
               />
               <Row label="效果" value={TRANSITION_LABEL[node.prototype.transition]} />
             </div>
+          ) : null}
+          {node.prototype?.action !== 'change-variant' && node.prototype?.transition && node.prototype.transition !== 'instant' ? (
+            <>
+              <div className="ins-subtitle">缓动</div>
+              <div className="field-grid">
+                <NumField
+                  label="x1"
+                  value={easing[0]}
+                  min={0}
+                  max={1}
+                  disabled={node.locked}
+                  onCommit={(n) => editor.setPrototypeOption(node.id, { easing: [n, easing[1], easing[2], easing[3]] })}
+                />
+                <NumField
+                  label="y1"
+                  value={easing[1]}
+                  min={-5}
+                  max={5}
+                  disabled={node.locked}
+                  onCommit={(n) => editor.setPrototypeOption(node.id, { easing: [easing[0], n, easing[2], easing[3]] })}
+                />
+                <NumField
+                  label="x2"
+                  value={easing[2]}
+                  min={0}
+                  max={1}
+                  disabled={node.locked}
+                  onCommit={(n) => editor.setPrototypeOption(node.id, { easing: [easing[0], easing[1], n, easing[3]] })}
+                />
+                <NumField
+                  label="y2"
+                  value={easing[3]}
+                  min={-5}
+                  max={5}
+                  disabled={node.locked}
+                  onCommit={(n) => editor.setPrototypeOption(node.id, { easing: [easing[0], easing[1], easing[2], n] })}
+                />
+              </div>
+            </>
           ) : null}
           <label className="auto-layout-check">
             <input

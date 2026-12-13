@@ -387,6 +387,8 @@ export interface PrototypeLink {
   transition?: 'instant' | 'dissolve' | 'slide' | 'smart';
   /** 转场时长，毫秒。 */
   duration?: number;
+  /** 自定义 cubic-bezier 缓动，四点为 x1,y1,x2,y2；缺省用内置 ease。 */
+  easing?: [number, number, number, number];
   /** 滑动方向。 */
   direction?: 'left' | 'right' | 'up' | 'down';
   /** 跳转时沿用目标画板上次的滚动位置；缺省回到顶部。 */
@@ -449,6 +451,11 @@ export interface VariableBindings {
   opacity?: string;
   text?: string;
   visible?: string;
+  x?: string;
+  y?: string;
+  w?: string;
+  h?: string;
+  rotation?: string;
 }
 
 /** 实例内部覆盖：键为从实例根到子层的子索引路径，如 "0.1"。 */
@@ -535,6 +542,10 @@ export interface SceneNode {
   frameStatus?: FrameStatus;
   /** 区块标签底色；缺省灰。仅 section 节点使用，不参与导出。 */
   sectionLabelColor?: string;
+  /** 区块标题文字；缺省用图层名。 */
+  sectionTitle?: string;
+  /** 区块标题字号；缺省 12。 */
+  sectionLabelSize?: number;
   /** 父画板缩放时子图层的跟随规则；缺省为左上固定。 */
   constraints?: Constraints;
   /** 容器自动布局；缺省无，手动坐标生效。 */

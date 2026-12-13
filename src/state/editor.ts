@@ -2168,6 +2168,11 @@ export const editor = {
       opacity: materialized.opacity,
       text: materialized.text,
       visible: materialized.visible,
+      x: materialized.x,
+      y: materialized.y,
+      w: materialized.w,
+      h: materialized.h,
+      rotation: materialized.rotation,
     });
     return true;
   },
@@ -2208,6 +2213,11 @@ export const editor = {
             paragraphSpacing: materialized.paragraphSpacing,
             opacity: materialized.opacity,
             visible: materialized.visible,
+            x: materialized.x,
+            y: materialized.y,
+            w: materialized.w,
+            h: materialized.h,
+            rotation: materialized.rotation,
           } as NodePatch,
         };
       });

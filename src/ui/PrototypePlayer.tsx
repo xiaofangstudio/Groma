@@ -39,6 +39,7 @@ type Motion = {
   kind: 'instant' | 'dissolve' | 'slide' | 'smart';
   direction: 'left' | 'right' | 'up' | 'down';
   duration: number;
+  easing?: [number, number, number, number];
   key: number;
   fromImage?: string;
   pairs?: ReturnType<typeof smartAnimatePairs>;
@@ -263,6 +264,7 @@ export function PrototypePlayer() {
       kind,
       direction: link?.direction ?? 'left',
       duration: Math.max(0, Math.min(10000, link?.duration ?? 240)),
+      easing: link?.easing,
       key: Date.now(),
       fromImage: fromRaster?.dataUrl,
       pairs: kind === 'smart' ? smartAnimatePairs(doc, frame.id, target.id) : undefined,
@@ -646,6 +648,7 @@ export function PrototypePlayer() {
         width: '100%',
         height: '100%',
         animationDuration: motion && motion.kind !== 'instant' ? `${motion.duration}ms` : undefined,
+        animationTimingFunction: motion?.easing ? `cubic-bezier(${motion.easing.join(',')})` : undefined,
       }}
       onMouseDown={(event) => {
         if (!showHints) return;
@@ -700,7 +703,10 @@ export function PrototypePlayer() {
           src={smart.fromImage}
           alt=""
           draggable={false}
-          style={{ animationDuration: `${smart.duration}ms` }}
+          style={{
+            animationDuration: `${smart.duration}ms`,
+            animationTimingFunction: smart.easing ? `cubic-bezier(${smart.easing.join(',')})` : undefined,
+          }}
         />
       ) : null}
       {smart && plainImage
@@ -724,6 +730,7 @@ export function PrototypePlayer() {
                     backgroundSize: `${(frame.w / Math.max(1, pair.to.w)) * 100}% ${(frame.h / Math.max(1, pair.to.h)) * 100}%`,
                     backgroundPosition: `${backgroundPosition(pair.to.x, frame.w - pair.to.w)} ${backgroundPosition(pair.to.y, frame.h - pair.to.h)}`,
                     animationDuration: `${smart.duration}ms`,
+                    animationTimingFunction: smart.easing ? `cubic-bezier(${smart.easing.join(',')})` : undefined,
                     '--smart-dx': `${(dx / Math.max(1, pair.to.w)) * 100}%`,
                     '--smart-dy': `${(dy / Math.max(1, pair.to.h)) * 100}%`,
                     '--smart-sx': String(sx),

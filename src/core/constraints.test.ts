@@ -77,4 +77,36 @@ describe('约束', () => {
     expect(next.nodes[child.id]).toMatchObject({ x: 40, y: 40, w: 100, h: 100 });
     expect(next.nodes[grand.id]).toMatchObject({ x: 60, y: 60, w: 20, h: 20 });
   });
+
+  it('嵌套 Group 里的子层也继续套约束', () => {
+    const doc = createDoc('嵌套组', 100, 100);
+    const pageId = doc.pages[0].rootId;
+    const frameId = doc.nodes[pageId].children[0];
+    doc.nodes[frameId] = { ...doc.nodes[frameId], w: 100, h: 100 };
+    const group = node('group', frameId, {
+      type: 'group',
+      x: 20,
+      y: 20,
+      w: 50,
+      h: 50,
+      constraints: { horizontal: 'scale', vertical: 'scale' },
+    });
+    const leaf = node('leaf', group.id, {
+      x: 10,
+      y: 10,
+      w: 20,
+      h: 20,
+      constraints: { horizontal: 'right', vertical: 'bottom' },
+    });
+    group.children = [leaf.id];
+    doc.nodes[group.id] = group;
+    doc.nodes[leaf.id] = leaf;
+    doc.nodes[frameId].children = [group.id];
+
+    const before = doc.nodes[frameId];
+    const after = { ...before, w: 200, h: 200 };
+    const next = applyConstraintsOnResize(doc, frameId, before, after);
+    expect(next.nodes[group.id]).toMatchObject({ x: 40, y: 40, w: 100, h: 100 });
+    expect(next.nodes[leaf.id]).toMatchObject({ x: 60, y: 60, w: 20, h: 20 });
+  });
 });

@@ -736,22 +736,23 @@ function emitNode(
       const full = isFullImageCrop(crop);
       const adjustId = imageAdjustFilterId(node, defs);
       const adjustAttr = adjustId ? ` filter="url(#${adjustId})"` : '';
+      const imageStroke = rectStrokeStackMarkup(node, x, y, r.w, r.h);
       if (!full) {
         defs.seq += 1;
         const clipId = `groma-image-crop-${defs.seq}`;
         defs.items.push(`<clipPath id="${clipId}">${rectMarkup(node, x, y, r.w, r.h)}</clipPath>`);
         const drawW = r.w / crop.w;
         const drawH = r.h / crop.h;
-        return `<g clip-path="url(#${clipId})"${opacity}><image x="${n(x - crop.x * drawW)}" y="${n(y - crop.y * drawH)}" width="${n(drawW)}" height="${n(drawH)}" href="${esc(dataUrl)}" preserveAspectRatio="none"${adjustAttr} /></g>`;
+        return `<g clip-path="url(#${clipId})"${opacity}><image x="${n(x - crop.x * drawW)}" y="${n(y - crop.y * drawH)}" width="${n(drawW)}" height="${n(drawH)}" href="${esc(dataUrl)}" preserveAspectRatio="none"${adjustAttr} /></g>${imageStroke}`;
       }
       const imageTag = `<image x="${n(x)}" y="${n(y)}" width="${n(r.w)}" height="${n(r.h)}" href="${esc(dataUrl)}" preserveAspectRatio="none"${adjustAttr}${opacity} />`;
       if (cornerRadiiOf(node).some((radius) => radius > 0)) {
         defs.seq += 1;
         const clipId = `groma-image-clip-${defs.seq}`;
         defs.items.push(`<clipPath id="${clipId}">${rectMarkup(node, x, y, r.w, r.h)}</clipPath>`);
-        return `<g clip-path="url(#${clipId})">${imageTag}</g>`;
+        return `<g clip-path="url(#${clipId})">${imageTag}</g>${imageStroke}`;
       }
-      return imageTag;
+      return imageTag + imageStroke;
     }
     if (node.type === 'text') {
       const baseFs = textFontSize(node);

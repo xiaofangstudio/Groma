@@ -790,13 +790,14 @@ function drawSection(
 
   if (!opts.hideChrome && !opts.effectsLayer && v.scale >= 0.15 && w > 24) {
     ctx.globalAlpha = 1;
-    ctx.font = '600 12px "Segoe UI", "Microsoft YaHei UI", sans-serif';
+    const labelSize = Math.min(32, Math.max(8, node.sectionLabelSize ?? 12));
+    ctx.font = `600 ${labelSize}px "Segoe UI", "Microsoft YaHei UI", sans-serif`;
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
-    const label = node.name;
+    const label = node.sectionTitle?.trim() || node.name;
     const textW = ctx.measureText(label).width;
     const padX = 8;
-    const pillH = 20;
+    const pillH = Math.max(20, labelSize + 8);
     const pillY = y - pillH - 6;
     const pillW = textW + padX * 2;
     const bg = node.sectionLabelColor ?? '#8A857C';
@@ -2129,6 +2130,16 @@ function drawOutlineNode(
   const h = node.h * v.scale;
 
   if (node.type === 'page' || node.type === 'group') {
+    if (node.type === 'group' && node.rotation) {
+      ctx.save();
+      const pivot = rotationPivot(node);
+      ctx.translate(x + w * pivot.x, y + h * pivot.y);
+      ctx.rotate((node.rotation * Math.PI) / 180);
+      ctx.translate(-w * pivot.x, -h * pivot.y);
+      drawChildren(ctx, doc, node, ox + node.x, oy + node.y, v, opts, bounds, depth + 1);
+      ctx.restore();
+      return;
+    }
     drawChildren(ctx, doc, node, ox + node.x, oy + node.y, v, opts, bounds, depth + 1);
     return;
   }
@@ -2140,6 +2151,12 @@ function drawOutlineNode(
   ctx.lineWidth = 1;
   ctx.setLineDash([]);
   ctx.lineJoin = 'miter';
+  if (node.rotation && node.type !== 'path' && node.type !== 'boolean') {
+    const pivot = rotationPivot(node);
+    ctx.translate(x + w * pivot.x, y + h * pivot.y);
+    ctx.rotate((node.rotation * Math.PI) / 180);
+    ctx.translate(-w * pivot.x, -h * pivot.y);
+  }
 
   if (node.type === 'frame' || node.type === 'section') {
     if (node.type === 'frame') {
@@ -2236,6 +2253,14 @@ function drawNode(
   }
   const min = opts.minPixelSize;
   const pixelSize = Math.max(node.w * v.scale, node.h * v.scale);
+  // 10% 以下按字形画只会得到一团糊块；改用等高色条，边界始终清晰。
+  if (node.type === 'text' && v.scale < 0.1 && v.scale > 0 && opts.maxDepth === undefined) {
+    const tx = (ox + node.x) * v.scale + v.x;
+    const ty = (oy + node.y) * v.scale + v.y;
+    drawTextProxy(ctx, node, tx, ty, node.w * v.scale, node.h * v.scale);
+    opts.stats.nodesDrawn += 1;
+    return;
+  }
   if (min !== undefined && min >= 1 && node.type === 'text' && pixelSize > 0 && pixelSize < min) {
     const tx = (ox + node.x) * v.scale + v.x;
     const ty = (oy + node.y) * v.scale + v.y;

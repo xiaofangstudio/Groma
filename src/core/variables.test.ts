@@ -89,6 +89,26 @@ describe('Variables 与多 Mode 一期', () => {
     expect(validateDoc(next.doc).ok).toBe(true);
   });
 
+  it('位置、尺寸与旋转可绑定数值变量并随 Mode 物化', () => {
+    const doc = themedDoc();
+    const frameId = doc.nodes[doc.pages[0].rootId].children[0];
+    const frame = {
+      ...doc.nodes[frameId],
+      variableBindings: { x: 'radius-card', y: 'radius-card', w: 'radius-card', h: 'radius-card', rotation: 'radius-card' },
+    };
+    const next = materializeVariables(
+      { ...doc, nodes: { ...doc.nodes, [frameId]: frame }, variableModes: { theme: 'mode-b' } },
+      'theme',
+    );
+    const after = next.doc.nodes[frameId];
+    expect(after.x).toBe(18);
+    expect(after.y).toBe(18);
+    expect(after.w).toBe(18);
+    expect(after.h).toBe(18);
+    expect(after.rotation).toBe(18);
+    expect(validateDoc(next.doc).ok).toBe(true);
+  });
+
   it('描边颜色、描边宽、间距与内边距同批物化', () => {
     const doc = themedDoc();
     const frameId = doc.nodes[doc.pages[0].rootId].children[0];

@@ -13,7 +13,12 @@ export type VariableProp =
   | 'paragraphSpacing'
   | 'opacity'
   | 'text'
-  | 'visible';
+  | 'visible'
+  | 'x'
+  | 'y'
+  | 'w'
+  | 'h'
+  | 'rotation';
 
 export const VARIABLE_PROP_LABEL: Record<VariableProp, string> = {
   fill: '填充',
@@ -29,6 +34,11 @@ export const VARIABLE_PROP_LABEL: Record<VariableProp, string> = {
   opacity: '不透明度',
   text: '文本内容',
   visible: '图层可见性',
+  x: 'X 位置',
+  y: 'Y 位置',
+  w: '宽度',
+  h: '高度',
+  rotation: '旋转',
 };
 
 const COLOR_PROPS = new Set<VariableProp>(['fill', 'stroke']);
@@ -38,7 +48,7 @@ export function variableBindingProps(node: SceneNode): VariableProp[] {
   if (node.type === 'page') return [];
   const props: VariableProp[] = [];
   if (node.type === 'text') props.push('text');
-  props.push('fill', 'opacity', 'visible');
+  props.push('fill', 'opacity', 'visible', 'x', 'y', 'w', 'h', 'rotation');
   if (node.strokes?.length) {
     props.push('stroke', 'strokeWidth');
   }
@@ -288,6 +298,23 @@ export function materializeNodeVariables(
   if (visibleId) {
     const value = resolve(visibleId);
     if (typeof value === 'boolean' && next.visible !== value) next = { ...next, visible: value };
+  }
+  const positionSize = [
+    ['x', 'x'],
+    ['y', 'y'],
+    ['w', 'w'],
+    ['h', 'h'],
+    ['rotation', 'rotation'],
+  ] as const;
+  for (const [prop, field] of positionSize) {
+    const variableId = bindings[prop];
+    if (!variableId) continue;
+    const value = resolve(variableId);
+    if (typeof value !== 'number' || !Number.isFinite(value)) continue;
+    const resolved = prop === 'w' || prop === 'h'
+      ? Math.max(1, Math.round(value * 100) / 100)
+      : Math.round(value * 100) / 100;
+    if (next[field] !== resolved) next = { ...next, [field]: resolved };
   }
   return next;
 }

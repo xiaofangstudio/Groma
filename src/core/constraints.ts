@@ -81,7 +81,7 @@ export function constrainedRect(oldParent: SceneNode, newParent: SceneNode, chil
 
 /**
  * 把父画板缩放后的子图层重排一并写进文档。
- * 只有 frame / section 的子图层受约束；子 frame 自身尺寸变化时，继续向下应用。
+ * 只有 frame / section / group 的子图层受约束；子容器尺寸变化时，继续向下应用。
  */
 export function applyConstraintsOnResize(
   doc: GromaDoc,
@@ -93,7 +93,9 @@ export function applyConstraintsOnResize(
   const nodes = { ...doc.nodes, [parentId]: after };
 
   const walk = (oldParent: SceneNode, newParent: SceneNode, depth: number) => {
-    if (depth > 128 || oldParent.type !== 'frame' && oldParent.type !== 'section') return;
+    const container =
+      oldParent.type === 'frame' || oldParent.type === 'section' || oldParent.type === 'group';
+    if (depth > 128 || !container) return;
     for (const childId of oldParent.children) {
       const child = nodes[childId];
       if (!child || child.type === 'page') continue;
@@ -101,7 +103,7 @@ export function applyConstraintsOnResize(
       if (patch.x === child.x && patch.y === child.y && patch.w === child.w && patch.h === child.h) continue;
       const next: SceneNode = { ...child, ...patch, x: finite(patch.x), y: finite(patch.y), w: finite(patch.w, 0), h: finite(patch.h, 0) };
       nodes[childId] = next;
-      if (next.type === 'frame' || next.type === 'section') walk(child, next, depth + 1);
+      if (next.type === 'frame' || next.type === 'section' || next.type === 'group') walk(child, next, depth + 1);
     }
   };
 

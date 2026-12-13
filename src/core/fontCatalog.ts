@@ -116,6 +116,44 @@ export function availableFonts(): FontOption[] {
 /** 测试用：清掉探测缓存。 */
 export function resetFontCache(): void {
   cache = null;
+  localCache = null;
+}
+
+/** 本机字体清单，首次调用才向 Chromium 要；拿不到就静默退回候选表。 */
+let localCache: string[] | null = null;
+
+export async function localFontFamilies(): Promise<string[]> {
+  if (localCache) return localCache;
+  const query = (globalThis as { queryLocalFonts?: () => Promise<Array<{ family?: string }>> }).queryLocalFonts;
+  if (typeof query !== 'function') {
+    localCache = [];
+    return localCache;
+  }
+  try {
+    const fonts = await query();
+    const seen = new Set<string>();
+    for (const font of fonts) {
+      const family = font.family?.trim();
+      if (family) seen.add(family);
+    }
+    localCache = [...seen].sort((a, b) => a.localeCompare(b));
+  } catch {
+    localCache = [];
+  }
+  return localCache;
+}
+
+/** 把本机字体并入候选表；已存在的保留原有中文注释。 */
+export function mergeLocalFonts(local: string[]): FontOption[] {
+  const list = [...availableFonts()];
+  const seen = new Set(list.map((item) => item.family.toLowerCase()));
+  for (const family of local) {
+    const key = family.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    list.push({ family, note: '本机' });
+  }
+  return list.sort((a, b) => a.family.localeCompare(b.family));
 }
 
 /**

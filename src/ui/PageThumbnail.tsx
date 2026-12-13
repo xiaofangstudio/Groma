@@ -14,11 +14,17 @@ export function PageThumbnail({
   page,
   active,
   index = 0,
+  width = THUMB_W,
+  height = THUMB_H,
+  className = 'page-thumb',
 }: {
   doc: GromaDoc;
   page: Page;
   active: boolean;
   index?: number;
+  width?: number;
+  height?: number;
+  className?: string;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const drawnRef = useRef(false);
@@ -35,18 +41,19 @@ export function PageThumbnail({
     const timer = window.setTimeout(() => {
       const canvas = canvasRef.current;
       if (!canvas) return;
-      drawPageThumbnail(canvas, doc, page, THUMB_W, THUMB_H);
+      drawPageThumbnail(canvas, doc, page, width, height);
       drawnRef.current = true;
     }, delay);
     return () => window.clearTimeout(timer);
-  }, [source, page, index, assetTick]);
+  }, [source, page, index, assetTick, width, height]);
 
   return (
     <canvas
       ref={canvasRef}
-      className="page-thumb"
-      width={THUMB_W * 2}
-      height={THUMB_H * 2}
+      className={className}
+      width={width * 2}
+      height={height * 2}
+      style={{ width, height }}
       aria-hidden="true"
     />
   );

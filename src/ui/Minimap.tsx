@@ -9,6 +9,7 @@ import {
   visibleWorldRect,
 } from '../render/minimap';
 import { subscribeImages } from '../io/images';
+import { PageThumbnail } from './PageThumbnail';
 
 const MAP_W = 152;
 const MAP_H = 100;
@@ -153,7 +154,16 @@ export function Minimap({ viewW, viewH }: { viewW: number; viewH: number }) {
               title={item.name}
               onClick={() => editor.setPage(item.id)}
             >
-              {index + 1}
+              <PageThumbnail
+                doc={s.doc}
+                page={item}
+                active={item.id === page.id}
+                index={index}
+                width={38}
+                height={24}
+                className="minimap-thumb"
+              />
+              <span>{index + 1}</span>
             </button>
           ))}
         </div>

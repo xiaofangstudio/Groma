@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { availableFonts, filterFonts, orderByRecent, primaryFamily, rememberRecentFont, readRecentFonts } from '../core/fontCatalog';
+import { availableFonts, filterFonts, localFontFamilies, mergeLocalFonts, orderByRecent, primaryFamily, rememberRecentFont, readRecentFonts } from '../core/fontCatalog';
 
 interface FontPickerProps {
   /** 当前字体族（可能带回退链）。 */
@@ -20,7 +20,16 @@ export function FontPicker({ value, disabled, onPick }: FontPickerProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
-  const fonts = useMemo(() => availableFonts(), []);
+  const [fonts, setFonts] = useState(() => availableFonts());
+  useEffect(() => {
+    let alive = true;
+    void localFontFamilies().then((local) => {
+      if (alive && local.length > 0) setFonts(mergeLocalFonts(local));
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
   const [recent, setRecent] = useState<string[]>(() => readRecentFonts());
   const filtered = useMemo(() => filterFonts(fonts, query), [fonts, query]);
   const rows = useMemo(

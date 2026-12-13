@@ -446,6 +446,15 @@ function validateNode(node: SceneNode, key: string, assets: Record<string, Image
   ) {
     issues.push(`节点 ${key} 的区块标签底色必须是 #rrggbb`);
   }
+  if (node.sectionTitle !== undefined && (typeof node.sectionTitle !== 'string' || node.sectionTitle.length > 200)) {
+    issues.push(`节点 ${key} 的区块标题必须是 200 字符以内的字符串`);
+  }
+  if (
+    node.sectionLabelSize !== undefined &&
+    (!isFiniteNumber(node.sectionLabelSize) || node.sectionLabelSize < 8 || node.sectionLabelSize > 32)
+  ) {
+    issues.push(`节点 ${key} 的区块标题字号必须是 8–32`);
+  }
   if (node.parentId !== null && typeof node.parentId !== 'string') {
     issues.push(`节点 ${key} 的 parentId 必须是字符串或 null`);
   }
@@ -906,6 +915,20 @@ function validateNode(node: SceneNode, key: string, assets: Record<string, Image
       if (node.prototype.duration !== undefined && (!isFiniteNumber(node.prototype.duration) || node.prototype.duration < 0 || node.prototype.duration > 10000)) {
         issues.push(`节点 ${key} 的原型转场时长必须是 0–10000 毫秒`);
       }
+      if (node.prototype.easing !== undefined) {
+        const easing = node.prototype.easing;
+        if (
+          !Array.isArray(easing) ||
+          easing.length !== 4 ||
+          !easing.every((value) => isFiniteNumber(value)) ||
+          easing[0] < 0 ||
+          easing[0] > 1 ||
+          easing[2] < 0 ||
+          easing[2] > 1
+        ) {
+          issues.push(`节点 ${key} 的原型缓动必须是四点 cubic-bezier，x 在 0–1`);
+        }
+      }
       if (node.prototype.direction !== undefined && !['left', 'right', 'up', 'down'].includes(String(node.prototype.direction))) {
         issues.push(`节点 ${key} 的原型滑动方向非法`);
       }
@@ -957,7 +980,7 @@ function validateNode(node: SceneNode, key: string, assets: Record<string, Image
     if (!isRecord(node.variableBindings)) {
       issues.push(`节点 ${key} 的 variableBindings 必须是对象`);
     } else {
-      const allowed = new Set(['fill', 'stroke', 'cornerRadius', 'strokeWidth', 'gap', 'padding', 'fontSize', 'lineHeight', 'letterSpacing', 'paragraphSpacing', 'opacity', 'text', 'visible']);
+      const allowed = new Set(['fill', 'stroke', 'cornerRadius', 'strokeWidth', 'gap', 'padding', 'fontSize', 'lineHeight', 'letterSpacing', 'paragraphSpacing', 'opacity', 'text', 'visible', 'x', 'y', 'w', 'h', 'rotation']);
       for (const [prop, id] of Object.entries(node.variableBindings)) {
         if (!allowed.has(prop) || typeof id !== 'string' || !id) {
           issues.push(`节点 ${key} 的 variableBindings 含非法绑定`);

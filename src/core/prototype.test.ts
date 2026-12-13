@@ -216,6 +216,20 @@ describe('原型一期', () => {
     expect(result2.errors.join(' ')).toContain('原型触发');
   });
 
+  it('schema 接受四点缓动并拒绝越界 x', () => {
+    const doc = prototypeDoc();
+    doc.nodes.button.prototype = { targetId: 'frame-b', transition: 'slide', easing: [0.2, 0.8, 0.2, 1] };
+    expect(validateDoc(doc).ok).toBe(true);
+    doc.nodes.button.prototype = { targetId: 'frame-b', transition: 'slide', easing: [1.4, 0.8, 0.2, 1] };
+    expect(validateDoc(doc).ok).toBe(false);
+    doc.nodes.button.prototype = {
+      targetId: 'frame-b',
+      transition: 'slide',
+      easing: [0.2, 0.8] as unknown as [number, number, number, number],
+    };
+    expect(validateDoc(doc).ok).toBe(false);
+  });
+
   it('设置变量动作没有目标画板也生成热区', () => {
     const doc = prototypeDoc();
     doc.nodes.button.prototype = { targetId: '', action: 'set-variable', variableId: 'color-primary', variableValue: '#27AE60' };
