@@ -7805,6 +7805,11 @@ button.status-save:hover {
 
 /* ---------- 焦点与系统降级 ---------- */
 
+input[type='number'],
+input[inputmode='decimal'] {
+  font-variant-numeric: tabular-nums;
+}
+
 button:focus-visible,
 input:focus-visible,
 textarea:focus-visible,
