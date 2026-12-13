@@ -25,8 +25,41 @@ function swiftColor(paint: Paint | { type?: string; color: string; opacity?: num
   return `${base}.opacity(${rounded})`;
 }
 
-function swiftWeight(weight: number | undefined): string {
-  if (!weight) return 'regular';
+function clampUnit(value: number): string {
+  return String(Math.round(Math.max(0, Math.min(1, value)) * 1000) / 1000);
+}
+
+function swiftStops(paint: Extract<Paint, { type: 'linear' | 'radial' }>): string | null {
+  const sorted = [...paint.stops].sort((a, b) => a.offset - b.offset);
+  if (sorted.length === 0) return null;
+  const stops = sorted.map((stop) => {
+    const color = swiftColor({ type: 'solid', color: stop.color, opacity: stop.opacity }) ?? 'Color.clear';
+    return `Gradient.Stop(color: ${color}, location: ${clampUnit(stop.offset)})`;
+  });
+  return `Gradient(stops: [${stops.join(', ')}])`;
+}
+
+/**
+ * 填充表达式：纯色直接给 Color，渐变给 LinearGradient / RadialGradient。
+ * 渐变坐标按图层宽高归一化成 SwiftUI 的 UnitPoint，和画布上的落点一致。
+ */
+function swiftFill(paint: Paint | undefined, node: SceneNode): string | null {
+  if (!paint) return null;
+  if (paint.type === 'solid') return swiftColor(paint);
+  if (paint.type === 'linear' || paint.type === 'radial') {
+    const gradient = swiftStops(paint);
+    if (!gradient) return null;
+    const w = Math.max(1, node.w);
+    const h = Math.max(1, node.h);
+    if (paint.type === 'linear') {
+      return `LinearGradient(gradient: ${gradient}, startPoint: UnitPoint(x: ${clampUnit(paint.x1 / w)}, y: ${clampUnit(paint.y1 / h)}), endPoint: UnitPoint(x: ${clampUnit(paint.x2 / w)}, y: ${clampUnit(paint.y2 / h)}))`;
+    }
+    return `RadialGradient(gradient: ${gradient}, center: UnitPoint(x: ${clampUnit(paint.cx / w)}, y: ${clampUnit(paint.cy / h)}), startRadius: 0, endRadius: ${Math.max(1, Math.round(paint.r))})`;
+  }
+  return null;
+}
+
+function swiftWeight(weight: number | undefined): string {  if (!weight) return 'regular';
   if (weight >= 800) return 'heavy';
   if (weight >= 700) return 'bold';
   if (weight >= 600) return 'semibold';
@@ -71,47 +104,69 @@ export function nodeSwiftUiText(doc: GromaDoc, id: string): { text: string; coun
   if (!root || root.type === 'page' || root.type === 'slice') return null;
   let count = 0;
 
-  const leaf = (node: SceneNode): string => {
+  const leaf = (node: SceneNode, skipOffset = false): string => {
     const base = shapeFor(node);
-    const fill = swiftColor(node.fills?.[0]);
+    const fill = swiftFill(node.fills?.[0], node);
     const lines: string[] = [fill ? `${base}.fill(${fill})` : `${base}.fill(.clear)`];
     const stroke = node.strokes?.[0];
     const strokeColor = swiftColor(stroke);
     if (stroke && strokeColor) lines.push(`.overlay(${base}.stroke(${strokeColor}, lineWidth: ${Math.max(1, Math.round(stroke.width))}))`);
     if ((node.opacity ?? 1) < 1) lines.push(`.opacity(${Math.round((node.opacity ?? 1) * 100) / 100})`);
     lines.push(`.frame(width: ${Math.round(node.w)}, height: ${Math.round(node.h)})`);
-    lines.push(`.offset(x: ${Math.round(node.x)}, y: ${Math.round(node.y)})`);
+    if (!skipOffset) lines.push(`.offset(x: ${Math.round(node.x)}, y: ${Math.round(node.y)})`);
     return lines.join('\n');
   };
 
-  const textView = (node: SceneNode): string => {
+  const textView = (node: SceneNode, skipOffset = false): string => {
     const lines = [`Text("${escapeSwift(node.text ?? '')}")`];
     lines.push(`.font(.system(size: ${Math.round(node.fontSize ?? 16)}, weight: .${swiftWeight(node.fontWeight)}))`);
     const color = swiftColor(node.fills?.[0]);
     if (color) lines.push(`.foregroundColor(${color})`);
     lines.push(`.frame(width: ${Math.round(node.w)}, alignment: .${swiftAlign(node.align)})`);
     if ((node.opacity ?? 1) < 1) lines.push(`.opacity(${Math.round((node.opacity ?? 1) * 100) / 100})`);
-    lines.push(`.offset(x: ${Math.round(node.x)}, y: ${Math.round(node.y)})`);
+    if (!skipOffset) lines.push(`.offset(x: ${Math.round(node.x)}, y: ${Math.round(node.y)})`);
     return lines.join('\n');
   };
 
-  const build = (node: SceneNode, depth: number): string => {
+  const stackAlignment = (node: SceneNode): string => {
+    const align = node.layout?.align ?? 'start';
+    if (node.layout?.mode === 'vertical') {
+      if (align === 'center') return '.center';
+      if (align === 'end') return '.trailing';
+      return '.leading';
+    }
+    if (align === 'center' || align === 'stretch') return '.center';
+    if (align === 'end') return '.bottom';
+    return '.top';
+  };
+
+  const build = (node: SceneNode, depth: number, stacked = false): string => {
     if (node.visible === false) return '';
     count += 1;
-    if (node.type === 'text') return indent(textView(node), depth);
+    if (node.type === 'text') return indent(textView(node, stacked), depth);
+    const layout = node.layout && node.layout.mode !== 'grid' ? node.layout : null;
     const children = node.children
       .map((childId) => doc.nodes[childId])
       .filter((child): child is SceneNode => Boolean(child))
-      .map((child) => build(child, depth + 1))
+      .map((child) => build(child, depth + 1, Boolean(layout)))
       .filter(Boolean)
       .join('\n');
     const geometry = `.frame(width: ${Math.round(node.w)}, height: ${Math.round(node.h)})\n.offset(x: ${Math.round(node.x)}, y: ${Math.round(node.y)})`;
     if (children) {
-      const fill = swiftColor(node.fills?.[0]);
+      const fill = swiftFill(node.fills?.[0], node);
       const background = fill ? `\n.background(${shapeFor(node)}.fill(${fill}))` : '';
+      if (layout) {
+        const name = layout.mode === 'vertical' ? 'VStack' : 'HStack';
+        const pad = layout.padding ?? { top: 0, right: 0, bottom: 0, left: 0 };
+        const padding = `\n.padding(EdgeInsets(top: ${Math.round(pad.top)}, leading: ${Math.round(pad.left)}, bottom: ${Math.round(pad.bottom)}, trailing: ${Math.round(pad.right)}))`;
+        return indent(
+          `${name}(alignment: ${stackAlignment(node)}, spacing: ${Math.round(layout.gap)}) {\n${children}\n}${background}${padding}\n${geometry}`,
+          depth,
+        );
+      }
       return indent(`ZStack(alignment: .topLeading) {\n${children}\n}${background}\n${geometry}`, depth);
     }
-    return indent(leaf(node), depth);
+    return indent(leaf(node, stacked), depth);
   };
 
   const body = build(root, 2);
