@@ -953,6 +953,9 @@ function validateNode(node: SceneNode, key: string, assets: Record<string, Image
       if (node.prototype.preserveScroll !== undefined && typeof node.prototype.preserveScroll !== 'boolean') {
         issues.push(`节点 ${key} 的原型保持滚动位置必须是布尔值`);
       }
+      if (node.prototype.loop !== undefined && typeof node.prototype.loop !== 'boolean') {
+        issues.push(`节点 ${key} 的原型循环必须是布尔值`);
+      }
     }
   }
   if (node.overlay !== undefined) {

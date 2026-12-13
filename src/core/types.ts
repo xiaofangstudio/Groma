@@ -163,6 +163,8 @@ export interface PathAnchor {
   outY: number;
   /** 同一节点内相同 id 的锚点共享位置与手柄；旧数据可没有。 */
   vertexId?: string;
+  /** 手绘采样压感 0–1；只用于笔锋宽度，不参与几何。 */
+  pressure?: number;
 }
 
 /** 一条连续轮廓；同一钢笔节点可有多个轮廓，组成复合矢量路径。 */
@@ -393,6 +395,8 @@ export interface PrototypeLink {
   direction?: 'left' | 'right' | 'up' | 'down';
   /** 跳转时沿用目标画板上次的滚动位置；缺省回到顶部。 */
   preserveScroll?: boolean;
+  /** 延迟触发的导航到达后自动返回来源画板，形成循环演示。 */
+  loop?: boolean;
   /** set-variable：要改写的变量 id；指向别名变量时拒绝执行。 */
   variableId?: string;
   /** set-variable：目标值；按变量类型解析，颜色用 #RRGGBB。 */

@@ -1210,58 +1210,6 @@
   pointer-events: none;
 }
 
-.shelf-guide {
-  margin-top: auto;
-  padding: 16px 2px 2px;
-  border-top: 1px dashed var(--line);
-}
-
-.shelf-guide-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  font-size: var(--fs-10);
-  color: var(--ink-dim);
-}
-
-.shelf-guide-head > span:first-child {
-  font-weight: 650;
-  color: var(--ink-muted);
-  letter-spacing: 0.05em;
-}
-
-.shelf-guide-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 8px;
-  font-size: var(--fs-10);
-  color: var(--ink-muted);
-}
-
-.shelf-guide-row > span:last-child {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.shelf-guide-keys {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  flex: 0 0 auto;
-}
-
-.shelf-guide-row kbd {
-  flex: 0 0 auto;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 4px;
-  background: rgba(255, 255, 255, 0.76);
-}
-
 .shelf-loading {
   flex: 1;
   min-height: 220px;

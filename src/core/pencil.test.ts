@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pencilAnchors, simplifyStroke, smoothStroke } from './pencil';
+import { pencilAnchors, pressureProfile, simplifyStroke, smoothStroke } from './pencil';
 
 const line = Array.from({ length: 40 }, (_, index) => ({ x: index * 4, y: 20 }));
 
@@ -56,5 +56,20 @@ describe('pencil', () => {
     expect(closed).toBe(true);
     expect(anchors).toHaveLength(4);
     expect(anchors[0].inX).toBeDefined();
+  });
+
+  it('压感生成笔锋，无压感不生成', () => {
+    const flat = pressureProfile(line);
+    expect(flat).toBeUndefined();
+    const inked = line.map((point, index) => ({ ...point, pressure: index / (line.length - 1) }));
+    const profile = pressureProfile(inked);
+    expect(profile).toBeDefined();
+    const stops = profile ?? [];
+    expect(stops).toHaveLength(16);
+    expect(stops[0]).toEqual({ at: 0, ratio: 0.2 });
+    expect(stops[15]).toEqual({ at: 1, ratio: 1 });
+    for (let index = 1; index < stops.length; index += 1) {
+      expect(stops[index].at).toBeGreaterThan(stops[index - 1].at);
+    }
   });
 });

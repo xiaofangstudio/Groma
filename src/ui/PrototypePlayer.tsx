@@ -110,6 +110,7 @@ export function PrototypePlayer() {
   const scrollMemory = useRef(new Map<string, { x: number; y: number }>());
   const pendingScroll = useRef<{ x: number; y: number } | null>(null);
   const dragStart = useRef(new Map<string, { x: number; y: number }>());
+  const loopTimer = useRef(0);
 
   // 演示视图的可见选项，逐项对应 Figma 演示视图与内联预览。
   const [scaleMode, setScaleMode] = useState<PresentationScaleMode>(() =>
@@ -257,10 +258,10 @@ export function PrototypePlayer() {
     return () => element.removeEventListener('wheel', onWheel);
   }, [overflow, maxX, maxY]);
 
-  const jumpTo = (targetId: string, link?: PrototypeLink) => {
+  const jumpTo = (targetId: string, link?: PrototypeLink, allowSame = false) => {
     if (!frame) return;
     const target = doc.nodes[targetId];
-    if (!target || target.type !== 'frame' || target.id === frame.id) return;
+    if (!target || target.type !== 'frame' || (target.id === frame.id && !allowSame)) return;
     scrollMemory.current.set(frame.id, scroll);
     pendingScroll.current = link?.preserveScroll ? scrollMemory.current.get(target.id) ?? scroll : { x: 0, y: 0 };
     const kind = link?.transition ?? 'instant';

@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import polygonClipping from 'polygon-clipping';
 
 export const SCENE_VERSION = 1;
 export const FORMAT_VERSION = 1;
@@ -938,6 +939,148 @@ export function ungroupNode(scene, nodeId) {
   }
   delete scene.nodes[group.id];
   return { parentId: parent.id, childIds };
+}
+
+function shapePolygons(scene, node) {
+  const abs = absolutePosition(scene, node.id);
+  if (Math.abs(node.rotation ?? 0) > 0.001) throw new Error(`布尔写入暂不支持旋转节点：${node.name}`);
+  if (node.type === 'rect' || node.type === 'frame' || node.type === 'section') {
+    return [[[
+      [abs.x, abs.y],
+      [abs.x + node.w, abs.y],
+      [abs.x + node.w, abs.y + node.h],
+      [abs.x, abs.y + node.h],
+    ]]];
+  }
+  if (node.type === 'ellipse') {
+    const ring = [];
+    const rx = Math.max(0.01, node.w / 2);
+    const ry = Math.max(0.01, node.h / 2);
+    const cx = abs.x + rx;
+    const cy = abs.y + ry;
+    for (let index = 0; index < 48; index += 1) {
+      const angle = (index * Math.PI * 2) / 48;
+      ring.push([cx + Math.cos(angle) * rx, cy + Math.sin(angle) * ry]);
+    }
+    return [[ring]];
+  }
+  if (node.type === 'path' || node.type === 'boolean') {
+    const contours = node.pathContours?.length
+      ? node.pathContours
+      : node.pathAnchors?.length
+        ? [{ anchors: node.pathAnchors, closed: Boolean(node.pathClosed) }]
+        : [];
+    if (!contours.length) throw new Error(`节点缺少路径轮廓：${node.name}`);
+    const sx = node.pathW ? node.w / node.pathW : 1;
+    const sy = node.pathH ? node.h / node.pathH : 1;
+    return contours
+      .filter((contour) => contour.anchors?.length >= 3)
+      .map((contour) => [[
+        ...contour.anchors.map((anchor) => [abs.x + anchor.x * sx, abs.y + anchor.y * sy]),
+      ]]);
+  }
+  throw new Error(`节点类型不支持布尔写入：${node.type}`);
+}
+
+const fmtCoord = (value) => String(Math.round(value * 100) / 100);
+
+export function booleanNodes(scene, nodeIds, op, name = null) {
+  if (!['union', 'subtract', 'intersect', 'exclude'].includes(op)) throw new Error('不支持的布尔运算');
+  const ids = topLevelSelection(scene, nodeIds);
+  if (ids.length < 2) throw new Error('布尔组至少需要两个对象');
+  const nodes = ids.map((id) => findNode(scene, id));
+  if (nodes.some((node) => node.locked)) throw new Error('锁定节点不能参与布尔');
+  const parentId = nodes[0].parentId;
+  if (nodes.some((node) => node.parentId !== parentId)) throw new Error('布尔对象必须在同一父级');
+  const parent = findNode(scene, parentId);
+  const orderedIds = parent.children.filter((id) => ids.includes(id));
+  const ordered = orderedIds.map((id) => scene.nodes[id]);
+  const polygons = ordered.map((node) => shapePolygons(scene, node));
+  let result;
+  try {
+    if (op === 'union') result = polygonClipping.union(polygons[0], ...polygons.slice(1));
+    else if (op === 'subtract') result = polygonClipping.difference(polygons[0], ...polygons.slice(1));
+    else if (op === 'intersect') result = polygonClipping.intersection(polygons[0], ...polygons.slice(1));
+    else result = polygonClipping.xor(polygons[0], ...polygons.slice(1));
+  } catch {
+    throw new Error('布尔计算失败');
+  }
+  const rings = result
+    .flat()
+    .map((ring) => {
+      const clean = [];
+      for (const point of ring) {
+        const prev = clean[clean.length - 1];
+        if (!prev || Math.abs(prev[0] - point[0]) > 1e-9 || Math.abs(prev[1] - point[1]) > 1e-9) clean.push(point);
+      }
+      if (clean.length > 1 && clean[0][0] === clean[clean.length - 1][0] && clean[0][1] === clean[clean.length - 1][1]) clean.pop();
+      return clean;
+    })
+    .filter((ring) => ring.length >= 3);
+  if (!rings.length) throw new Error('布尔结果为空');
+  const points = rings.flat();
+  const minX = Math.min(...points.map(([x]) => x));
+  const minY = Math.min(...points.map(([, y]) => y));
+  const maxX = Math.max(...points.map(([x]) => x));
+  const maxY = Math.max(...points.map(([, y]) => y));
+  const w = Math.max(1, Math.round((maxX - minX) * 100) / 100);
+  const h = Math.max(1, Math.round((maxY - minY) * 100) / 100);
+  const contours = rings.map((ring) => ({
+    closed: true,
+    anchors: ring.map(([x, y]) => {
+      const localX = Math.round((x - minX) * 100) / 100;
+      const localY = Math.round((y - minY) * 100) / 100;
+      return { x: localX, y: localY, inX: localX, inY: localY, outX: localX, outY: localY };
+    }),
+  }));
+  const pathData = contours
+    .map((contour) => `M ${contour.anchors.map((anchor) => `${fmtCoord(anchor.x)} ${fmtCoord(anchor.y)}`).join(' L ')} Z`)
+    .join(' ');
+  const appearance = ordered[ordered.length - 1];
+  const boolId = nextId(scene, 'boolean');
+  const parentAbs = parent.type === 'page' ? { x: 0, y: 0 } : absolutePosition(scene, parent.id);
+  const node = {
+    id: boolId,
+    type: 'boolean',
+    name: name || `${appearance.name} 布尔`,
+    parentId,
+    children: orderedIds,
+    booleanOp: op,
+    x: Math.round(minX - parentAbs.x),
+    y: Math.round(minY - parentAbs.y),
+    w,
+    h,
+    rotation: 0,
+    opacity: appearance.opacity ?? 1,
+    visible: true,
+    locked: false,
+    clipContent: false,
+    fills: (appearance.fills ?? []).map((fill) => ({ ...fill })),
+    strokes: (appearance.strokes ?? []).map((stroke) => ({ ...stroke })),
+    cornerRadius: 0,
+    pathData,
+    pathW: w,
+    pathH: h,
+    pathAnchors: contours[0].anchors,
+    pathClosed: true,
+    pathContours: contours,
+    fillRule: 'evenodd',
+  };
+
+  const selected = new Set(orderedIds);
+  const topIndex = Math.max(...parent.children.map((id, index) => (selected.has(id) ? index : -1)));
+  const children = parent.children.filter((id) => !selected.has(id));
+  const insertAt = parent.children.filter((id, index) => !selected.has(id) && index < topIndex).length;
+  children.splice(insertAt, 0, boolId);
+  parent.children = children;
+  for (const child of ordered) {
+    const abs = absolutePosition(scene, child.id);
+    child.parentId = boolId;
+    child.x = Math.round((abs.x - minX) * 100) / 100;
+    child.y = Math.round((abs.y - minY) * 100) / 100;
+  }
+  scene.nodes[boolId] = node;
+  return node;
 }
 
 export function deleteNode(scene, nodeId) {

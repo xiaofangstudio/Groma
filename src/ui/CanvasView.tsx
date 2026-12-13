@@ -19,7 +19,7 @@ import {
 } from '../core/pen';
 import { shapePath } from '../core/shapes';
 import { caretIndexAt } from '../core/textFit';
-import { pencilAnchors, simplifyStroke, smoothStroke, type StrokePoint } from '../core/pencil';
+import { pencilAnchors, pressureProfile, simplifyStroke, smoothStroke, type StrokePoint } from '../core/pencil';
 import {
   absolutePosition,
   absoluteRect,
@@ -2469,7 +2469,12 @@ export function CanvasView() {
     if (current.tool === 'pencil') {
       const parent = deepestFrame(current.doc, statePage, world.x, world.y) ?? root;
       const parentAbs = parent.type === 'page' ? { x: 0, y: 0 } : absolutePosition(current.doc, parent.id);
-      pencilRef.current = { pointerId: e.pointerId, points: [{ x: world.x, y: world.y }], parentId: parent.id, parentAbs };
+      pencilRef.current = {
+        pointerId: e.pointerId,
+        points: [{ x: world.x, y: world.y, pressure: e.pointerType === 'pen' ? Math.max(0.05, e.pressure || 0.5) : 0.5 }],
+        parentId: parent.id,
+        parentAbs,
+      };
       setPencilPreview([{ x: p.x, y: p.y }]);
       setInteracting(true);
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -2598,7 +2603,11 @@ export function CanvasView() {
       const last = pencil.points[pencil.points.length - 1];
       const step = 1.2 / Math.max(0.25, current.viewport.scale);
       if (Math.hypot(world.x - last.x, world.y - last.y) >= step) {
-        pencil.points.push({ x: world.x, y: world.y });
+        pencil.points.push({
+          x: world.x,
+          y: world.y,
+          pressure: e.pointerType === 'pen' ? Math.max(0.05, e.pressure || 0.5) : 0.5,
+        });
         setPencilPreview(
           pencil.points.map((point) => {
             const screen = worldToScreen(current.viewport, point.x, point.y);
@@ -3386,6 +3395,7 @@ export function CanvasView() {
         const tolerance = 1.5 / scale;
         const closeGap = 10 / scale;
         const simplified = simplifyStroke(smoothStroke(raw), tolerance);
+        const profile = pressureProfile(simplified);
         const { anchors, closed } = pencilAnchors(simplified, closeGap);
         const geometry = penGeometry(anchors, closed);
         if (geometry) {
@@ -3414,6 +3424,7 @@ export function CanvasView() {
                     align: 'center',
                     cap: 'round',
                     join: 'round',
+                    ...(profile ? { widthProfile: profile } : {}),
                   },
                 ],
           });

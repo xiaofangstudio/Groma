@@ -9,6 +9,8 @@ export interface PenAnchor {
   outX?: number;
   outY?: number;
   vertexId?: string;
+  /** 手绘采样压感 0–1；只用于生成笔锋宽度，不影响锚点几何。 */
+  pressure?: number;
 }
 
 export interface PenGeometry {
@@ -448,6 +450,7 @@ export function penContoursGeometry(contours: PenContour[]): PenContoursGeometry
         outX: r2(pout.x - minX),
         outY: r2(pout.y - minY),
         ...(anchor.vertexId ? { vertexId: anchor.vertexId } : {}),
+        ...(anchor.pressure !== undefined ? { pressure: anchor.pressure } : {}),
       };
     });
     return { anchors, closed: contour.closed && anchors.length >= 3 };

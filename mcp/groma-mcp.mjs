@@ -10,6 +10,7 @@ import {
   addFrameGrid,
   addNode,
   addPage,
+  booleanNodes,
   createDefaultDoc,
   createProject,
   deleteNode,
@@ -171,7 +172,7 @@ server.registerTool(
     minProtocolVersion: 1,
     clientProtocolVersion: protocolVersion,
     compatible: protocolVersion >= 1 && protocolVersion <= PROTOCOL_VERSION,
-    tools: 21,
+    tools: 22,
     toolNames: [
       'groma_capabilities',
       'groma_list_projects',
@@ -189,6 +190,7 @@ server.registerTool(
       'groma_update_nodes',
       'groma_update_effects',
       'groma_group_nodes',
+      'groma_boolean_nodes',
       'groma_ungroup_node',
       'groma_reorder_node',
       'groma_duplicate_frame',
@@ -201,7 +203,7 @@ server.registerTool(
       update: ['name', 'x', 'y', 'w', 'h', 'rotation', 'cornerRadius', 'cornerRadii', 'opacity', 'visible', 'locked', 'clipContent', 'fillColor', 'fills', 'constraints', 'layout', 'layoutGrow', 'layoutBaseW', 'layoutBaseH', 'layoutAlignSelf', 'text', 'fontSize', 'fontWeight', 'letterSpacing', 'lineHeight', 'paragraphSpacing', 'listStyle', 'effects', 'prototype'],
     },
     limits: { listNodes: 1000, batchUpdate: 200, frameGrid: 500, effectsPerNode: 12, snapshots: 20 },
-    notSupported: ['boolean ops', 'path/image write', 'SVG/PNG/CSS export', 'component/variables'],
+    notSupported: ['path/image write', 'SVG/PNG/CSS export', 'component/variables'],
     writeGuard: '所有写工具默认 dryRun=true，dryRun=false 才落盘并写前快照',
   })),
 );
@@ -536,6 +538,28 @@ server.registerTool(
 );
 
 server.registerTool(
+  'groma_boolean_nodes',
+  {
+    title: '布尔运算',
+    description:
+      '把同一父级下两个以上形状做并集/差集/交集/排除，生成布尔组。支持未旋转的矩形、画板、区块、椭圆与路径。默认 dryRun=true。',
+    inputSchema: z.object({
+      id: z.string(),
+      nodeIds: z.array(z.string()).min(2).max(200),
+      op: z.enum(['union', 'subtract', 'intersect', 'exclude']),
+      name: z.string().max(80).optional(),
+      dryRun: z.boolean().optional().default(true),
+    }),
+  },
+  wrap(({ id, nodeIds, op, name, dryRun }) => {
+    const scene = readScene(id);
+    const node = booleanNodes(scene, nodeIds, op, name);
+    if (!dryRun) writeScene(id, scene);
+    return { id, node, dryRun, written: !dryRun };
+  }),
+);
+
+server.registerTool(
   'groma_ungroup_node',
   {
     title: '解散分组',
@@ -715,6 +739,14 @@ async function selftest() {
     if (withText.nodes[text.id].parentId !== frame.id || !ungrouped.childIds.includes(chip.id)) {
       throw new Error('解散分组没有还原父级');
     }
+    const unionA = addNode(withText, { parentId: frame.id, type: 'rect', name: '布尔 A', x: 0, y: 200, w: 100, h: 100 });
+    const unionB = addNode(withText, { parentId: frame.id, type: 'rect', name: '布尔 B', x: 50, y: 200, w: 100, h: 100 });
+    const bool = booleanNodes(withText, [unionA.id, unionB.id], 'union', '自检布尔');
+    if (bool.type !== 'boolean' || bool.children.length !== 2) throw new Error('布尔组没有接管源形状');
+    if (bool.children.some((childId) => withText.nodes[childId].parentId !== bool.id)) {
+      throw new Error('布尔源形状父级错误');
+    }
+    if (bool.w !== 150 || !bool.pathContours?.length) throw new Error('布尔并集几何错误');
     const reorder = reorderNode(withText, text.id, 'back');
     if (reorder.index !== 0) throw new Error('图层重排未生效');
     const second = addPage(withText, { name: '自检第二页', frameName: '第二页画板', w: 800, h: 600 });

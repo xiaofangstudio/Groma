@@ -1425,7 +1425,7 @@ function ImageFillEditor({ node }: { node: SceneNode }) {
           {assets.length > 0 && (
             <p className={`ins-note asset-total${assetBytes > 64 * 1024 * 1024 ? ' is-heavy' : ''}`}>
               共 {assets.length} 张 · {formatBytes(assetBytes)}
-              {assetBytes > 64 * 1024 * 1024 ? ' · 工程偏大，导出和同步会变慢，建议先压缩图片' : ''}
+              {assetBytes > 64 * 1024 * 1024 ? ' · 超过 64 MB' : ''}
             </p>
           )}
           <button type="button" className="wide-action" disabled={node.locked || busy} onClick={() => fileRef.current?.click()}>
@@ -4298,6 +4298,17 @@ function PrototypeSection({ node }: { node: SceneNode }) {
             />
             <span>保持滚动位置</span>
           </label>
+          {node.prototype?.trigger === 'after-delay' && (node.prototype.action ?? 'navigate') === 'navigate' ? (
+            <label className="auto-layout-check">
+              <input
+                type="checkbox"
+                checked={node.prototype.loop === true}
+                disabled={node.locked}
+                onChange={(event) => editor.setPrototypeOption(node.id, { loop: event.currentTarget.checked ? true : undefined })}
+              />
+              <span>循环返回</span>
+            </label>
+          ) : null}
           <div className="ins-subtitle">条件</div>
           {hasConditionBranches ? (
             <>

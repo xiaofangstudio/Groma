@@ -670,26 +670,6 @@ export function Welcome({
                   </div>
                 ))}
 
-                {projects.length <= 2 && (
-                  <div className="shelf-guide">
-                    <div className="shelf-guide-head">
-                      <span>画布操作</span>
-                      <span>打开工程后</span>
-                    </div>
-                    <div className="shelf-guide-row">
-                      <kbd>空格</kbd>
-                      <span>按住拖动，平移画布</span>
-                    </div>
-                    <div className="shelf-guide-row">
-                      <kbd>滚轮</kbd>
-                      <span>以指针为中心缩放</span>
-                    </div>
-                    <div className="shelf-guide-row">
-                      <span className="shelf-guide-keys"><kbd>Shift</kbd><kbd>1</kbd></span>
-                      <span>适应全部画板</span>
-                    </div>
-                  </div>
-                )}
               </div>
             ) : (
               <div className="shelf-empty" id="recent">

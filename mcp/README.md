@@ -34,7 +34,7 @@ Claude Desktop / 其它兼容 MCP 的客户端：
 }
 ```
 
-## 工具（21 个）
+## 工具（22 个）
 
 | 工具 | 用途 | 写盘 |
 | --- | --- | --- |
@@ -55,6 +55,7 @@ Claude Desktop / 其它兼容 MCP 的客户端：
 | `groma_update_nodes` | 一次批量改最多 200 个节点，只写一次盘、只留一份快照 | `dryRun=false` |
 | `groma_update_effects` | 整体替换投影与整层模糊（最多 12 条） | `dryRun=false` |
 | `groma_group_nodes` | 把同一父级下多个节点收进分组，保持世界坐标 | `dryRun=false` |
+| `groma_boolean_nodes` | 并集/差集/交集/排除，生成布尔组 | `dryRun=false` |
 | `groma_ungroup_node` | 解散分组或布尔组，子层回到父级 | `dryRun=false` |
 | `groma_reorder_node` | 把图层移到指定索引 / 最上 / 最下 | `dryRun=false` |
 | `groma_duplicate_frame` | 复制画板 | `dryRun=false` |
@@ -65,3 +66,4 @@ Claude Desktop / 其它兼容 MCP 的客户端：
 - 工程 id = 目录名去掉 `.groma` 后缀
 - 场景格式与桌面端 `src/core/types.ts` 一致（`version: 1`）
 - 所有 id 做越界字符校验，禁止 `..`、斜杠、冒号与 Windows 保留字符
+
