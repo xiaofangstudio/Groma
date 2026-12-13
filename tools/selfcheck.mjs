@@ -36,6 +36,40 @@ step('功能清单统计', () => {
   return total > 0 && done <= total;
 });
 
+step('功能清单结构', () => {
+  const file = join(root, 'Groma功能补全清单.txt');
+  const text = readFileSync(file, 'utf8');
+  const seen = new Map();
+  const duplicates = [];
+  const malformed = [];
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line.startsWith('[')) continue;
+    const match = line.match(/^\[([x~ !])\]\s+([A-Z]\d{2}[a-z]?-\d{2}|J\d+[a-z]?)\s+\S/);
+    if (!match) {
+      malformed.push(line.slice(0, 40));
+      continue;
+    }
+    const id = match[2];
+    if (seen.has(id)) duplicates.push(id);
+    seen.set(id, true);
+  }
+  console.log(`  编号 ${seen.size} 条 · 重复 ${duplicates.length} · 格式异常 ${malformed.length}`);
+  if (duplicates.length) console.log(`  重复：${[...new Set(duplicates)].join('、')}`);
+  if (malformed.length) console.log(`  异常：${malformed.slice(0, 6).join(' | ')}`);
+  return duplicates.length === 0 && malformed.length === 0;
+});
+
+step('按钮可访问名审计', () => {
+  const result = spawnSync(process.execPath, [join(root, 'tools', 'audit-buttons.cjs')], {
+    cwd: root,
+    encoding: 'utf8',
+  });
+  const output = `${result.stdout ?? ''}${result.stderr ?? ''}`.trim();
+  console.log(output.split(/\r?\n/).slice(-3).map((line) => `  ${line}`).join('\n'));
+  return result.status === 0 && /TOTAL=0/.test(output);
+});
+
 step('EXE 是否比源码新', () => {
   const exe = join(root, 'src-tauri', 'target', 'release', 'groma.exe');
   if (!existsSync(exe)) {

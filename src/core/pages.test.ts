@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createDoc } from './doc';
-import { addPage, duplicatePage, movePage, nextPageName, pageContainsNode, removePage, renamePage } from './pages';
+import { addPage, addPageFromTemplate, duplicatePage, movePage, nextPageName, pageContainsNode, removePage, renamePage } from './pages';
+import { collectSubtree } from './commands';
+import type { PageTemplate } from './pageTemplates';
 
 function idFactory() {
   let seq = 0;
@@ -80,6 +82,33 @@ describe('页面纯函数', () => {
     expect(pageContainsNode(doc, doc.pages[0].id, firstFrame.id)).toBe(true);
     expect(pageContainsNode(second.doc, second.page.id, firstFrame.id)).toBe(false);
     expect(pageContainsNode(second.doc, second.page.id, 'missing')).toBe(false);
+  });
+
+  it('从模板新建会克隆节点、避开重名并迁移封面引用', () => {
+    const doc = createDoc('测试');
+    const sourcePage = doc.pages[0];
+    const sourceRoot = doc.nodes[sourcePage.rootId];
+    const sourceFrame = doc.nodes[sourceRoot.children[0]];
+    sourcePage.coverNodeId = sourceFrame.id;
+    const template: PageTemplate = {
+      id: 'tpl-1',
+      name: '营销页',
+      createdAt: 1,
+      page: { ...sourcePage },
+      nodes: collectSubtree(doc, sourceRoot.id),
+      assets: {},
+    };
+    const result = addPageFromTemplate(doc, template, idFactory());
+    expect(result).not.toBeNull();
+    if (!result) return;
+    expect(result.page.name).toBe('营销页');
+    const cloneRoot = result.doc.nodes[result.page.rootId];
+    expect(cloneRoot.children).toHaveLength(1);
+    const cloneFrameId = cloneRoot.children[0];
+    expect(cloneFrameId).not.toBe(sourceFrame.id);
+    expect(result.page.coverNodeId).toBe(cloneFrameId);
+    expect(result.doc.nodes[cloneFrameId].parentId).toBe(cloneRoot.id);
+    expect(doc.nodes[sourceFrame.id].parentId).toBe(sourceRoot.id);
   });
 
   it('移动页面只改 pages 顺序，越界和原位返回 null', () => {

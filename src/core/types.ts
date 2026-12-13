@@ -718,6 +718,8 @@ export interface Page {
   name: string;
   rootId: string;
   background: string;
+  /** 手动指定的封面画板；页面缩略图只取这棵子树。 */
+  coverNodeId?: string;
   /** 页级手动参考线；旧工程没有这个字段时视为空。 */
   guides?: Guide[];
 }

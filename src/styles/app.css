@@ -1189,7 +1189,9 @@ body.is-resizing-panel * {
 .page-menu {
   position: fixed;
   z-index: 60;
-  width: 156px;
+  width: 176px;
+  max-height: min(70vh, 520px);
+  overflow-y: auto;
   padding: 4px;
   border: 1px solid var(--line-strong);
   border-radius: var(--r-md);
@@ -1251,6 +1253,43 @@ body.is-resizing-panel * {
   color: var(--ink-dim);
   font-size: var(--fs-10);
   line-height: 1.5;
+}
+
+.component-library-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 34px;
+}
+
+.variables-row,
+.variables-collection {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 34px;
+}
+
+.page-template-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.page-template-row > button:first-child {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.page-template-remove {
+  flex: 0 0 22px;
+  width: 22px;
+  justify-content: center;
+  padding: 0 !important;
+  color: var(--ink-dim);
+}
+
+.page-template-remove:hover {
+  color: var(--danger) !important;
 }
 
 .icon-btn {
@@ -5583,6 +5622,14 @@ body.is-scrubbing-number {
   pointer-events: none;
 }
 
+.canvas-hover {
+  display: block;
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+
 .prototype-links {
   position: absolute;
   inset: 0;
@@ -7611,6 +7658,46 @@ button.status-save:hover {
   padding-right: 2px;
 }
 
+.version-row-wrap {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  min-width: 0;
+  border-radius: var(--r-sm);
+}
+
+.version-row-wrap .version-row {
+  flex: 1;
+  min-width: 0;
+}
+
+.version-row-wrap.is-compare .version-row {
+  background: var(--bg-active);
+  box-shadow: inset 0 0 0 1px var(--brand);
+}
+
+.version-compare-btn {
+  flex: 0 0 22px;
+  width: 22px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--ink-dim);
+  font-size: var(--fs-10);
+  cursor: pointer;
+}
+
+.version-compare-btn:hover:not(:disabled),
+.version-compare-btn:focus-visible {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
+
+.version-compare-btn:disabled {
+  opacity: 0.25;
+  cursor: default;
+}
+
 .version-row {
   display: flex;
   align-items: baseline;
@@ -7739,6 +7826,45 @@ button.status-save:hover {
   max-width: 100%;
   max-height: 100%;
   border-radius: 2px;
+}
+
+.version-compare {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.version-compare-cell {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.version-compare-cell .version-preview-frame {
+  flex: 1;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+}
+
+.version-compare-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+  color: var(--ink-muted);
+  font-size: var(--fs-10);
+  font-variant-numeric: tabular-nums;
+}
+
+.version-compare-head time {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .version-detail-title {

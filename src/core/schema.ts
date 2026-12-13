@@ -359,6 +359,9 @@ function validatePage(value: unknown): value is Page {
   const guidesOk =
     value.guides === undefined ||
     (Array.isArray(value.guides) && value.guides.every(validateGuide));
+  const coverOk =
+    value.coverNodeId === undefined ||
+    (typeof value.coverNodeId === 'string' && value.coverNodeId.length > 0);
   return (
     typeof value.id === 'string' &&
     value.id.length > 0 &&
@@ -366,6 +369,7 @@ function validatePage(value: unknown): value is Page {
     typeof value.rootId === 'string' &&
     value.rootId.length > 0 &&
     typeof value.background === 'string' &&
+    coverOk &&
     guidesOk
   );
 }

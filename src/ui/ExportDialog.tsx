@@ -32,14 +32,39 @@ function pickTarget(doc: GromaDoc, page: Page, selectedId: string | null): Scene
   return null;
 }
 
+function nestedSlices(doc: GromaDoc, parentId: string, out: SceneNode[]): void {
+  const parent = doc.nodes[parentId];
+  if (!parent) return;
+  for (const childId of parent.children) {
+    const child = doc.nodes[childId];
+    if (!child) continue;
+    if (child.type === 'slice') out.push(child);
+    else if (child.children.length > 0) nestedSlices(doc, child.id, out);
+  }
+}
+
 function topLevelTargets(doc: GromaDoc, page: Page): SceneNode[] {
   const root = doc.nodes[page.rootId];
   if (!root) return [];
-  return root.children
+  const list = root.children
     .map((id) => doc.nodes[id])
     .filter((node): node is SceneNode =>
       Boolean(node && (node.type === 'frame' || node.type === 'section' || node.type === 'slice')),
     );
+  const seen = new Set(list.map((node) => node.id));
+  const slices: SceneNode[] = [];
+  for (const node of list) {
+    if (node.type === 'slice') continue;
+    const found: SceneNode[] = [];
+    nestedSlices(doc, node.id, found);
+    for (const slice of found) {
+      if (!seen.has(slice.id)) {
+        seen.add(slice.id);
+        slices.push(slice);
+      }
+    }
+  }
+  return [...list, ...slices];
 }
 
 function documentTargets(doc: GromaDoc): Array<{ node: SceneNode; pageName: string }> {

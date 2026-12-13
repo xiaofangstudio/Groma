@@ -8,6 +8,7 @@ import { externalComponents, type ExternalComponent } from '../core/library';
 import { publishCandidates, publishedComponents, sourceUpdateCandidates } from '../core/libraryBatch';
 import { externalStyles, type ExternalStyle } from '../core/styleLibrary';
 import { STYLE_KIND_LABEL } from '../core/styles';
+import { listPageTemplates, savePageTemplate, removePageTemplate, type PageTemplate } from '../core/pageTemplates';
 import { listProjects, loadProject } from '../io/project';
 import type { GromaDoc, NodeType, Page, SceneNode } from '../core/types';
 import { PageThumbnail } from './PageThumbnail';import { copySelectionCss, copySelectionCssTree, copySelectionPng, copySelectionReact, copySelectionSwiftUi, copySelectionCompose, copySelectionSvg } from './copyExport';
@@ -364,6 +365,7 @@ export function LeftPanel() {
   const layerDragIdRef = useRef<string | null>(null);
   /** 正被图层拖拽悬停的页面行，用来出跨页投放提示。 */
   const [pageDropId, setPageDropId] = useState<string | null>(null);
+  const [templates, setTemplates] = useState<PageTemplate[]>(() => listPageTemplates());
 
   const searchResults = useMemo(
     () => (searchOpen ? searchPageNodes(s.doc, searchQuery, 30) : []),
@@ -1060,6 +1062,13 @@ export function LeftPanel() {
   }
 
   const menuPage = menu ? s.doc.pages.find((p) => p.id === menu.pageId) : null;
+  const coverCandidate = s.selectedId ? s.doc.nodes[s.selectedId] : undefined;
+  const canSetCover = Boolean(
+    menuPage &&
+      menuPage.id === s.pageId &&
+      coverCandidate?.type === 'frame' &&
+      coverCandidate.parentId === menuPage.rootId,
+  );
 
   if (!s.leftOpen) {
     return (
@@ -1997,6 +2006,75 @@ export function LeftPanel() {
           >
             复制页面<span className="page-menu-key">Ctrl+D</span>
           </button>
+          <button
+            role="menuitem"
+            disabled={!canSetCover}
+            title={canSetCover ? '用选中的顶层画板作为页面缩略图封面' : '先选中当前页的顶层画板'}
+            onClick={() => {
+              if (!canSetCover || !coverCandidate) return;
+              setMenu(null);
+              editor.setPageCover(menuPage.id, coverCandidate.id);
+            }}
+          >
+            设为封面
+          </button>
+          {menuPage.coverNodeId && (
+            <button
+              role="menuitem"
+              onClick={() => {
+                setMenu(null);
+                editor.setPageCover(menuPage.id, null);
+              }}
+            >
+              清除封面
+            </button>
+          )}
+          <button
+            role="menuitem"
+            onClick={() => {
+              const template = savePageTemplate(s.doc, menuPage.id);
+              if (template) {
+                setTemplates(listPageTemplates());
+                window.dispatchEvent(new CustomEvent('groma:toast', { detail: `已存为模板：${template.name}` }));
+              }
+              setMenu(null);
+            }}
+          >
+            存为模板
+          </button>
+          <div className="page-menu-note">从模板新建</div>
+          {templates.length === 0 ? (
+            <div className="page-menu-note">还没有模板</div>
+          ) : (
+            templates.slice(0, 8).map((template) => (
+              <div className="page-template-row" key={template.id}>
+                <button
+                  role="menuitem"
+                  title={template.name}
+                  onClick={() => {
+                    const id = editor.addPageFromTemplate(template);
+                    setMenu(null);
+                    if (id) focusPage(id);
+                  }}
+                >
+                  {template.name}
+                </button>
+                <button
+                  type="button"
+                  className="page-template-remove"
+                  aria-label={`删除模板 ${template.name}`}
+                  title="删除模板"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    removePageTemplate(template.id);
+                    setTemplates(listPageTemplates());
+                  }}
+                >
+                  ×
+                </button>
+              </div>
+            ))
+          )}
           <button
             role="menuitem"
             className="is-danger"

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
-import { RULER, drawEditor, drawRulers, drawSelectionLayer, invalidateOverviewFrameCache, supportsCornerRadiusHandle, type DrawStats } from '../render/draw';import { screenToWorld, worldToScreen, zoomAt, type Viewport } from '../core/viewport';
+import { RULER, drawEditor, drawHoverLayer, drawRulers, drawSelectionLayer, invalidateOverviewFrameCache, supportsCornerRadiusHandle, type DrawStats } from '../render/draw';import { screenToWorld, worldToScreen, zoomAt, type Viewport } from '../core/viewport';
 import { hitTestGuide, guideScreenPosition } from '../core/guides';
 import { ellipseArcOf, isFullEllipse } from '../core/ellipseArc';
 import { arrowGeometry } from '../core/arrow';
@@ -489,6 +489,10 @@ export function CanvasView() {
   const s = useEditor();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const selectionCanvasRef = useRef<HTMLCanvasElement>(null);
+  const hoverCanvasRef = useRef<HTMLCanvasElement>(null);
+  const hoverNodeRef = useRef<string | null>(null);
+  const hoverRafRef = useRef<number | null>(null);
+  const [hoverNodeId, setHoverNodeId] = useState<string | null>(null);
   const hostRef = useRef<HTMLDivElement>(null);
   const contextMenuRef = useRef<HTMLDivElement>(null);
   const panRef = useRef<PanDrag | null>(null);
@@ -749,6 +753,35 @@ export function CanvasView() {
     if (hoverGuideRef.current === index) return;
     hoverGuideRef.current = index;
     setHoverGuide(index);
+  }
+
+  function setHoverNodeIdStable(id: string | null) {
+    if (hoverNodeRef.current === id) return;
+    hoverNodeRef.current = id;
+    setHoverNodeId(id);
+  }
+
+  function cancelHoverUpdate() {
+    if (hoverRafRef.current !== null) {
+      cancelAnimationFrame(hoverRafRef.current);
+      hoverRafRef.current = null;
+    }
+  }
+
+  /** 指针每帧最多命中一次，避免高分屏下 pointermove 连发把主线程塞满。 */
+  function scheduleHoverUpdate() {
+    if (hoverRafRef.current !== null) return;
+    hoverRafRef.current = requestAnimationFrame(() => {
+      hoverRafRef.current = null;
+      const latest = getState();
+      const p = lastPointerRef.current;
+      if (!p || latest.tool !== 'move' || spaceRef.current || interactingRef.current) return;
+      const page = latest.doc.pages.find((pg) => pg.id === latest.pageId) ?? latest.doc.pages[0];
+      if (!page) return;
+      const world = screenToWorld(latest.viewport, p.x, p.y);
+      const hit = hitTestDeep(latest.doc, page, world.x, world.y);
+      setHoverNodeIdStable(hit && !latest.selectedIds.includes(hit.id) ? hit.id : null);
+    });
   }
 
   function guideAt(p: { x: number; y: number }, current = getState()): { index: number; guide: Guide } | null {
@@ -1060,6 +1093,23 @@ export function CanvasView() {
     const dpr = pickDpr();
     paintSelection(viewport, dpr);
   }, [doc, viewport, selectedIds, viewSize.w, viewSize.h, s.pixelGrid, measureHoverId, s.tool]);
+
+  useEffect(() => {
+    const canvas = hoverCanvasRef.current;
+    if (!canvas || viewSize.w === 0 || viewSize.h === 0) return;
+    const dpr = pickDpr();
+    const width = Math.max(1, Math.round(viewSize.w * dpr));
+    const height = Math.max(1, Math.round(viewSize.h * dpr));
+    if (canvas.width !== width) canvas.width = width;
+    if (canvas.height !== height) canvas.height = height;
+    canvas.style.width = `${viewSize.w}px`;
+    canvas.style.height = `${viewSize.h}px`;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    drawHoverLayer(ctx, doc, hoverNodeId, viewport, { w: viewSize.w, h: viewSize.h, dpr }, dpr);
+  }, [doc, hoverNodeId, viewport, viewSize.w, viewSize.h]);
+
+  useEffect(() => cancelHoverUpdate, []);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -1989,6 +2039,8 @@ export function CanvasView() {
 
   function onPointerDown(e: React.PointerEvent<HTMLCanvasElement>) {
     flushZoomPreview();
+    cancelHoverUpdate();
+    setHoverNodeIdStable(null);
     const p = contentPoint(e);
     if (e.button === 0 && !spaceRef.current && (p.x < 0 || p.y < 0)) {
       const rulerState = getState();
@@ -2813,6 +2865,12 @@ export function CanvasView() {
     lastPointerRef.current = { x: p.x, y: p.y };
     const world = screenToWorld(current.viewport, p.x, p.y);
     setHoverGuideIndex(guideAt(p, current)?.index ?? null);
+    if (current.tool === 'move' && !spaceRef.current && !interactingRef.current) {
+      scheduleHoverUpdate();
+    } else {
+      cancelHoverUpdate();
+      setHoverNodeIdStable(null);
+    }
     setCursor({ x: Math.round(world.x), y: Math.round(world.y) });
     const overRotate = rotationHitAt(p) !== null;
     setRotateHover((previous) => (previous === overRotate ? previous : overRotate));
@@ -3799,6 +3857,8 @@ export function CanvasView() {
           setRotateHover(false);
           setCursor(null);
           setMeasureHoverId(null);
+          cancelHoverUpdate();
+          setHoverNodeIdStable(null);
           setEyeHover(null);
           if (penRef.current) setPenHover(null);
         }}
@@ -3810,6 +3870,12 @@ export function CanvasView() {
         className="canvas-selection"
         aria-hidden="true"
         style={{ display: !inlineText && (s.pixelGrid || selectedIds.length > 0) ? 'block' : 'none' }}
+      />
+      <canvas
+        ref={hoverCanvasRef}
+        className="canvas-hover"
+        aria-hidden="true"
+        style={{ display: !inlineText && hoverNodeId ? 'block' : 'none' }}
       />
       {prototypeLines.length > 0 ? (
         <svg

@@ -1,4 +1,5 @@
 import { collectSubtree } from './commands';
+import type { PageTemplate } from './pageTemplates';
 import type { GromaDoc, Page, SceneNode } from './types';
 
 const PAGE_BG = '#E9E8E4';
@@ -16,8 +17,7 @@ export function nextPageName(doc: GromaDoc): string {
   return `页面 ${index}`;
 }
 
-function uniquePageName(doc: GromaDoc, base: string): string {
-  const names = new Set(doc.pages.map((page) => page.name));
+export function uniquePageName(doc: GromaDoc, base: string): string {  const names = new Set(doc.pages.map((page) => page.name));
   if (!names.has(base)) return base;
   let index = 2;
   while (names.has(`${base} ${index}`)) index += 1;
@@ -108,6 +108,7 @@ export function duplicatePage(doc: GromaDoc, pageId: string, makeId: (type: Scen
     id: pageIdNew,
     name,
     rootId: rootIdNew,
+    coverNodeId: source.coverNodeId ? idMap.get(source.coverNodeId) : undefined,
     guides: source.guides ? source.guides.map((guide) => ({ ...guide })) : undefined,
   };
   const sourceIndex = doc.pages.findIndex((item) => item.id === pageId);
@@ -161,4 +162,60 @@ export function movePage(doc: GromaDoc, pageId: string, toIndex: number): GromaD
   const [page] = pages.splice(from, 1);
   pages.splice(toIndex, 0, page);
   return { ...doc, pages };
+}
+
+/** 从本地页面模板新建一页；节点 id 全部重发，模板里的图片资产一并带过来。 */
+export function addPageFromTemplate(
+  doc: GromaDoc,
+  template: PageTemplate,
+  makeId: (type: SceneNode['type']) => string,
+): PageResult | null {
+  const sourceRoot = template.nodes[template.page.rootId];
+  if (!sourceRoot || sourceRoot.type !== 'page') return null;
+  const name = uniquePageName(doc, template.name);
+  const result = addPage(doc, () => makeId('page'), name);
+  const newRootId = result.page.rootId;
+  const idMap = new Map<string, string>([[sourceRoot.id, newRootId]]);
+  for (const node of Object.values(template.nodes)) {
+    if (node.id === sourceRoot.id) continue;
+    idMap.set(node.id, makeId(node.type));
+  }
+  const nodes: Record<string, SceneNode> = { ...result.doc.nodes };
+  for (const node of Object.values(template.nodes)) {
+    const nextId = idMap.get(node.id);
+    if (!nextId) continue;
+    nodes[nextId] =
+      node.id === sourceRoot.id
+        ? {
+            ...node,
+            id: newRootId,
+            name,
+            parentId: null,
+            children: node.children.map((childId) => idMap.get(childId)).filter((id): id is string => Boolean(id)),
+            x: 0,
+            y: 0,
+          }
+        : {
+            ...node,
+            id: nextId,
+            parentId: node.parentId ? (idMap.get(node.parentId) ?? null) : null,
+            children: node.children.map((childId) => idMap.get(childId)).filter((id): id is string => Boolean(id)),
+          };
+  }
+  const assets = { ...(result.doc.assets ?? {}), ...template.assets };
+  const page: Page = {
+    ...result.page,
+    background: template.page.background,
+    guides: template.page.guides?.map((guide) => ({ ...guide })),
+    coverNodeId: template.page.coverNodeId ? idMap.get(template.page.coverNodeId) : undefined,
+  };
+  return {
+    doc: {
+      ...result.doc,
+      nodes,
+      assets,
+      pages: result.doc.pages.map((item) => (item.id === page.id ? page : item)),
+    },
+    page,
+  };
 }

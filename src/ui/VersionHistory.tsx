@@ -62,6 +62,10 @@ export function VersionHistory({ onClose }: { onClose: () => void }) {
   const [previewPageId, setPreviewPageId] = useState<string | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
+  const [compareTs, setCompareTs] = useState<number | null>(null);
+  const [comparePreview, setComparePreview] = useState<GromaDoc | null>(null);
+  const [compareLoading, setCompareLoading] = useState(false);
+  const [compareError, setCompareError] = useState<string | null>(null);
   const [listError, setListError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [restoring, setRestoring] = useState(false);
@@ -126,6 +130,35 @@ export function VersionHistory({ onClose }: { onClose: () => void }) {
   }, [projectId, selected]);
 
   useEffect(() => {
+    let alive = true;
+    if (!projectId || compareTs === null) {
+      setComparePreview(null);
+      setCompareError(null);
+      setCompareLoading(false);
+      return () => {
+        alive = false;
+      };
+    }
+    setCompareLoading(true);
+    setCompareError(null);
+    loadSnapshot(projectId, compareTs)
+      .then((doc) => {
+        if (!alive) return;
+        setComparePreview(doc);
+        setCompareLoading(false);
+      })
+      .catch((e) => {
+        if (!alive) return;
+        setComparePreview(null);
+        setCompareError(`读取对比版本失败：${errorText(e)}`);
+        setCompareLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [projectId, compareTs]);
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !restoring && !creating) {
         e.stopPropagation();
@@ -138,6 +171,12 @@ export function VersionHistory({ onClose }: { onClose: () => void }) {
   }, [creating, onClose, restoring]);
 
   const previewPage = preview?.pages.find((page) => page.id === previewPageId) ?? preview?.pages[0] ?? null;
+  const comparePage = comparePreview?.pages.find((page) => page.id === previewPage?.id) ?? comparePreview?.pages[0] ?? null;
+  const compareEntry = compareTs === null ? null : snapshots?.find((entry) => entry.timestamp === compareTs) ?? null;
+  const compareDiff = useMemo(
+    () => (preview && comparePreview ? diffDocs(comparePreview, preview) : null),
+    [comparePreview, preview],
+  );
   const selectedEntry = selected === null ? null : snapshots?.find((entry) => entry.timestamp === selected) ?? null;
   const diff = useMemo(() => (preview ? diffDocs(preview, s.doc) : null), [preview, s.doc]);
   const diffNames = useMemo(() => {
@@ -247,27 +286,42 @@ export function VersionHistory({ onClose }: { onClose: () => void }) {
                 </div>
               ) : (
                 snapshots.map((entry) => (
-                  <button
+                  <div
                     key={entry.timestamp}
-                    className={`version-row${selected === entry.timestamp ? ' is-selected' : ''}`}
-                    role="option"
-                    aria-selected={selected === entry.timestamp}
-                    onClick={() => setSelected(entry.timestamp)}
-                    disabled={busy}
+                    role="presentation"
+                    className={`version-row-wrap${compareTs === entry.timestamp ? ' is-compare' : ''}`}
                   >
-                    <span className="version-row-main">
-                      <span className="version-time">{formatTime(entry.timestamp)}</span>
-                      {entry.name ? (
-                        <span className="version-name" title={entry.name}>
-                          {entry.name}
-                        </span>
-                      ) : null}
-                    </span>
-                    <span className="version-meta">
-                      {entry.pinned ? '固定 · ' : ''}
-                      {formatBytes(entry.bytes)}
-                    </span>
-                  </button>
+                    <button
+                      className={`version-row${selected === entry.timestamp ? ' is-selected' : ''}`}
+                      role="option"
+                      aria-selected={selected === entry.timestamp}
+                      onClick={() => setSelected(entry.timestamp)}
+                      disabled={busy}
+                    >
+                      <span className="version-row-main">
+                        <span className="version-time">{formatTime(entry.timestamp)}</span>
+                        {entry.name ? (
+                          <span className="version-name" title={entry.name}>
+                            {entry.name}
+                          </span>
+                        ) : null}
+                      </span>
+                      <span className="version-meta">
+                        {entry.pinned ? '固定 · ' : ''}
+                        {formatBytes(entry.bytes)}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      className="version-compare-btn"
+                      aria-label={compareTs === entry.timestamp ? '取消对比' : '与选中版本对比'}
+                      title={compareTs === entry.timestamp ? '取消对比' : '和当前选中版本并排对比'}
+                      onClick={() => setCompareTs(compareTs === entry.timestamp ? null : entry.timestamp)}
+                      disabled={busy || entry.timestamp === selected}
+                    >
+                      比
+                    </button>
+                  </div>
                 ))
               )}
             </div>
@@ -281,14 +335,50 @@ export function VersionHistory({ onClose }: { onClose: () => void }) {
               <div className="version-detail-empty is-error">{previewError}</div>
             ) : preview && previewPage ? (
               <>
-                <div className="version-preview-frame">
-                  <SnapshotPreview doc={preview} page={previewPage} />
-                </div>
+                {compareTs !== null ? (
+                  compareLoading ? (
+                    <div className="version-detail-empty">正在读取对比版本…</div>
+                  ) : compareError ? (
+                    <div className="version-detail-empty is-error">{compareError}</div>
+                  ) : comparePreview && comparePage ? (
+                    <div className="version-compare" aria-label="双版本并排对比">
+                      <div className="version-compare-cell">
+                        <div className="version-compare-head">
+                          <span>选中</span>
+                          <time>{formatTime(selected ?? 0)}</time>
+                        </div>
+                        <div className="version-preview-frame">
+                          <SnapshotPreview doc={preview} page={previewPage} />
+                        </div>
+                      </div>
+                      <div className="version-compare-cell">
+                        <div className="version-compare-head">
+                          <span>对比</span>
+                          <time>{formatTime(compareTs)}</time>
+                        </div>
+                        <div className="version-preview-frame">
+                          <SnapshotPreview doc={comparePreview} page={comparePage} />
+                        </div>
+                      </div>
+                    </div>
+                  ) : null
+                ) : (
+                  <div className="version-preview-frame">
+                    <SnapshotPreview doc={preview} page={previewPage} />
+                  </div>
+                )}
                 <div className="version-detail-title">{previewPage.name}</div>
                 <div className="version-detail-meta">
-                  {preview.pages.length} 页 · {countNodes(preview)} 个图层 · {formatBytes(selected ? snapshots?.find((entry) => entry.timestamp === selected)?.bytes ?? 0 : 0)}
+                  {compareTs !== null && compareDiff
+                    ? `对比 ${compareEntry ? formatTime(compareEntry.timestamp) : '另一版本'}：${diffSummary(compareDiff)}`
+                    : `${preview.pages.length} 页 · ${countNodes(preview)} 个图层 · ${formatBytes(selected ? snapshots?.find((entry) => entry.timestamp === selected)?.bytes ?? 0 : 0)}`}
                 </div>
-                {diff && (
+                {compareTs !== null && compareDiff && (
+                  <div className={`version-diff${compareDiff.identical ? ' is-same' : ''}`}>
+                    <div className="version-diff-sum">{diffSummary(compareDiff)}</div>
+                  </div>
+                )}
+                {compareTs === null && diff && (
                   <div className={`version-diff${diff.identical ? ' is-same' : ''}`}>
                     <div className="version-diff-sum">相对当前：{diffSummary(diff)}</div>
                     {diffNames && <div className="version-diff-names">{diffNames}</div>}

@@ -239,6 +239,47 @@ describe('SVG 导出', () => {
     expect(result?.svg).not.toContain('fill="#00FF00"');
   });
 
+  it('两层渐变叠加按底层到顶层导出，两个渐变定义都保留', () => {
+    const doc = createDoc('SVG 多层渐变', 400, 300);
+    const page = doc.pages[0];
+    const frameId = doc.nodes[page.rootId].children[0];
+    const node = rectNode('rect-gradients', frameId);
+    node.fills = [
+      {
+        type: 'linear',
+        color: '#FF0000',
+        opacity: 1,
+        x1: 0,
+        y1: 0,
+        x2: 1,
+        y2: 1,
+        stops: [
+          { offset: 0, color: '#FF0000', opacity: 1 },
+          { offset: 1, color: '#0000FF', opacity: 1 },
+        ],
+      },
+      {
+        type: 'radial',
+        color: '#00FF00',
+        opacity: 0.8,
+        cx: 0.5,
+        cy: 0.5,
+        r: 0.5,
+        stops: [
+          { offset: 0, color: '#FFFFFF', opacity: 1 },
+          { offset: 1, color: '#00FF00', opacity: 1 },
+        ],
+      },
+    ];
+    doc.nodes[node.id] = node;
+    doc.nodes[frameId].children = [node.id];
+    const result = renderFrameSvg(doc, frameId, false, 1);
+    const svg = result?.svg ?? '';
+    expect(svg).toContain('<linearGradient');
+    expect(svg).toContain('<radialGradient');
+    expect(svg.match(/fill="url\(#/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
+  });
+
   it('投影与整层模糊输出 SVG filter，并按节点包裹', () => {
     const doc = createDoc('SVG 效果', 400, 300);
     const page = doc.pages[0];
@@ -848,5 +889,32 @@ describe('SVG 导出', () => {
     expect(result?.svg).toContain('stroke="#0A84FF"');
     expect(result?.svg).toContain('stroke="#FF3B30"');
     expect(result?.svg).not.toContain('stroke="#34C759"');
+  });
+
+  it('Section 背景填充和内部图层一起整体导出', () => {
+    const doc = createDoc('Section 导出', 400, 300);
+    const page = doc.pages[0];
+    const frameId = doc.nodes[page.rootId].children[0];
+    const child = rectNode('section-child', 'section-export');
+    const section: SceneNode = {
+      ...rectNode('section-export', frameId),
+      type: 'section',
+      name: '营销区块',
+      x: 0,
+      y: 0,
+      w: 320,
+      h: 200,
+      fills: [{ type: 'solid', color: '#101820', opacity: 0.6 }],
+      children: [child.id],
+    };
+    doc.nodes[section.id] = section;
+    doc.nodes[child.id] = child;
+    doc.nodes[frameId].children = [section.id];
+    const result = renderFrameSvg(doc, section.id, false, 1);
+    const svg = result?.svg ?? '';
+    expect(svg).toContain('#101820');
+    expect(svg).toContain('#FF0000');
+    expect(result?.width).toBe(320);
+    expect(result?.height).toBe(200);
   });
 });

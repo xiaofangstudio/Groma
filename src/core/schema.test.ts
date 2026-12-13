@@ -134,6 +134,16 @@ describe('场景校验', () => {
     expect(firstError(bad)).toContain('页结构非法');
   });
 
+  it('接受页面封面画板引用并拒绝空字符串', () => {
+    const doc = brokenDoc();
+    doc.pages[0].coverNodeId = 'frame-cover';
+    expect(validateDoc(doc).ok).toBe(true);
+
+    const bad = brokenDoc();
+    bad.pages[0].coverNodeId = '';
+    expect(firstError(bad)).toContain('页结构非法');
+  });
+
   it('四角独立圆角必须是四个非负有限数字', () => {
     const doc = brokenDoc();
     const root = doc.nodes[doc.pages[0].rootId];

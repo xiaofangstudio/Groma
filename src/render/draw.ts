@@ -2768,8 +2768,48 @@ export function drawSelectionLayer(
   ctx.restore();
 }
 
-function drawDotGrid(
+/** 悬停提示层：只画 1px 虚线外框，独立画布重绘，不触发场景重绘。 */
+export function drawHoverLayer(
   ctx: CanvasRenderingContext2D,
+  doc: GromaDoc,
+  hoverId: string | null,
+  v: Viewport,
+  view: ViewSize,
+  dpr: number,
+): void {
+  const { w, h } = view;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, Math.max(1, Math.round(w * dpr)), Math.max(1, Math.round(h * dpr)));
+  const node = hoverId ? doc.nodes[hoverId] : null;
+  if (!node || node.type === 'page') return;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(RULER, RULER, Math.max(0, w - RULER), Math.max(0, h - RULER));
+  ctx.clip();
+  ctx.translate(RULER, RULER);
+  const r = absoluteRect(doc, node.id);
+  const pivot = rotationPivot(node);
+  const hair = 1 / Math.max(1, dpr);
+  const cx = (r.x + r.w * pivot.x) * v.scale + v.x;
+  const cy = (r.y + r.h * pivot.y) * v.scale + v.y;
+  ctx.save();
+  ctx.translate(cx, cy);
+  if (node.rotation) ctx.rotate((node.rotation * Math.PI) / 180);
+  ctx.strokeStyle = 'rgba(242, 183, 5, 0.95)';
+  ctx.lineWidth = hair;
+  ctx.setLineDash([4 * hair, 3 * hair]);
+  ctx.strokeRect(
+    -r.w * pivot.x * v.scale - hair / 2,
+    -r.h * pivot.y * v.scale - hair / 2,
+    r.w * v.scale + hair,
+    r.h * v.scale + hair,
+  );
+  ctx.restore();
+  ctx.restore();
+}
+
+function drawDotGrid(  ctx: CanvasRenderingContext2D,
   v: Viewport,
   w: number,
   h: number,
@@ -3332,7 +3372,9 @@ export function drawPageThumbnail(
   let top = Infinity;
   let right = -Infinity;
   let bottom = -Infinity;
-  for (const childId of root.children) {
+  const cover = page.coverNodeId ? doc.nodes[page.coverNodeId] : undefined;
+  const sourceChildren = cover && cover.parentId === root.id ? [cover.id] : root.children;
+  for (const childId of sourceChildren) {
     const child = doc.nodes[childId];
     if (!child || !child.visible) continue;
     const rect = absoluteRect(doc, child.id);
@@ -3366,7 +3408,7 @@ export function drawPageThumbnail(
     maxDepth: 3,
     minPixelSize: 0.5,
   };
-  for (const childId of root.children) {
+  for (const childId of sourceChildren) {
     const child = doc.nodes[childId];
     if (child) drawNode(ctx, doc, child, 0, 0, { x: tx, y: ty, scale }, opts);
   }

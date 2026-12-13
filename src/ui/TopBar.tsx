@@ -549,6 +549,7 @@ export function TopBar() {
           <button
             className="export-btn"
             title="导入 SVG 图形或图片"
+            aria-label="导入 SVG 图形或图片"
             disabled={importing}
             onClick={() => fileRef.current?.click()}
           >
@@ -559,6 +560,7 @@ export function TopBar() {
             <button
               className="export-btn"
               title={canPresent ? '在当前页从画板开始演示（Ctrl+Alt+Enter）' : '当前页还没有画板'}
+              aria-label={canPresent ? '开始演示' : '当前页还没有画板'}
               disabled={!canPresent}
               onClick={() => editor.openPrototype(undefined, 'present')}
             >

@@ -5,6 +5,7 @@ import { rollbackVersion as rollbackComponentVersionInDoc } from '../core/librar
 import { publishAllToLibrary, publishedComponents, updateAllFromSources } from '../core/libraryBatch';
 import {
   addPage as addPageToDoc,
+  addPageFromTemplate as addPageFromTemplateToDoc,
   duplicatePage as duplicatePageInDoc,
   movePage as movePageInDoc,
   pageContainsNode,
@@ -18,6 +19,7 @@ import { importedStyleName } from '../core/styleLibrary';
 import { clampScale, fitRect, zoomAt, type Viewport } from '../core/viewport';
 import { readPanelPrefs, writePanelPrefs } from './panelPrefs';
 import type { ProjectUiState } from './project-ui';
+import type { PageTemplate } from '../core/pageTemplates';
 import type { ImportedNode, SvgImport } from '../io/importSvg';
 import { pathDataToContours } from '../io/pathEditable';
 import { alignDeltas, alignToAreaDeltas, alignToParentDeltas, distributeDeltas, distributeGapDeltas, type AlignMode, type DistributeMode } from '../core/align';
@@ -1458,6 +1460,18 @@ export const editor = {
     return created;
   },
 
+  addPageFromTemplate(template: PageTemplate): string | null {
+    stopViewportAnimation();
+    let created: string | null = null;
+    set((s) => {
+      const result = addPageFromTemplateToDoc(s.doc, template, (type) => newNodeId(type));
+      if (!result) return s;
+      created = result.page.id;
+      return pageHistoryState(s, result.doc, result.page.id, []);
+    });
+    return created;
+  },
+
   renamePage(pageId: string, name: string): boolean {
     stopViewportAnimation();
     let changed = false;
@@ -1470,8 +1484,32 @@ export const editor = {
     return changed;
   },
 
-  movePage(pageId: string, toIndex: number): boolean {
-    stopViewportAnimation();
+  setPageCover(pageId: string, nodeId: string | null): boolean {
+    let changed = false;
+    set((s) => {
+      const page = s.doc.pages.find((item) => item.id === pageId);
+      const root = page ? s.doc.nodes[page.rootId] : undefined;
+      if (!page || !root) return s;
+      if (nodeId) {
+        const node = s.doc.nodes[nodeId];
+        if (!node || node.type !== 'frame' || node.parentId !== root.id) return s;
+      }
+      if ((page.coverNodeId ?? null) === nodeId) return s;
+      changed = true;
+      return {
+        ...s,
+        doc: {
+          ...s.doc,
+          pages: s.doc.pages.map((item) =>
+            item.id === pageId ? { ...item, coverNodeId: nodeId ?? undefined } : item,
+          ),
+        },
+      };
+    });
+    return changed;
+  },
+
+  movePage(pageId: string, toIndex: number): boolean {    stopViewportAnimation();
     let changed = false;
     set((s) => {
       const doc = movePageInDoc(s.doc, pageId, toIndex);
