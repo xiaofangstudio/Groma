@@ -394,14 +394,13 @@ export function Welcome({
             <p className="home-hello"><span>{greeting()}，</span>今天想画点什么？</p>
             <h1>把想法，<br /><span>放到<span className="home-mark">画板</span>上。</span></h1>
             <p className="home-lead">
-              选一个常用尺寸，也可以自己填。文件只保存在本地，不需要账号。
+              文件只保存在本地，不需要账号。
             </p>
 
             <div className="home-composer">
               <div className="composer-head">
                 <div className="composer-title-group">
                   <span className="composer-title">画板尺寸</span>
-                  <span className="composer-hint">创建后可在检查器调整</span>
                 </div>
                 <div className="composer-live">
                   <span
@@ -493,7 +492,7 @@ export function Welcome({
                   <IconImport size={14} />
                   {importing ? '正在导入…' : '导入 Vexa 画的图'}
                 </button>
-                <span className="home-import-note">SVG 里的路径、渐变、描边、文本和图片都会保留</span>
+                <span className="home-import-note">保留路径、渐变、描边、文本与图片</span>
                 <input
                   ref={importRef}
                   type="file"
@@ -511,7 +510,6 @@ export function Welcome({
             <div className="home-quick">
               <div className="home-quick-head">
                 <span>快捷起步</span>
-                <span>选中工具后直接在画布拖拽</span>
               </div>
               <div className="home-quick-keys">
                 {KEY_HINTS.map((hint) => {
@@ -538,7 +536,7 @@ export function Welcome({
             <div className="shelf-head">
               <div>
                 <h2>{trashOpen ? '回收站' : '最近工程'}</h2>
-                <p>{trashOpen ? '删除的工程先放这里，随时可以恢复。' : '接着上次的地方继续。'}</p>
+                {trashOpen ? <p>可恢复</p> : null}
               </div>
               <div className="shelf-actions">
                 {!trashOpen && projects.length > 0 && (
@@ -702,17 +700,12 @@ export function Welcome({
                 {normalizedQuery ? (
                   <>
                     <strong>没有匹配的工程</strong>
-                    <p>换个关键词，或清空搜索看全部最近工程。</p>
+                    <p>换个关键词</p>
                   </>
                 ) : (
                   <>
                     <strong>还没有工程</strong>
-                    <p>创建第一块画板，它会出现在这里。</p>
-                    <div className="shelf-steps">
-                      <span><b>1</b>选尺寸</span>
-                      <span><b>2</b>建画板</span>
-                      <span><b>3</b>开始画</span>
-                    </div>
+                    <p>创建第一块画板</p>
                   </>
                 )}
               </div>
@@ -732,7 +725,6 @@ export function Welcome({
                       <span className="shelf-empty-line" />
                     </div>
                     <strong>回收站是空的</strong>
-                    <p>最近工程右键「移到回收站」，工程会先出现在这里。</p>
                   </div>
                 ) : (
                   trash.map((project) => (

@@ -127,7 +127,7 @@ export function VariablesDialog({ onClose }: { onClose: () => void }) {
     <FloatingWindow
       storageKey="groma.window.variables"
       title="变量"
-      subtitle="集合、Mode 与图层绑定；切换 Mode 会刷新已绑定属性。"
+      subtitle="集合、Mode 与图层绑定"
       onClose={onClose}
       defaultSize={{ w: 760, h: 520 }}
       minSize={{ w: 720, h: 340 }}
@@ -424,7 +424,7 @@ export function VariablesDialog({ onClose }: { onClose: () => void }) {
         </div>
 
         <div className="variables-foot">
-          <span>颜色绑填充/描边，数值绑圆角/间距/字号/透明度，文本绑文本内容，布尔绑图层可见性；双击变量名可重命名。</span>
+          <span>双击变量名重命名</span>
           <span className="variables-foot-count">{collections.length} 集合</span>
         </div>
       </div>

@@ -57,7 +57,7 @@ export function FindReplaceDialog({ onClose }: { onClose: () => void }) {
     <FloatingWindow
       storageKey="groma.window.find"
       title="查找替换文本"
-      subtitle={find.trim() ? `命中 ${result.total} 处 · ${result.hits.length} 个文本图层` : '在当前页或选中子树里替换文本内容'}
+      subtitle={find.trim() ? `命中 ${result.total} 处 · ${result.hits.length} 个文本图层` : '当前页或选中子树'}
       onClose={onClose}
       defaultSize={{ w: 464, h: 262 }}
       minSize={{ w: 380, h: 240 }}

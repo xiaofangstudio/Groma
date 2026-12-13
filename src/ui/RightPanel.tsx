@@ -1084,7 +1084,7 @@ function FillEditor({
           />
           <p className="ins-note gradient-canvas-hint">
             {gradient.type === 'linear'
-              ? '画布上拖两端改角度与范围，拖线上方圆环移动整条渐变，拖中间色标改色标位置。'
+              ? '拖两端改角度，拖圆环移动，拖色标改位置。'
               : '画布上拖圆心移动位置，拖外圈改半径。'}
           </p>
           <div className="gradient-stop-head" aria-hidden="true">
@@ -1164,13 +1164,13 @@ function FillEditor({
                   onCommit={(n) => patchFill({ ...gradient, r: n })}
                 />
               </div>
-              <p className="ins-note">X / Y 为圆心，R 为半径，按节点局部坐标计算。</p>
+              <p className="ins-note">圆心 / 半径，局部坐标。</p>
             </>
           )}
           <p className="ins-note">
             {gradient.type === 'linear'
-              ? '角度按顺时针计；Shift 按 15° 吸附，色标位置按渐变长度计算。'
-              : '色标位置按半径比例计算。'}
+              ? 'Shift 按 15° 吸附。'
+              : '按半径比例。'}
           </p>
         </>
       ) : pattern ? (
@@ -1329,7 +1329,7 @@ function ImageFillEditor({ node }: { node: SceneNode }) {
             )}
             <span title={asset.name}>{asset.name}</span>
           </div>
-          <p className="ins-note">图片填充优先于纯色/渐变；移除后恢复。</p>
+          
           <div className="fill-type-switch" role="group" aria-label="图片填充方式">
             {[
               { value: 'fill' as const, label: '铺满' },
@@ -1399,9 +1399,7 @@ function ImageFillEditor({ node }: { node: SceneNode }) {
         </>
       ) : fill ? (
         <p className="ins-note">图片资产缺失，换一张图或移除填充。</p>
-      ) : (
-        <p className="ins-note">用图片铺满这个形状，可按焦点决定保留区域。</p>
-      )}
+      ) : null}
       {fill && asset && <ImageAdjustEditor node={node} />}
       {open && (
         <div className="image-fill-picker">
@@ -1676,7 +1674,7 @@ function ImageAdjustEditor({ node }: { node: SceneNode }) {
           />
         </div>
       ))}
-      <p className="ins-note">曝光/对比/饱和/色温/色调/高光/阴影；双击滑杆归零，整段拖动只占一步撤销。自定义预设随工程保存，可在任意图片上复用。</p>
+      <p className="ins-note">双击滑杆归零；预设随工程保存。</p>
     </div>
   );
 }
@@ -1790,7 +1788,7 @@ function MaterialStackSection({ node }: { node: SceneNode }) {
         </button>
       </div>
       {stack.length === 0 && (
-        <p className="ins-note">叠在图层上的空间外观层，不是模板：液态玻璃折射身后的画布，并可继续叠磨砂、金属、霓虹等层。最多 {MAX_MATERIAL_LAYERS} 层。</p>
+        <p className="ins-note">最多 {MAX_MATERIAL_LAYERS} 层。</p>
       )}
       {adding && (
         <div className="material-preset-grid">
@@ -2037,7 +2035,7 @@ function MaterialStackSection({ node }: { node: SceneNode }) {
           </div>
         </div>
       )}
-      <p className="ins-note material-export-note">材质会进 PNG / JPG / PDF；SVG 只导出矢量外观，材质近似还在补。</p>
+      <p className="ins-note material-export-note">材质只进 PNG / JPG / PDF，SVG 不导出材质。</p>
     </section>
   );
 }
@@ -2051,7 +2049,7 @@ function MaterialLibrarySection() {
         <h3 className="ins-title">材质库</h3>
         <span className="style-count">{MATERIAL_PRESET_DEFINITIONS.length + presets.length} 个</span>
       </div>
-      <p className="ins-note">选中画板、形状或图片后可套用。每个预设只保存外观栈，不含子层、文本与布局；套用后还能继续叠加。</p>
+      
       <div className="material-lib-grid">
         {MATERIAL_PRESET_DEFINITIONS.map((preset) => (
           <div className="material-lib-tile" key={preset.kind} title={preset.hint}>
@@ -2066,7 +2064,7 @@ function MaterialLibrarySection() {
           </div>
         ))}
       </div>
-      <p className="ins-note material-export-note">材质会进 PNG / JPG / PDF；SVG 只导出矢量外观，材质近似还在补。</p>
+      <p className="ins-note material-export-note">材质只进 PNG / JPG / PDF，SVG 不导出材质。</p>
     </section>
   );
 }
@@ -2206,7 +2204,6 @@ function EffectsEditor({ node }: { node: SceneNode }) {
             )}
           </div>
         ))}
-        {effects.length === 0 && <p className="ins-note">整层模糊糊图层自己，背景模糊糊身后的画面；内阴影画在图层内部。它们和填充是两回事。</p>}
         <div className="effect-add-row">
           <button
             className="mini-action"
@@ -2329,7 +2326,7 @@ function CornerRadiusEditor({ node, radius = true, title }: { node: SceneNode; r
                 </button>
               ))}
             </div>
-            <p className="ins-note corner-smoothing-note">60 是 Figma 的 iOS 图标超椭圆；100 为连续曲面。导出 PNG / SVG 与画布一致。</p>
+            <p className="ins-note corner-smoothing-note">60 超椭圆 · 100 连续曲面。</p>
           </>
         )}
         <NumField
@@ -2406,7 +2403,7 @@ function StylesSection({ node }: { node: SceneNode }) {
               </div>
             );
           })}
-          <p className="ins-note">只改下拉里的展示顺序；引用、绑定图层与导出令牌都不变。</p>
+          <p className="ins-note">只改展示顺序。</p>
         </div>
       ) : null}
       {kinds.map((kind) => {
@@ -2582,7 +2579,7 @@ function StylesSection({ node }: { node: SceneNode }) {
       {copied && copied !== '已复制' && (
         <div className={`style-token-status${copied.startsWith('导出失败') ? ' is-error' : ''}`}>{copied}</div>
       )}
-      <p className="ins-note">样式为文档级命名预设；修改图层后可“同步到样式”，一次更新所有绑定图层。</p>
+      <p className="ins-note">修改图层后可同步到样式。</p>
     </section>
   );
 }
@@ -2676,7 +2673,7 @@ function LayoutChildSection({ node }: { node: SceneNode }) {
         </label>
       </div>
       {absolute ? (
-        <p className="ins-note">不参与流式排版，x / y 从父层左上算；可在原型里设为 Fixed / Sticky。</p>
+        <p className="ins-note">不参与流式排版。</p>
       ) : null}
       {parent.layout.mode === 'grid' ? (
         <>
@@ -2693,7 +2690,7 @@ function LayoutChildSection({ node }: { node: SceneNode }) {
               }}
             />
           </div>
-          <p className="ins-note">跨列按父网格的实际列宽合并；行高由该行最高子层决定，交叉轴可选拉伸。</p>
+          
         </>
       ) : (
         <>
@@ -2756,7 +2753,7 @@ function LayoutChildSection({ node }: { node: SceneNode }) {
           <span>{horizontal ? '纵向' : '横向'}填满</span>
         </label>
       </div>
-      <p className="ins-note">Fill 吃掉父级剩余空间；父级“适应主轴”时，主轴 Fill 不生效。</p>
+      <p className="ins-note">Fill 占父级剩余空间。</p>
         </>
       )}
     </section>
@@ -2974,7 +2971,7 @@ function CodeConnectSection({ node }: { node: SceneNode }) {
       </div>
       {!configured && !editing ? (
         <>
-          <p className="ins-note">把主组件映射到真实代码。实例会按当前属性替换模板里的 {'{{属性名}}'}，复制即可贴进工程。</p>
+          <p className="ins-note">实例按当前属性替换模板里的 {'{{属性名}}'}。</p>
           <button type="button" className="wide-action" onClick={() => setEditing(true)}>
             <span className="component-prop-t">{'</>'}</span>
             <span>连接代码组件</span>
@@ -2992,7 +2989,7 @@ function CodeConnectSection({ node }: { node: SceneNode }) {
             <p className="code-connect-warn">模板里有未识别的占位符：{unknown.map((token) => `{{${token}}}`).join('、')}</p>
           ) : (
             <p className="ins-note">
-              {context?.instance ? '已按当前实例属性填充；改属性后代码会跟着变。' : '主组件预览使用属性默认值。'}
+              {context?.instance ? '已按当前实例属性填充。' : '主组件使用默认属性。'}
             </p>
           )}
           <div className="code-connect-actions">
@@ -3144,7 +3141,7 @@ function ComponentPropertySection({ node }: { node: SceneNode }) {
             <button className="wide-action go-main-component" onClick={() => { editor.goToMainComponent(); }}>
               跳到主组件
             </button>
-            <p className="ins-note">会先切到主组件所在页面，再选中并居中到它。</p>
+            
           </section>
           <CodeConnectSection node={node} />
         </>
@@ -3209,7 +3206,7 @@ function ComponentPropertySection({ node }: { node: SceneNode }) {
             </div>
           );
         })}
-        <p className="ins-note">属性只改当前实例，不改主组件；Instance swap 会保留位置并换用目标主组件。</p>
+        <p className="ins-note">只改当前实例；换组件保留位置。</p>
       </section>
       <CodeConnectSection node={node} />
       </>
@@ -3295,7 +3292,7 @@ function ComponentPropertySection({ node }: { node: SceneNode }) {
           </button>
         ) : null}
       </div>
-      <p className="ins-note">在主组件里暴露后，所有实例右侧会出现同名开关、输入框、下拉或数值框。</p>
+      
     </section>
     <CodeConnectSection node={node} />
     </>
@@ -3360,7 +3357,7 @@ function AutoLayoutSection({ node }: { node: SceneNode }) {
             <IconFlowHorizontal size={15} />
             <span>开启自动布局</span>
           </button>
-          <p className="ins-note">子层会按方向、间距与内边距自动排列；画布拖动交给布局，尺寸仍可改。</p>
+          
         </>
       ) : (
         <>
@@ -3513,7 +3510,7 @@ function AutoLayoutSection({ node }: { node: SceneNode }) {
             <NumField label="最小高" value={layout.minHeight ?? 0} min={0} max={100000} disabled={disabled} onCommit={(n) => update({ minHeight: n > 0 ? n : undefined })} />
             <NumField label="最大高" value={layout.maxHeight ?? 0} min={0} max={100000} disabled={disabled} onCommit={(n) => update({ maxHeight: n > 0 ? n : undefined })} />
           </div>
-          <p className="ins-note">子层顺序按图层从下到上；拖动子层不改坐标，改尺寸会立即重排。换行只在横向固定宽度下生效。</p>
+          <p className="ins-note">横向固定宽度才换行。</p>
         </>
       )}
     </section>
@@ -3584,7 +3581,7 @@ function SectionLabelSection({ node }: { node: SceneNode }) {
           }}
         />
       </div>
-      <p className="ins-note">标签底色只影响画布标题，不参与导出；默认灰色与画布网格同色。</p>
+      
     </section>
   );
 }
@@ -3626,7 +3623,7 @@ function LayoutGridSection({ node }: { node: SceneNode }) {
         ))}
       </div>
       {grids.length === 0 ? (
-        <p className="ins-note">添加列、行或方形网格，只在设计画布中叠加，不进入导出。</p>
+        <p className="ins-note">网格不进入导出。</p>
       ) : null}
       {grids.map((grid) => (
         <div key={grid.id} className="layout-grid-card">
@@ -3839,9 +3836,6 @@ function PrototypeSection({ node }: { node: SceneNode }) {
             />
             <span>裁剪超出画板的内容</span>
           </label>
-          {(node.scrollOverflow ?? 'none') !== 'none' ? (
-            <p className="ins-note">演示时滚轮沿选定方向滚动；内容外沿越大，滚动范围越大。</p>
-          ) : null}
         </>
       ) : null}
       {scrollingParent ? (
@@ -3886,12 +3880,9 @@ function PrototypeSection({ node }: { node: SceneNode }) {
       {node.prototype?.action === 'change-variant' ? (
         <p className="ins-note">
           {variantTargets.length > 0
-            ? '互动组件：演示时按触发方式把当前实例切到目标变体，状态在本次演示内记住。'
-            : '选中层不在变体实例里，先给它套一个变体实例（或选中实例内的图层）再设置。'}
+            ? '演示时切换实例变体。'
+            : '需在变体实例内设置。'}
         </p>
-      ) : null}
-      {node.prototype?.action === 'close-overlay' || node.prototype?.action === 'back' ? (
-        <p className="ins-note">这个动作不需要目标画板；从浮层里的按钮触发“关闭浮层”，或回到上一屏。</p>
       ) : null}
       {node.prototype?.action === 'set-variable' ? (
         <div className="proto-variable-row">
@@ -3930,8 +3921,8 @@ function PrototypeSection({ node }: { node: SceneNode }) {
           />
           <p className="ins-note">
             {selectedVariable
-              ? `演示时把「${selectedVariable.name}」改成这个值，所有绑定它的图层立即刷新；只影响本次演示，不改工程。`
-              : '先在变量面板建立变量，再选择要改写的变量。'}
+              ? `只影响本次演示，不改工程。`
+              : '先建变量。'}
           </p>
         </div>
       ) : node.prototype?.action === 'set-variable-mode' ? (
@@ -3975,8 +3966,8 @@ function PrototypeSection({ node }: { node: SceneNode }) {
           </label>
           <p className="ins-note">
             {selectedProtoMode
-              ? `演示时把「${selectedProtoCollection?.name ?? ''}」切到「${selectedProtoMode.name}」，所有绑定变量立即刷新；只影响本次演示，不改工程。`
-              : '先在变量面板建立集合与 Mode，再选择要切换到的模式。'}
+              ? '只影响本次演示，不改工程。'
+              : '先建集合与 Mode。'}
           </p>
         </div>
       ) : node.prototype?.action === 'close-overlay' || node.prototype?.action === 'back' ? null : (
@@ -4344,7 +4335,7 @@ function PrototypeSection({ node }: { node: SceneNode }) {
                   ))}
                 </select>
               </label>
-              <p className="ins-note">从上到下判断，首个满足的分支生效；分支选「执行原动作」就继续用上面的跳转。都不满足时走「否则」。</p>
+              <p className="ins-note">首个满足的分支生效。</p>
             </>
           ) : (
             <>
@@ -4454,10 +4445,10 @@ function PrototypeSection({ node }: { node: SceneNode }) {
                       ))}
                     </select>
                   </label>
-                  <p className="ins-note">条件不满足时可以改跳另一张画板；选「不执行」就停在当前画面。</p>
+                  <p className="ins-note">条件不满足可跳其他画板。</p>
                 </>
               ) : (
-                <p className="ins-note">没有条件时每次触发都执行；选一个变量可做 if 判断。</p>
+                <p className="ins-note">选变量可做 if 判断。</p>
               )}
               <button
                 type="button"
@@ -4540,7 +4531,7 @@ function PrototypeSection({ node }: { node: SceneNode }) {
             />
             <span>点击浮层外部关闭</span>
           </label>
-          <p className="ins-note">浮层设置跟着这个画板走：任何指向它的“打开浮层”连接都复用同一套位置与遮罩。</p>
+          
         </>
       ) : null}
       <div className="ins-action-row component-actions">
@@ -4549,7 +4540,7 @@ function PrototypeSection({ node }: { node: SceneNode }) {
           <span>演示</span>
         </button>
       </div>
-      <p className="ins-note">选中画板或画板内任意图层后演示；点击热区跳转，Esc 退出。</p>
+      <p className="ins-note">选中画板或图层后演示，Esc 退出。</p>
     </section>
   );
 }
@@ -4572,7 +4563,7 @@ function ResponsiveSection({ node }: { node: SceneNode }) {
           </button>
         </div>
         <p className="ins-note">
-          复制一份文档，把画板宽高改成 390 × 844 / 768 × 1024 / 1024 × 768，按子层约束和自动布局重排；原稿不会被修改。
+          复制文档并重排，不改原稿。
         </p>
       </section>
       {open && <ResponsivePreview frameId={node.id} onClose={() => setOpen(false)} />}
@@ -4691,7 +4682,7 @@ function VariablesSection({ node }: { node: SceneNode }) {
           value={collection.modes.find((mode) => mode.id === activeModeId(s.doc, collection))?.name ?? '默认'}
         />
       ))}
-      <p className="ins-note">绑定后改 Mode 会刷新已绑定属性；内边距变量写入四边同值，值仍是本地工程里的字面量，导出不依赖网络。</p>
+      <p className="ins-note">改 Mode 刷新绑定值；导出不依赖网络。</p>
     </section>
   );
 }
@@ -4823,11 +4814,7 @@ function VariantSetSection({ node }: { node: SceneNode }) {
           </div>
         </>
       ) : null}
-      <p className="ins-note">
-        {names.length > 2
-          ? '组合矩阵画前两个属性，其余属性用上方筛选；点空格会复制当前变体并带上筛选值。'
-          : '添加属性后，点空组合格可复制当前变体并生成新组合；切换仍只在同一变体集内生效。'}
-      </p>
+      <p className="ins-note">点空格复制当前变体并生成新组合。</p>
     </section>
   );
 }
@@ -4870,7 +4857,7 @@ function InstanceOverrideSection({ node }: { node: SceneNode }) {
           </button>
         )}
       </div>
-      <div className="instance-override-hint">改文字、填充、尺寸只记在当前实例，同步主组件不会丢；重置后回到主组件内容。</div>
+      <div className="instance-override-hint">只改当前实例，重置回主组件。</div>
     </section>
   );
 }
@@ -5014,7 +5001,7 @@ function ComponentSection({ node }: { node: SceneNode }) {
             <span>新增变体</span>
           </button>
         </div>
-        <p className="ins-note">新增变体会复制当前变体内容；实例在变体集外侧生成。</p>
+        
       </section>
     );
   }
@@ -5027,7 +5014,7 @@ function ComponentSection({ node }: { node: SceneNode }) {
           <IconComponent size={15} />
           <span>创建组件</span>
         </button>
-        <p className="ins-note">把选中画板变成主组件；多选两个以上主组件可在选区面板合并为变体集。</p>
+        
       </section>
     );
   }
@@ -5082,7 +5069,7 @@ function ComponentSection({ node }: { node: SceneNode }) {
         <button type="button" className="link-btn component-master-link" disabled={!master} onClick={() => editor.selectComponentMaster()}>
           选中主组件
         </button>
-        <p className="ins-note">切换变体会保留实例位置，采用目标变体的尺寸与内容；替换组件同样保留位置，同路径同类型同名的覆盖继续沿用。</p>
+        <p className="ins-note">切换变体或替换组件保留位置与同名覆盖。</p>
       </section>
     );
   }
@@ -5223,7 +5210,7 @@ function ComponentSection({ node }: { node: SceneNode }) {
                   )}
                 </div>
               ))}
-              <p className="ins-note">回滚会把组件内容还原到该版本，并记成一个新版本；最多保留 8 条。</p>
+              <p className="ins-note">回滚记为新版本，最多保留 8 条。</p>
             </div>
           ) : null}
         </>
@@ -5238,7 +5225,7 @@ function ComponentSection({ node }: { node: SceneNode }) {
           <span>同步全部</span>
         </button>
       </div>
-      <p className="ins-note">新实例放在主组件下方；改主组件后选中实例点“同步主组件”，或在这里一次同步全部。</p>
+      <p className="ins-note">改主组件后同步实例。</p>
     </section>
   );
 }
@@ -5357,7 +5344,7 @@ function VariableModeOverrides({ node }: { node: SceneNode }) {
           />
         );
       })}
-      <p className="ins-note">子层继承最近的画板、分组或实例覆盖；全局切换模式不会改动已覆盖的层。</p>
+      <p className="ins-note">子层继承最近容器；已覆盖层不被全局模式改动。</p>
     </section>
   );
 }
@@ -5403,9 +5390,9 @@ function FrameInspector({ node }: { node: SceneNode }) {
               })
             }
           />
-          <p className="ins-note">状态徽标只显示在画布右上角，用于交接标记，不会进入导出文件。</p>
+          <p className="ins-note">徽标只用于交接，不进入导出。</p>
           <LinkField node={node} disabled={node.locked} label="Issue 链接" placeholder="https://github.com/…/issues/1" />
-          <p className="ins-note">Issue 链接只存在工程里，点「打开」用系统浏览器查看。</p>
+          <p className="ins-note">链接只保存在工程里。</p>
         </section>
       </TabPane>
 
@@ -5488,7 +5475,7 @@ function SliceInspector({ node }: { node: SceneNode }) {
           <h3 className="ins-title">导出区域</h3>
           <Row label="尺寸" value={`${Math.round(node.w)} × ${Math.round(node.h)}`} />
           <Row label="格式" value="PNG · JPG · SVG" />
-          <p className="ins-note">选中切片后点顶部“导出”，只输出这个矩形里的画面。画布上的虚线只是编辑标记，不会进入导出文件。</p>
+          <p className="ins-note">只导出切片矩形内的画面；虚线标记不进入导出。</p>
         </section>
 
         <div className="ins-hint">{node.locked ? '切片已锁定，属性编辑已停用' : 'K 切片工具 · 选中后从导出弹窗输出'}</div>
@@ -5728,7 +5715,7 @@ function ShapeInspector({ node }: { node: SceneNode }) {
               </button>
             ))}
           </div>
-          <p className="boolean-group-hint">展开图层可编辑子形状；切换运算会即时重算。拍平后变成单条矢量路径。</p>
+          <p className="boolean-group-hint">展开图层编辑子形状；拍平后变单条路径。</p>
         </section>
       )}
 
@@ -5791,7 +5778,7 @@ function ShapeInspector({ node }: { node: SceneNode }) {
               onCommit={(value) => editor.applyPatch(node.id, { arcRatio: value / 100 })}
             />
           </div>
-          <p className="ins-note">起始 0° 在三点钟方向，顺时针为正；扫过 360° 且内径 0 为完整椭圆。</p>
+          <p className="ins-note">0° 在三点钟方向，顺时针为正。</p>
         </section>
       )}
 
@@ -5839,7 +5826,7 @@ function ShapeInspector({ node }: { node: SceneNode }) {
           <h3 className="ins-title">{node.name.startsWith('铅笔') ? '铅笔路径' : '钢笔路径'}</h3>
           {penContours.length === 0 ? (
             <>
-              <p className="ins-note">当前是只有 pathData 的导入路径，还没有可拖动锚点。转换后可继续改形、铺路径文字和加分支。</p>
+              <p className="ins-note">导入路径没有可拖锚点，转换后可编辑。</p>
               <button
                 type="button"
                 className="wide-action is-add"
@@ -5909,7 +5896,7 @@ function ShapeInspector({ node }: { node: SceneNode }) {
                   </div>
                 ))}
               </div>
-              <p className="ins-note">拖动锚点与手柄可改形；双击锚点切角/平滑；点线段加点，选中锚点 Delete 删除；Ctrl+Delete 删除整条轮廓；Alt + 点锚点起分支，Alt + 点空白追加轮廓。</p>
+              <p className="ins-note">拖锚点或手柄改形；双击锚点切角；Alt 点锚点起分支。</p>
               <h3 className="ins-title">路径文字</h3>
               <LineField
                 label="文字"
@@ -6063,7 +6050,7 @@ function ShapeInspector({ node }: { node: SceneNode }) {
           </div>
           {missingFamily ? (
             <p className="font-missing" role="status">
-              本机没有「{primaryFamily(node.fontFamily)}」，画布已回退到系统字体；在字体列表底部可以整篇换掉。
+              缺少「{primaryFamily(node.fontFamily)}」，已回退系统字体。
             </p>
           ) : null}
           <div className="field-grid text-meta is-triple">
@@ -6338,7 +6325,6 @@ function ShapeInspector({ node }: { node: SceneNode }) {
         <FillEditor
           node={node}
           fallbackColor={isText ? '#221C00' : node.type === 'section' ? '#FFFFFF' : '#D9D9D9'}
-          note={node.type === 'section' && !node.fills[0] ? '区块默认透明；选择颜色后会写入填充。' : undefined}
         />
         {(node.type === 'rect' || node.type === 'ellipse' || node.type === 'path' || node.type === 'boolean') && <ImageFillEditor node={node} />}
       </section>
@@ -6686,7 +6672,7 @@ function ShapeInspector({ node }: { node: SceneNode }) {
 
         <MaskEditor node={node} />
 
-        <div className="ins-hint">{node.locked ? '节点已锁定，属性编辑已停用' : '拖动移动 · 角点缩放 · Delete 删除'}</div>
+        {node.locked ? <div className="ins-hint">节点已锁定，属性编辑已停用</div> : null}
       </TabPane>
     </>
   );
@@ -6824,7 +6810,7 @@ function ImageInspector({ node }: { node: SceneNode }) {
             }}
           />
         </div>
-        {cropping ? <p className="ins-note">画布拖动裁剪框移动，拖四角收放；Esc 退出，操作可撤销。</p> : null}
+        {cropping ? <p className="ins-note">拖四角收放，Esc 退出。</p> : null}
         {error ? <p className="ins-note">{error}</p> : null}
       </section>
 
@@ -6858,13 +6844,11 @@ function ImageInspector({ node }: { node: SceneNode }) {
         <CornerRadiusEditor node={node} title="外观" />
       </section>
 
-      <div className="ins-hint">
-        {node.locked
-          ? '图片已锁定，属性编辑已停用'
-          : cropping
-            ? '拖动裁剪框移动 · 拖四角收放 · Esc 退出'
-            : '拖动移动 · 角点缩放 · 圆角会裁切图片'}
-      </div>
+      {node.locked || cropping ? (
+        <div className="ins-hint">
+          {node.locked ? '图片已锁定，属性编辑已停用' : '拖四角收放 · Esc 退出'}
+        </div>
+      ) : null}
       </TabPane>
     </>
   );
@@ -7158,7 +7142,7 @@ function MultiInspector({ ids }: { ids: string[] }) {
             onCommit={(value) => applyCommon('圆角', { cornerRadius: value, cornerRadii: undefined }, cornerTargets.map((node) => node.id))}
           />
         </div>
-        <p className="ins-note">X/Y 平移整个选区；W/H、旋转、透明、圆角按每个图层分别写入，整批一步撤销。</p>
+        <p className="ins-note">整批一步撤销。</p>
       </section>
 
       <section className="ins-section">
@@ -7241,7 +7225,7 @@ function MultiInspector({ ids }: { ids: string[] }) {
             垂直
           </button>
         </div>
-        <p className="ins-note">对齐按选区外接框计算；等间距至少 3 个图层，指定间距从最左 / 最上图层起排。</p>
+        <p className="ins-note">等间距至少 3 个图层。</p>
       </section>
 
       <section className="ins-section">
@@ -7270,10 +7254,10 @@ function MultiInspector({ ids }: { ids: string[] }) {
               <IconComponent size={15} />
               <span>合并为变体集</span>
             </button>
-            <p className="ins-note">两个以上主组件会收进同一画板，首个作为默认变体。</p>
+            <p className="ins-note"></p>
           </section>
         ) : (
-          <p className="ins-note">选中两个以上主组件时，可以在这里合并为变体集。</p>
+          <p className="ins-note"></p>
         )}
       </TabPane>
 
@@ -7281,9 +7265,7 @@ function MultiInspector({ ids }: { ids: string[] }) {
         <SelectionColorsSection ids={ids} />
       </TabPane>
 
-      <TabPane tab="design">
-        <div className="ins-hint">Shift 点击追加或取消 · 拖动一起移动 · Esc 取消选择</div>
-      </TabPane>
+      <TabPane tab="design">{null}</TabPane>
     </>
   );
 }
@@ -7350,7 +7332,7 @@ function GroupInspector({ node }: { node: SceneNode }) {
           </button>
         </section>
 
-        <div className="ins-hint">{node.locked ? '分组已锁定，属性编辑已停用' : '拖动分组会一起移动子图层'}</div>
+        {node.locked ? <div className="ins-hint">分组已锁定，属性编辑已停用</div> : null}
       </TabPane>
 
       <TabPane tab="prototype">
@@ -7402,11 +7384,6 @@ function PageInspector() {
           <span className="page-bg-swatch" style={{ background: page.background }} />
           <span className="ins-row-value">{page.background}</span>
         </div>
-      </section>
-
-      <section className="ins-section">
-        <h3 className="ins-title">提示</h3>
-        <p className="ins-note">在画布上点选画板，或在上面的图层里选择，可编辑位置、尺寸、圆角、透明度与填充。</p>
       </section>
       </TabPane>
 
@@ -7654,7 +7631,7 @@ function InspectPanel({ node }: { node: SceneNode }) {
         ))}
       </div>
       {css && <pre className="inspect-css-code">{css}</pre>}
-      <p className="ins-note">只读模式不改文档；点任一行复制该条属性，或复制整段 CSS。</p>
+      <p className="ins-note">只读，点行复制。</p>
     </section>
   );
 }

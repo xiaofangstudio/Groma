@@ -16,7 +16,7 @@ export function NudgeDialog({ onClose }: { onClose: () => void }) {
     <FloatingWindow
       storageKey="groma.window.nudge"
       title="微调步长"
-      subtitle="方向键按小步移动，Shift + 方向键按大步移动。"
+      subtitle="方向键 · 小步；Shift 方向键 · 大步"
       onClose={onClose}
       defaultSize={{ w: 436, h: 186 }}
       minSize={{ w: 360, h: 168 }}

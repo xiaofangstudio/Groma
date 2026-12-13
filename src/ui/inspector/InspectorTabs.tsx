@@ -28,11 +28,11 @@ export const INSPECTOR_TABS: readonly InspectorTabMeta[] = [
 
 const TAB_EMPTY: Record<InspectorTab, string> = {
   design: '当前选择没有可编辑属性。',
-  component: '这个图层还不是主组件或实例。选中主组件、实例或变体集后，这里可以编辑组件属性、变体和实例覆盖。',
-  prototype: '还没有原型交互。选中画板或图层后，添加第一个跳转、浮层、滚动或转场。',
-  styles: '还没有可用的样式。先在图层上设置填充、描边或效果，再存为命名样式。',
-  variables: '工程里还没有变量集合。先在变量管理中新建集合，再回到这里绑定颜色、数值或文本。',
-  deliver: '当前没有可交付的检查项。选中图层后，这里会显示 CSS、标注、响应式和约束。',
+  component: '选中主组件、实例或变体集后可编辑。',
+  prototype: '选中画板或图层后添加交互。',
+  styles: '设置填充、描边或效果后可存为样式。',
+  variables: '先在变量管理中新建集合。',
+  deliver: '选中图层后显示 CSS、标注、响应式与约束。',
 };
 
 const InspectorTabContext = createContext<InspectorTab>('design');

@@ -4258,7 +4258,7 @@ export function CanvasView() {
             </>
           ) : (
             <>
-              <div className="canvas-context-empty">右键画布可打开 Groma 菜单；先选中图层再操作。</div>
+              <div className="canvas-context-empty">先选中图层</div>
               <button type="button" className="canvas-context-item" onClick={() => { setContextMenu(null); editor.selectAll(); }}>
                 <span>全选当前页</span><kbd>Ctrl+A</kbd>
               </button>
@@ -4743,7 +4743,6 @@ export function CanvasView() {
               <span>{item.label}</span>
             </button>
           ))}
-          <span className="boolean-bar-note">{selectedBoolean ? '展开可编辑子形状' : '合成 1 个布尔组'}</span>
         </div>
       )}
       <Minimap viewW={Math.max(0, viewSize.w - RULER)} viewH={Math.max(0, viewSize.h - RULER)} />

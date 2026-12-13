@@ -384,7 +384,7 @@ export function ColorPopover({ anchor, color, opacity, onPreview, onCommit, onOp
       )}
       <div className="color-recent" aria-label="最近使用颜色">
         {recent.length === 0 ? (
-          <span className="color-recent-empty">用过的颜色会存这里</span>
+          <span className="color-recent-empty">暂无最近颜色</span>
         ) : (
           recent.map((item) => (
             <button

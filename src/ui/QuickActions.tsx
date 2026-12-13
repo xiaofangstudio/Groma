@@ -557,7 +557,6 @@ export function QuickActions({ onClose, selectedIds }: { onClose: () => void; se
           <span><b>↑↓</b> 选择</span>
           <span><b>Enter</b> 执行</span>
           <span><b>Esc</b> 关闭</span>
-          <span className="quick-actions-brand">Figma 式快速操作</span>
         </div>
       </div>
     </div>

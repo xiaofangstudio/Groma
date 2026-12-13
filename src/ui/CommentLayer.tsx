@@ -277,7 +277,6 @@ export function CommentLayer({ viewport, width, height }: CommentLayerProps) {
                 <div className="comment-empty">
                   <span className="comment-empty-mark"><IconComment size={18} /></span>
                   <strong>还没有评论</strong>
-                  <p>选中图层后点「在画布上添加评论」，可把讨论钉在具体位置。</p>
                 </div>
               ) : ordered.map((comment) => (
                 <button

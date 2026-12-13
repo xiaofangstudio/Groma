@@ -150,7 +150,7 @@ export function ResponsivePreview({ frameId, onClose }: Props) {
         <header className="responsive-head">
           <div>
             <h2>响应式预览</h2>
-            <p>同一画板按 390 × 844、768 × 1024、1024 × 768、当前宽高和自定义尺寸重排；宽度和高度上的约束、自动布局都会生效，只读，不改原稿。</p>
+            <p>按预设与自定义尺寸重排，只读，不改原稿。</p>
           </div>
           <button type="button" className="responsive-close" onClick={onClose} aria-label="关闭响应式预览">
             <IconClose size={15} />
@@ -228,7 +228,7 @@ export function ResponsivePreview({ frameId, onClose }: Props) {
           </div>
         )}
         <footer className="responsive-foot">
-          <span>预览图只在内存里生成，关闭即丢弃；自定义尺寸会按画板记住 · 复制 PNG 按 1× 原尺寸</span>
+          <span>预览不入库 · 复制 PNG 为 1×</span>
           <span>Esc 关闭</span>
         </footer>
       </div>

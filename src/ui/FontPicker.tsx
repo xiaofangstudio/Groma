@@ -172,7 +172,7 @@ export function FontPicker({ value, disabled, onPick }: FontPickerProps) {
                 onClick={() => commit(custom)}
               >
                 <span className="font-row-name">使用「{custom}」</span>
-                <span className="font-row-note">本机没装时会回退到系统字体</span>
+                <span className="font-row-note">缺失回退系统字体</span>
               </button>
             ) : null}
             {rows.length === 0 && !custom ? <div className="font-empty">没有匹配的字体</div> : null}

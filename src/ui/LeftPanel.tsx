@@ -1446,11 +1446,11 @@ export function LeftPanel() {
           <div className="page-search-results" role="listbox" aria-label="搜索结果">
             {queryActive && allTextHits.length > 0 && (
               <div className="page-search-hint page-search-text-hint">
-                文本内容命中 {allTextHits.length} 处 · 用下方按钮批量替换
+                文本命中 {allTextHits.length} 处
               </div>
             )}
             {!queryActive ? (
-              <div className="page-search-hint">输入图层名称或标注，跨页面查找</div>
+              <div className="page-search-hint">输入名称或标注</div>
             ) : searchResults.length === 0 ? (
               <div className="page-search-hint">没有匹配的图层或标注</div>
             ) : (

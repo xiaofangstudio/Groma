@@ -56,7 +56,7 @@ export function FontsDialog({ onClose }: { onClose: () => void }) {
     >
       <div className="fonts-body">
         <p className="fonts-hint">
-          画布用系统字体渲染。字体缺失时下列行会标红，可填一个本机字体名（如 Segoe UI / Microsoft YaHei）后替换。
+          缺失字体标红，可填本机字体名替换。
         </p>
         <div className="fonts-list">
           {rows.map((row) => (

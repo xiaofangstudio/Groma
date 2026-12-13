@@ -344,9 +344,7 @@ export function VersionHistory({ onClose }: { onClose: () => void }) {
           <div className="version-action-note">
             {confirming ? (
               <span className="version-warn">恢复会用这个版本替换当前场景；恢复前的状态会先留一份版本。</span>
-            ) : (
-              <span>预览是只读的，不会改动当前工程。</span>
-            )}
+            ) : null}
           </div>
           <div className="version-action-buttons">
             {confirming ? (

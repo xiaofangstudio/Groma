@@ -546,7 +546,7 @@ export function ExportDialog({ onClose, onDone }: Props) {
                 ))}
               </div>
               <div className="export-note">
-                矢量边框，屏幕中间透出画板；{format === 'html' ? '网页里还能一键切「无边框 / 全屏」' : '位图按屏幕洞居中裁切'}
+                矢量边框，屏幕透明；{format === 'html' ? '可切全屏' : '按屏幕洞裁切'}
               </div>
             </div>
           )}
@@ -674,7 +674,7 @@ export function ExportDialog({ onClose, onDone }: Props) {
             <label className="export-toggle">
               <span className="export-toggle-copy">
                 <strong>打包为 ZIP</strong>
-                <em>一次下载全部文件，附 预览.html，解压即可核对</em>
+                <em>含 预览.html</em>
               </span>
               <span className="export-toggle-control">
                 <input

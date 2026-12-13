@@ -135,7 +135,7 @@ export function BatchRenameDialog({ onClose }: { onClose: () => void }) {
         <div className="batch-rename-preview">
           <div className="batch-rename-preview-head">预览</div>
           {plan.length === 0 ? (
-            <div className="batch-rename-empty">先选中要重命的图层</div>
+            <div className="batch-rename-empty">未选中图层</div>
           ) : (
             plan.slice(0, 6).map((item, index) => (
               <div key={`${item.from}-${index}`} className="batch-rename-line">

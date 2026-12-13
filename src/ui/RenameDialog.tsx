@@ -56,7 +56,7 @@ export function RenameDialog({ onClose }: { onClose: () => void }) {
               </div>
             ))}
             {preview.length > 7 && <div className="rename-preview-more">…还有 {preview.length - 7} 个</div>}
-            {preview.length === 0 && <div className="rename-preview-more">先选中要改名的图层。</div>}
+            {preview.length === 0 && <div className="rename-preview-more">未选中图层</div>}
           </div>
 
           <label className="rename-input">
