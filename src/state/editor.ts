@@ -47,6 +47,7 @@ import { countOccurrences, findText as findTextInDoc, replaceText as replaceText
 import { hasImageAdjust, imageAdjustOf, uniqueImagePresetName, type ImageAdjust } from '../core/imageAdjust';
 import { activeModeId, canAliasVariable, canBindVariable, defaultValueForType, effectiveVariableModes, materializeNodeVariables, materializeVariables, stripVariableModes, stripVariableRefs, variableById, type VariableProp } from '../core/variables';
 import { applyVariableImport, type VariableImport, type VariableImportResult } from '../core/variablePort';
+import { stripForeignRefs } from './crossProject';
 
 export type Tool = 'move' | 'hand' | 'scale' | 'eyedropper' | 'frame' | 'section' | 'rect' | 'ellipse' | 'text' | 'line' | 'arrow' | 'polygon' | 'star' | 'slice' | 'pen' | 'pencil';
 export type PrototypeMode = 'present' | 'inline';
@@ -3009,7 +3010,8 @@ export const editor = {
   /** 粘贴应用内剪贴板；同工程同一页尽量落回原父级，跨页或父级已删除则落到当前页根。 */
   pasteClipboard(inPlace = false) {
     const clip = nodeClipboard;
-    if (!clip || clip.items.length === 0 || clip.projectId !== state.projectId) return false;
+    if (!clip || clip.items.length === 0) return false;
+    const crossProject = clip.projectId !== state.projectId;
     const offset = inPlace ? 0 : 12 * (pasteSeq + 1);
     let created: string[] = [];
     set((s) => {
@@ -3032,7 +3034,7 @@ export const editor = {
           const cloneId = idMap.get(oldId) as string;
           const isRoot = oldId === entry.rootId;
           clones[cloneId] = {
-            ...oldNode,
+            ...(crossProject ? stripForeignRefs(oldNode) : oldNode),
             id: cloneId,
             parentId: isRoot ? preferredParentId : (idMap.get(oldNode.parentId ?? '') ?? preferredParentId),
             children: oldNode.children.map((childId) => idMap.get(childId)).filter((x): x is string => Boolean(x)),
@@ -3059,7 +3061,16 @@ export const editor = {
       const past = [...s.past, { kind: 'addBatch', items } as HistoryEntry].slice(-200);
       return { ...withSelection(s, roots), doc: next, past, future: [] };
     });
-    if (created.length > 0) pasteSeq += 1;
+    if (created.length > 0) {
+      pasteSeq += 1;
+      if (crossProject) {
+        window.dispatchEvent(
+          new CustomEvent('groma:toast', {
+            detail: `已从其他工程粘贴 ${created.length} 个图层；图片、样式与组件引用已断开`,
+          }),
+        );
+      }
+    }
     return created.length > 0;
   },
 
@@ -3425,7 +3436,8 @@ export const editor = {
   /** Ctrl+Shift+R：用剪贴板内容替换所选对象，保留原位置并继承原约束。 */
   pasteToReplace() {
     const clip = nodeClipboard;
-    if (!clip || clip.items.length === 0 || clip.projectId !== state.projectId) return false;
+    if (!clip || clip.items.length === 0) return false;
+    const crossProject = clip.projectId !== state.projectId;
     let created: string[] = [];
     set((s) => {
       const targets = topLevelSelection(s.doc, s.selectedIds)
@@ -3464,7 +3476,7 @@ export const editor = {
           const cloneId = idMap.get(oldId) as string;
           const isRoot = oldId === entry.rootId;
           clones[cloneId] = {
-            ...oldNode,
+            ...(crossProject ? stripForeignRefs(oldNode) : oldNode),
             id: cloneId,
             parentId: isRoot ? target.parent.id : (idMap.get(oldNode.parentId ?? '') ?? target.parent.id),
             children: oldNode.children.map((childId) => idMap.get(childId)).filter((x): x is string => Boolean(x)),

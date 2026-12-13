@@ -2286,15 +2286,17 @@ function strokeSelectionOutline(
   w: number,
   h: number,
   alpha = 1,
+  hair = 1,
 ) {
   ctx.save();
   ctx.setLineDash([]);
-  // 亮底上 1px 主色最容易糊，用 2px 半透明描边做隔离，再压 1px 主色，接近 Figma 的细选线。
+  // 亮底上 1px 主色最容易糊，用 2 设备像素半透明描边做隔离，再压 1 设备像素主色。
+  // hair 为 1/dpr，保证 1.5x / 2x 屏上仍是清晰的整设备像素。
   ctx.strokeStyle = 'rgba(255, 252, 242, 0.62)';
-  ctx.lineWidth = 2;
+  ctx.lineWidth = hair * 2;
   ctx.strokeRect(x, y, w, h);
   ctx.strokeStyle = `rgba(242, 183, 5, ${alpha})`;
-  ctx.lineWidth = 1;
+  ctx.lineWidth = hair;
   ctx.strokeRect(x, y, w, h);
   ctx.restore();
 }
@@ -2505,6 +2507,8 @@ function drawMeasureOverlay(
 interface SelectionLayerOptions {
   pixelGrid?: boolean;
   measure?: { fromId: string; toId: string };
+  /** 设备像素比：选中框按 1/dpr 描边，1.5x 屏上不会糊成两像素。 */
+  dpr?: number;
 }
 
 function drawSelection(
@@ -2516,6 +2520,7 @@ function drawSelection(
 ) {
   const nodes = selectedIds.map((id) => doc.nodes[id]).filter((node): node is SceneNode => Boolean(node && node.type !== 'page'));
   if (nodes.length === 0) return;
+  const hair = 1 / Math.max(1, options?.dpr ?? 1);
 
   ctx.save();
   ctx.setLineDash([]);
@@ -2524,18 +2529,19 @@ function drawSelection(
     const pivot = rotationPivot(node);
     const cx = (r.x + r.w * pivot.x) * v.scale + v.x;
     const cy = (r.y + r.h * pivot.y) * v.scale + v.y;
-    const w = r.w * v.scale + 1;
-    const h = r.h * v.scale + 1;
+    const w = r.w * v.scale + hair;
+    const h = r.h * v.scale + hair;
     ctx.save();
     ctx.translate(cx, cy);
     if (node.rotation) ctx.rotate((node.rotation * Math.PI) / 180);
     strokeSelectionOutline(
       ctx,
-      -r.w * pivot.x * v.scale - 0.5,
-      -r.h * pivot.y * v.scale - 0.5,
+      -r.w * pivot.x * v.scale - hair / 2,
+      -r.h * pivot.y * v.scale - hair / 2,
       w,
       h,
       nodes.length > 1 ? 0.86 : 1,
+      hair,
     );
     ctx.restore();
   }
@@ -2701,7 +2707,7 @@ export function drawSelectionLayer(
   ctx.clip();
   ctx.translate(RULER, RULER);
   if (options?.pixelGrid) drawPixelGrid(ctx, v, Math.max(0, w - RULER), Math.max(0, h - RULER));
-  drawSelection(ctx, doc, selectedIds, v, options);
+  drawSelection(ctx, doc, selectedIds, v, { ...options, dpr });
   ctx.restore();
 }
 

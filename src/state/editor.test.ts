@@ -1752,4 +1752,24 @@ describe('文本实时编辑', () => {
     editor.redo();
     expect(getState().doc.nodes[id].text).toBe('原文改一版，再加一句更长的内容。');
   });
+
+  it('删除样式与变量都能一步撤销', () => {
+    const frameId = getState().doc.nodes[rootId()].children[0];
+    const source = editor.addNode({ type: 'rect', parentId: frameId, x: 0, y: 0, w: 80, h: 40 });
+    const styleId = editor.createStyle('fill', source);
+    expect(styleId).toBeTruthy();
+    expect(editor.deleteStyle(styleId!)).toBe(true);
+    expect(getState().doc.styles?.[styleId!]).toBeUndefined();
+    editor.undo();
+    expect(getState().doc.styles?.[styleId!]).toBeTruthy();
+
+    const collectionId = editor.createVariableCollection('主题');
+    const variableId = editor.addVariable(collectionId, '主色', 'color');
+    expect(variableId).toBeTruthy();
+    expect(getState().doc.variables?.[collectionId].variables[variableId!]).toBeTruthy();
+    expect(editor.deleteVariable(collectionId, variableId!)).toBe(true);
+    expect(getState().doc.variables?.[collectionId].variables[variableId!]).toBeUndefined();
+    editor.undo();
+    expect(getState().doc.variables?.[collectionId].variables[variableId!]).toBeTruthy();
+  });
 });
