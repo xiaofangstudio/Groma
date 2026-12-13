@@ -6995,6 +6995,47 @@ button.status-save:hover {
   color: var(--ink-muted);
 }
 
+.about-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 24px 26px;
+  overflow: hidden;
+}
+
+.about-log-btn {
+  align-self: flex-start;
+  margin-top: 12px;
+  padding: 5px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  background: var(--bg-app);
+  color: var(--ink);
+  font-size: var(--fs-11);
+  cursor: pointer;
+}
+
+.about-log-btn:hover {
+  border-color: var(--brand);
+}
+
+.about-log {
+  flex: 1 1 auto;
+  min-height: 90px;
+  max-height: none;
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--bg-canvas, #F4F1EA);
+  color: var(--ink-muted);
+  font-size: var(--fs-11);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
 .about-facts dd {
   margin: 0;
   color: var(--ink-body);
@@ -11631,4 +11672,47 @@ select:focus-visible {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.export-name-input {
+  width: 100%;
+  min-height: 30px;
+  padding: 5px 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  background: var(--bg-app);
+  color: var(--ink);
+  font-size: var(--fs-12);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+}
+
+.export-name-input:focus-visible {
+  border-color: var(--brand);
+  outline: none;
+}
+
+.export-name-input:disabled {
+  opacity: 0.6;
+}
+.canvas-drop-ghost {
+  position: fixed;
+  z-index: 60;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 11px;
+  border: 1px solid var(--brand);
+  border-radius: 999px;
+  background: var(--bg-panel);
+  box-shadow: 0 6px 18px rgba(34, 28, 0, 0.16);
+  color: var(--ink);
+  font-size: var(--fs-11);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.canvas-drop-ghost-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--brand);
 }

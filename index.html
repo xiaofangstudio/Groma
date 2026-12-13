@@ -7,7 +7,20 @@
     <title>Groma</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- React 接管前先给一个有品牌的骨架，避免首屏白闪；挂载后整块被替换。 -->
+      <div
+        style="position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#FAF8F3;font-family:system-ui,-apple-system,'Segoe UI',sans-serif;color:#7A7361"
+      >
+        <img src="/groma-icon.png" alt="" width="56" height="56" style="border-radius:14px" />
+        <div style="font-size:13px;letter-spacing:0.02em">正在唤醒 Groma…</div>
+      </div>
+    </div>
+    <noscript>
+      <div style="padding:32px;font-family:system-ui,sans-serif;color:#221C00">
+        Groma 需要启用 JavaScript 才能启动。请在系统设置里允许 WebView2 运行脚本后重开。
+      </div>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

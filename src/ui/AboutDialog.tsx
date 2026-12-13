@@ -1,4 +1,5 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import changelog from '../../docs/更新日志.md?raw';
 import { FloatingWindow } from './FloatingWindow';
 
 interface Props {
@@ -6,6 +7,7 @@ interface Props {
 }
 
 export function AboutDialog({ onClose }: Props) {
+  const [showLog, setShowLog] = useState(false);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -16,12 +18,12 @@ export function AboutDialog({ onClose }: Props) {
 
   return (
     <FloatingWindow
-      storageKey="groma.window.about"
+      storageKey="groma.window.about.v2"
       title="关于 Groma"
       subtitle="版本 0.1.0 · 小方工作室"
       onClose={onClose}
-      defaultSize={{ w: 392, h: 300 }}
-      minSize={{ w: 320, h: 260 }}
+      defaultSize={{ w: 460, h: 480 }}
+      minSize={{ w: 360, h: 320 }}
       cascade={6}
     >
       <div className="modal-card about-card" aria-label="关于 Groma">
@@ -35,6 +37,14 @@ export function AboutDialog({ onClose }: Props) {
           <div><dt>工程格式</dt><dd>.groma 目录工程</dd></div>
           <div><dt>开源许可</dt><dd>MIT</dd></div>
         </dl>
+        <button type="button" className="about-log-btn" aria-expanded={showLog} onClick={() => setShowLog((value) => !value)}>
+          {showLog ? '收起更新日志' : '查看更新日志'}
+        </button>
+        {showLog ? (
+          <pre className="about-log" aria-label="更新日志">
+            {changelog}
+          </pre>
+        ) : null}
       </div>
     </FloatingWindow>
   );

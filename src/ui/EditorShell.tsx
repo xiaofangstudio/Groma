@@ -41,6 +41,8 @@ export function EditorShell() {
   const [batchRenameOpen, setBatchRenameOpen] = useState(false);
   const [dropActive, setDropActive] = useState(false);
   const [dropBusy, setDropBusy] = useState(false);
+  const [dropGhost, setDropGhost] = useState<{ x: number; y: number } | null>(null);
+  const dropSupported = useRef(false);
   const { widths: panelWidths, enable: enablePanelWidths, apply: setPanelWidth, reset: resetPanelWidth } = usePanelWidths();
   const [panelsHidden, setPanelsHidden] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -182,6 +184,7 @@ export function EditorShell() {
       const detail = (event as CustomEvent<{ paths?: string[]; x?: number; y?: number }>).detail;
       if (!detail || !Array.isArray(detail.paths)) return;
       setDropActive(false);
+      setDropGhost(null);
       placeImages(detail.paths, Number(detail.x ?? 0), Number(detail.y ?? 0));
     };
     window.addEventListener('groma:drop-files', onDropFiles);
@@ -197,9 +200,21 @@ export function EditorShell() {
               (dropImagePaths(payload.paths).length > 0 ||
                 dropSvgPaths(payload.paths).length > 0 ||
                 dropTextPaths(payload.paths).length > 0);
-            setDropActive(supported);
+            if (payload.type === 'enter') {
+              dropSupported.current = supported;
+              setDropActive(supported);
+            } else {
+              setDropActive(dropSupported.current);
+            }
+            const at = {
+              x: payload.position.x / (window.devicePixelRatio || 1),
+              y: payload.position.y / (window.devicePixelRatio || 1),
+            };
+            setDropGhost(dropSupported.current ? at : null);
             return;
           }
+          dropSupported.current = false;
+          setDropGhost(null);
           if (payload.type === 'leave') {
             setDropActive(false);
             return;
@@ -545,6 +560,16 @@ export function EditorShell() {
         />
         <main className="canvas-area">
           <CanvasView />
+          {dropGhost ? (
+            <div
+              className="canvas-drop-ghost"
+              style={{ left: dropGhost.x + 16, top: dropGhost.y + 14 }}
+              aria-hidden="true"
+            >
+              <span className="canvas-drop-ghost-dot" />
+              {dropBusy ? '正在导入…' : '松开导入'}
+            </div>
+          ) : null}
           {dropActive ? (
             <div className="canvas-drop-hint" aria-live="polite">
               <span className="canvas-drop-card">{dropBusy ? '正在导入…' : '松开导入图片 / SVG / 文本'}</span>

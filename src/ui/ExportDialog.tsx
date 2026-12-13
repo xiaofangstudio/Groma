@@ -6,6 +6,7 @@ import { renderFrameJpg, renderFramePng, renderFrameWebp, renderNodeJpg, renderN
 import { renderFrameSvg, renderNodeSvg, renderSliceSvg } from '../render/svg';
 import { renderFrameHtml, renderNodeHtml } from '../render/html';
 import { renderNodePdf } from '../render/pdf';
+import { applyNameTemplate, uniqueName } from '../io/exportName';
 import {
   deviceFrames,
   framePreviewSvg,
@@ -115,6 +116,7 @@ interface ExportPrefs {
   transparent?: boolean;
   quality?: number;
   device?: DeviceFrameId;
+  naming?: string;
 }
 
 function readExportPrefs(): ExportPrefs {
@@ -142,6 +144,7 @@ export function ExportDialog({ onClose, onDone }: Props) {
   const [quality, setQuality] = useState(prefs.quality ?? 82);
   const [zip, setZip] = useState(false);
   const [device, setDevice] = useState<DeviceFrameId>(prefs.device ?? 'none');
+  const [naming, setNaming] = useState(prefs.naming ?? '');
   const [busy, setBusy] = useState(false);
   const cancelRef = useRef(false);
   const [progress, setProgress] = useState<{ done: number; total: number; name: string } | null>(null);
@@ -151,11 +154,11 @@ export function ExportDialog({ onClose, onDone }: Props) {
 
   useEffect(() => {
     try {
-      localStorage.setItem(EXPORT_PREFS_KEY, JSON.stringify({ format, scope, scale, transparent, quality, device }));
+      localStorage.setItem(EXPORT_PREFS_KEY, JSON.stringify({ format, scope, scale, transparent, quality, device, naming }));
     } catch {
       /* 存不下就按默认值走 */
     }
-  }, [format, scope, scale, transparent, quality, device]);
+  }, [format, scope, scale, transparent, quality, device, naming]);
 
   useEffect(() => {
     if (format === 'jpg' || format === 'pdf') setTransparent(false);
@@ -339,6 +342,22 @@ export function ExportDialog({ onClose, onDone }: Props) {
           });
         }
       }
+      const usedNames = new Set<string>();
+      for (let index = 0; index < entries.length; index += 1) {
+        if (naming.trim()) {
+          const target = targets[index];
+          if (target) {
+            entries[index].name = applyNameTemplate(naming, {
+              name: target.node.name,
+              page: target.pageName,
+              scale: outputScale,
+              format: entries[index].extension,
+              index: index + 1,
+            });
+          }
+        }
+        entries[index].name = uniqueName(entries[index].name, usedNames);
+      }
       if (zip && entries.length > 1) {
         const title = scope === 'document' ? '全部页面' : page.name;
         const preview = buildPreviewHtml(entries, title);
@@ -377,6 +396,7 @@ export function ExportDialog({ onClose, onDone }: Props) {
     setQuality(82);
     setZip(false);
     setDevice('none');
+    setNaming('');
   };
 
   return (
@@ -504,6 +524,27 @@ export function ExportDialog({ onClose, onDone }: Props) {
               </div>
             </div>
           )}
+
+          <div className="export-section">
+            <div className="export-label export-label-row">
+              <span>文件名</span>
+              {naming && (
+                <button className="export-label-action" type="button" onClick={() => setNaming('')} disabled={busy}>
+                  恢复自动
+                </button>
+              )}
+            </div>
+            <input
+              className="export-name-input"
+              aria-label="导出文件名模板"
+              value={naming}
+              placeholder={single ? `${single.name}@${outputScale}x` : '默认按图层名命名'}
+              onChange={(e) => setNaming(e.target.value)}
+              disabled={busy}
+              spellCheck={false}
+            />
+            <div className="export-note">可用 {'{name} {page} {scale} {format} {index}'}；留空按图层名自动命名，重名自动加 -2。</div>
+          </div>
 
           {format !== 'svg' && format !== 'html' && format !== 'pdf' && (
             <div className="export-section">

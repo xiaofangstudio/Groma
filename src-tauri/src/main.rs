@@ -1178,6 +1178,40 @@ fn groma_write_asset(
 
     let assets = dir.join("assets");
     fs::create_dir_all(&assets).map_err(|error| format!("无法创建图片目录：{error}"))?;
+    // 内容相同的图片直接复用已有文件，避免同一张图反复拖入把工程撑胖。
+    if let Ok(entries) = fs::read_dir(&assets) {
+        for entry in entries.flatten() {
+            let existing = entry.path();
+            if !existing.is_file() {
+                continue;
+            }
+            let same_ext = existing
+                .extension()
+                .and_then(|value| value.to_str())
+                .map(|value| value.eq_ignore_ascii_case(ext))
+                .unwrap_or(false);
+            if !same_ext {
+                continue;
+            }
+            let Ok(meta) = entry.metadata() else { continue };
+            if meta.len() != bytes.len() as u64 {
+                continue;
+            }
+            let Ok(content) = fs::read(&existing) else { continue };
+            if content == bytes {
+                let file_name = existing
+                    .file_name()
+                    .and_then(|value| value.to_str())
+                    .unwrap_or_default()
+                    .to_string();
+                return Ok(AssetFileInfo {
+                    file: format!("assets/{file_name}"),
+                    mime,
+                    bytes: bytes.len() as u64,
+                });
+            }
+        }
+    }
     let raw_name = Path::new(&file_name)
         .file_stem()
         .and_then(|value| value.to_str())
