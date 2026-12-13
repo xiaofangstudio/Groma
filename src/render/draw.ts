@@ -788,10 +788,11 @@ function drawSection(
   }
   drawLayoutGrids(ctx, node, x, y, w, h, v, opts);
 
-  if (!opts.hideChrome && !opts.effectsLayer && v.scale >= 0.15 && w > 24) {
+  if (!opts.hideChrome && !opts.effectsLayer && !node.sectionLabelHidden && v.scale >= 0.15 && w > 24) {
     ctx.globalAlpha = 1;
     const labelSize = Math.min(32, Math.max(8, node.sectionLabelSize ?? 12));
-    ctx.font = `600 ${labelSize}px "Segoe UI", "Microsoft YaHei UI", sans-serif`;
+    const weight = node.sectionLabelBold === false ? 400 : 600;
+    ctx.font = `${weight} ${labelSize}px "Segoe UI", "Microsoft YaHei UI", sans-serif`;
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
     const label = node.sectionTitle?.trim() || node.name;
@@ -799,16 +800,39 @@ function drawSection(
     const padX = 8;
     const pillH = Math.max(20, labelSize + 8);
     const pillY = y - pillH - 6;
-    const pillW = textW + padX * 2;
+    const coverAsset = node.sectionCoverAssetId ? doc.assets?.[node.sectionCoverAssetId] : undefined;
+    const cover = coverAsset ? getAssetImage(coverAsset.id) : null;
+    const coverSize = cover ? pillH - 6 : 0;
+    const coverGap = cover ? 5 : 0;
+    const pillW = textW + padX * 2 + (cover ? coverSize + coverGap : 0);
     const bg = node.sectionLabelColor ?? '#8A857C';
+    const ink = node.sectionLabelTextColor ?? labelInk(bg);
     ctx.fillStyle = bg;
     ctx.beginPath();
     ctx.roundRect(x, pillY, pillW, pillH, 6);
     ctx.fill();
-    ctx.fillStyle = labelInk(bg);
-    ctx.fillText(label, x + padX, pillY + pillH / 2 + 0.5);
+    let textX = x + padX;
+    if (cover && coverSize > 0) {
+      const size = rasterSize(cover);
+      if (size.w > 0 && size.h > 0) {
+        const boxX = x + padX;
+        const boxY = pillY + 3;
+        const scale = Math.max(coverSize / size.w, coverSize / size.h);
+        const dw = size.w * scale;
+        const dh = size.h * scale;
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(boxX, boxY, coverSize, coverSize, 3);
+        ctx.clip();
+        ctx.drawImage(cover, boxX + (coverSize - dw) / 2, boxY + (coverSize - dh) / 2, dw, dh);
+        ctx.restore();
+        textX += coverSize + coverGap;
+      }
+    }
+    ctx.fillStyle = ink;
+    ctx.fillText(label, textX, pillY + pillH / 2 + 0.5);
     if (node.annotation) {
-      ctx.fillStyle = labelInk(bg);
+      ctx.fillStyle = ink;
       ctx.beginPath();
       ctx.arc(x + pillW + 9, pillY + pillH / 2, 3.2, 0, Math.PI * 2);
       ctx.fill();

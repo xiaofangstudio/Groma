@@ -544,8 +544,16 @@ export interface SceneNode {
   sectionLabelColor?: string;
   /** 区块标题文字；缺省用图层名。 */
   sectionTitle?: string;
+  /** 区块标题文字色；缺省按底色自动取黑或白。 */
+  sectionLabelTextColor?: string;
+  /** 区块标题是否加粗；缺省加粗。 */
+  sectionLabelBold?: boolean;
+  /** 隐藏区块标题与色板，只保留区块本体。 */
+  sectionLabelHidden?: boolean;
   /** 区块标题字号；缺省 12。 */
   sectionLabelSize?: number;
+  /** 区块标题前的封面缩略图，引用 GromaDoc.assets 的图片资产。 */
+  sectionCoverAssetId?: string;
   /** 父画板缩放时子图层的跟随规则；缺省为左上固定。 */
   constraints?: Constraints;
   /** 容器自动布局；缺省无，手动坐标生效。 */

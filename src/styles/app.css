@@ -3874,11 +3874,42 @@ body.is-scrubbing-number {
   border-color: var(--brand);
 }
 
+.layout-grid-token-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.layout-grid-token {
+  height: 20px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-4);
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 10px;
+}
+
+.layout-grid-token:hover:not(:disabled) {
+  border-color: var(--line-strong);
+  background: var(--bg-hover);
+  color: var(--ink-body);
+}
+
+.layout-grid-token:disabled {
+  opacity: 0.4;
+}
+
 .layout-grid-add {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
   margin-bottom: 8px;
+}
+
+.layout-grid-add-btn {
+  white-space: nowrap;
 }
 
 .layout-grid-add-btn {
@@ -3942,7 +3973,7 @@ body.is-scrubbing-number {
 }
 
 .layout-grid-numbers {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .layout-grid-card .color-field {
@@ -5787,30 +5818,6 @@ body.is-scrubbing-number {
   color: #221C00;
 }
 
-.canvas-tip {
-  position: absolute;
-  left: 12px;
-  bottom: 10px;
-  max-width: calc(100% - 24px);
-  padding: 4px 9px;
-  border-radius: var(--r-pill);
-  border: 1px solid rgba(34, 28, 0, 0.07);
-  background: rgba(255, 255, 255, 0.92);
-  color: rgba(34, 28, 0, 0.45);
-  font-size: var(--fs-11);
-  line-height: 1.45;
-  white-space: normal;
-  overflow: visible;
-  text-overflow: clip;
-  pointer-events: none;
-}
-
-.canvas-tip.has-boolean-bar {
-  bottom: 56px;
-  max-width: calc(100% - 24px);
-  display: none;
-}
-
 .boolean-bar {
   position: absolute;
   left: 50%;
@@ -6338,6 +6345,15 @@ body.is-scrubbing-number {
 .status-pixel-btn.is-on {
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.status-fps {
+  font-variant-numeric: tabular-nums;
+}
+
+.status-fps.is-on {
+  color: #1F7A3D;
+  background: rgba(31, 122, 61, 0.1);
 }
 
 .status-mem {
@@ -9949,12 +9965,6 @@ select:focus-visible {
   color: var(--ink-body);
 }
 
-/* 10. 画布提示条：给右下角小地图留位，别再被压住半行 */
-.canvas-tip {
-  max-width: calc(100% - 120px);
-  min-width: min(220px, calc(100% - 24px));
-}
-
 /* 11. 小地图：与弹层同一套圆角/描边/投影 */
 .minimap {
   border: 1px solid var(--line-strong);
@@ -11427,6 +11437,15 @@ select:focus-visible {
   outline: none;
   border-color: var(--accent);
   box-shadow: 0 0 0 3px rgba(46, 107, 230, 0.14);
+}
+
+.section-label-text {
+  width: 100%;
+}
+
+.section-label-check {
+  min-height: 22px;
+  color: var(--ink-muted);
 }
 
 .export-seg-scale {

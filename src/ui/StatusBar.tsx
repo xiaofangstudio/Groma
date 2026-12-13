@@ -16,6 +16,57 @@ export function StatusBar() {
   const selected = s.selectedId ? s.doc.nodes[s.selectedId] : null;
   // 真实进程常驻内存（RSS）。读不到就整项不渲染，绝不显示假数字。
   const [memMb, setMemMb] = useState(0);
+  const [perfOn, setPerfOn] = useState(() => {
+    try {
+      return localStorage.getItem('groma.perfHud.v1') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [perf, setPerf] = useState<{ fps: number; p95: number; max: number } | null>(null);
+  useEffect(() => {
+    if (!perfOn) {
+      setPerf(null);
+      return;
+    }
+    let raf = 0;
+    let last = performance.now();
+    let windowStart = last;
+    let frames: number[] = [];
+    const loop = (now: number) => {
+      const delta = now - last;
+      last = now;
+      if (delta > 0 && delta < 250) frames.push(delta);
+      if (now - windowStart >= 500) {
+        if (frames.length > 0) {
+          const sorted = [...frames].sort((a, b) => a - b);
+          const avg = frames.reduce((sum, value) => sum + value, 0) / frames.length;
+          const p95 = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] ?? 0;
+          setPerf({
+            fps: Math.round(1000 / Math.max(1, avg)),
+            p95: Math.round(p95 * 10) / 10,
+            max: Math.round((sorted[sorted.length - 1] ?? 0) * 10) / 10,
+          });
+        }
+        frames = [];
+        windowStart = now;
+      }
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [perfOn]);
+  const togglePerf = () => {
+    setPerfOn((value) => {
+      const next = !value;
+      try {
+        localStorage.setItem('groma.perfHud.v1', next ? '1' : '0');
+      } catch {
+        // 存储不可用时只保留本次会话
+      }
+      return next;
+    });
+  };
   useEffect(() => {
     let alive = true;
     const tick = () => {
@@ -147,6 +198,20 @@ export function StatusBar() {
             </button>
           </span>
         ) : null}
+        <button
+          type="button"
+          className={`status-pixel-btn status-fps${perfOn ? ' is-on' : ''}`}
+          title={
+            perfOn && perf
+              ? `界面帧率 ${perf.fps} FPS · p95 ${perf.p95}ms · 最慢 ${perf.max}ms（每 0.5 秒刷新）`
+              : '显示界面帧率与 p95 帧时间'
+          }
+          aria-label={perfOn ? '关闭性能面板' : '打开性能面板'}
+          aria-pressed={perfOn}
+          onClick={togglePerf}
+        >
+          <span>{perfOn && perf ? `${perf.fps} FPS · ${perf.p95}ms` : '性能'}</span>
+        </button>
         {s.saveState === 'error' ? (
           <button
             type="button"

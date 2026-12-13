@@ -550,7 +550,6 @@ export function CanvasView() {
   const [marquee, setMarquee] = useState<ScreenRect | null>(null);
   const [snapGuides, setSnapGuides] = useState<SnapGuide[]>([]);
   const [spacingMarks, setSpacingMarks] = useState<SpacingHint[]>([]);
-  const [dragSnapHint, setDragSnapHint] = useState(false);
   const [guideDraft, setGuideDraft] = useState<GuideDraft | null>(null);
   const [hoverGuide, setHoverGuide] = useState<number | null>(null);
   const [rotateHover, setRotateHover] = useState(false);
@@ -611,6 +610,10 @@ export function CanvasView() {
   const prototypeLines = page && selectedIds.length === 1 ? prototypeConnections(doc, page.id, selectedIds[0]) : [];
   const ctxNode = selectedIds.length === 1 ? doc.nodes[selectedIds[0]] : null;
   const ctxTop = topLevelSelection(doc, selectedIds);
+  const ctxTopNodes = ctxTop.map((id) => doc.nodes[id]).filter((node): node is SceneNode => Boolean(node));
+  const ctxAllPaths = ctxTopNodes.length > 0 && ctxTopNodes.every((node) => node.type === 'path');
+  const ctxAllGroups = ctxTopNodes.length > 0 && ctxTopNodes.every((node) => node.type === 'group' || node.type === 'boolean');
+  const ctxAllBooleans = ctxTopNodes.length > 0 && ctxTopNodes.every((node) => node.type === 'boolean');
   const ctxParentId = ctxTop.length ? doc.nodes[ctxTop[0]]?.parentId ?? null : null;
   const ctxCanVariant =
     ctxTop.length >= 2 &&
@@ -2319,7 +2322,6 @@ export function CanvasView() {
         setHoverGuideIndex(null);
         editor.beginTransaction(id);
         setInteracting(true);
-        setDragSnapHint(true);
         clearSnapGuides();
         e.currentTarget.setPointerCapture(e.pointerId);
         return;
@@ -2349,7 +2351,6 @@ export function CanvasView() {
         setHoverGuideIndex(null);
         editor.beginTransaction(ids);
         setInteracting(true);
-        setDragSnapHint(true);
         clearSnapGuides();
         e.currentTarget.setPointerCapture(e.pointerId);
         return;
@@ -2444,7 +2445,6 @@ export function CanvasView() {
           };
           if (!e.altKey) editor.beginTransaction(ids);
           setInteracting(true);
-          setDragSnapHint(true);
           clearSnapGuides();
           e.currentTarget.setPointerCapture(e.pointerId);
         }
@@ -3355,7 +3355,6 @@ export function CanvasView() {
       multiResizeRef.current = null;
       editor.endTransaction();
       setInteracting(false);
-      setDragSnapHint(false);
       clearSnapGuides();
       if (e.currentTarget.hasPointerCapture(e.pointerId)) {
         e.currentTarget.releasePointerCapture(e.pointerId);
@@ -3543,7 +3542,6 @@ export function CanvasView() {
 
     setInteracting(false);
     interactingRef.current = false;
-    setDragSnapHint(false);
     clearSnapGuides();
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
@@ -3663,7 +3661,6 @@ export function CanvasView() {
     }
     setInteracting(false);
     interactingRef.current = false;
-    setDragSnapHint(false);
     clearSnapGuides();
   }
 
@@ -3764,8 +3761,6 @@ export function CanvasView() {
         : s.tool === 'scale'
           ? 'default'
           : 'crosshair';
-  const selectedType = selectedIds.length === 1 ? doc.nodes[selectedIds[0]]?.type : null;
-  const selectionCount = selectedIds.length;
   const selectedPenNode =
     s.tool === 'pen' && selectedIds.length === 1
       ? (() => {
@@ -3777,8 +3772,6 @@ export function CanvasView() {
   const cropNode = s.cropId ? doc.nodes[s.cropId] : null;
   const activeCrop = cropNode?.type === 'image' ? imageCropOf(cropNode) : null;
   const cropAbs = cropNode ? absoluteRect(doc, cropNode.id) : null;
-  const guideLabel = (guide: Guide | GuideDraft) =>
-    `${guide.axis === 'x' ? 'X' : 'Y'} ${Math.round(guide.position)}`;
 
   const gradientOverlay = gradientGeometry();
   const rotationOriginOverlay = rotationOriginGeometry();
@@ -4192,12 +4185,12 @@ export function CanvasView() {
                   <span>成组</span><kbd>Ctrl+G</kbd>
                 </button>
               ) : null}
-              {(ctxNode?.type === 'group' || ctxNode?.type === 'boolean') ? (
+              {(ctxAllGroups) ? (
                 <button type="button" className="canvas-context-item" onClick={() => { setContextMenu(null); editor.ungroupSelected(); }}>
-                  <span>{ctxNode.type === 'boolean' ? '解散布尔组' : '解散分组'}</span>
+                  <span>{ctxAllBooleans ? '解散布尔组' : '解散分组'}</span>
                 </button>
               ) : null}
-              {ctxNode?.type === 'path' ? (
+              {ctxAllPaths ? (
                 <>
                   <div className="canvas-context-sep" />
                   <button type="button" className="canvas-context-item" onClick={() => { setContextMenu(null); editor.simplifySelectedPath(); }}>
@@ -4209,7 +4202,7 @@ export function CanvasView() {
                   <div className="canvas-context-sep" />
                 </>
               ) : null}
-              {ctxNode?.type === 'boolean' ? (
+              {ctxAllBooleans ? (
                 <button type="button" className="canvas-context-item" onClick={() => { setContextMenu(null); editor.vectorSelected('flatten'); }}>
                   <span>拍平为路径</span>
                 </button>
@@ -4812,37 +4805,6 @@ export function CanvasView() {
         </div>
       )}
       <Minimap viewW={Math.max(0, viewSize.w - RULER)} viewH={Math.max(0, viewSize.h - RULER)} />
-      <div className={`canvas-tip${booleanBarActive ? ' has-boolean-bar' : ''}`}>
-        {activeCrop
-          ? '拖动裁剪框移动 · 拖四角改可见区域 · Esc 退出'
-          : hand
-          ? '拖动平移 · 双指平移 · 滚轮缩放'
-          : s.tool === 'pen'
-            ? penRef.current
-              ? '单击加锚点 · 拖动出手柄 · 点首点闭合 · Enter 收尾'
-              : selectedPenNode
-                ? '拖动锚点/手柄改形 · 双击锚点切角/平滑 · 点线段加点 · Delete 删锚点 · Alt + 点锚点起分支/点空白加轮廓'
-                : '单击放锚点 · 拖动出手柄 · Enter / 双击收尾 · 点首点闭合'
-            : s.tool === 'pencil'
-              ? '按住拖动画自由曲线 · 松手成矢量路径 · 闭合自动填充 · Esc 退出铅笔'
-              : guideDraft
-            ? guideDraft.deleting
-              ? '松开删除参考线'
-              : guideDraft.mode === 'new'
-                ? `拖动放置参考线 · ${guideLabel(guideDraft)}`
-                : `参考线 ${guideLabel(guideDraft)} · 拖回标尺删除`
-            : hoveredGuide
-              ? `参考线 ${guideLabel(hoveredGuide)} · 拖动移动 · Delete 删除`
-              : dragSnapHint
-                ? '拖动中 · 8px 吸附 · Alt 临时关闭'
-                : selectedType === 'text'
-                  ? '双击文本编辑内容 · 双指平移 · 滚轮缩放'
-                  : selectionCount > 1
-                    ? `${selectionCount} 个图层 · ${s.clickAdditive ? '连选中' : '拖动一起移动'}`
-                    : s.clickAdditive
-                      ? '连选开启 · 逐个单击图层累加 · M 关闭'
-                      : '空白拖动框选 · Shift 追加 · M 连选 · 空格平移'}
-      </div>
     </div>
   );
 }

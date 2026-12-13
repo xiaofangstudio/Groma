@@ -52,6 +52,30 @@ describe('场景校验', () => {
     expect(firstError(short)).toContain('区块标签底色');
   });
 
+  it('接受区块标题文字色与样式开关并拒绝非法值', () => {
+    const doc = brokenDoc();
+    const root = doc.nodes[doc.pages[0].rootId];
+    const node = doc.nodes[root.children[0]];
+    node.type = 'section';
+    node.sectionLabelTextColor = '#FFFFFF';
+    node.sectionLabelBold = false;
+    node.sectionLabelHidden = true;
+    node.sectionCoverAssetId = 'asset-1';
+    expect(validateDoc(doc).ok).toBe(true);
+
+    const wrong = structuredClone(doc);
+    wrong.nodes[root.children[0]].sectionLabelTextColor = 'white';
+    expect(firstError(wrong)).toContain('区块标题文字色');
+
+    const badCover = structuredClone(doc);
+    (badCover.nodes[root.children[0]] as { sectionCoverAssetId?: unknown }).sectionCoverAssetId = 42;
+    expect(firstError(badCover)).toContain('区块封面资产');
+
+    const badBold = structuredClone(doc);
+    (badBold.nodes[root.children[0]] as { sectionLabelBold?: unknown }).sectionLabelBold = 'yes';
+    expect(firstError(badBold)).toContain('sectionLabelBold');
+  });
+
   it('接受合法自动布局并拒绝非法方向与负间距', () => {
     const doc = brokenDoc();
     const root = doc.nodes[doc.pages[0].rootId];

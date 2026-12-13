@@ -6,6 +6,7 @@ import { styleTokensCss, styleTokensJson } from '../io/tokens';
 import type { AutoLayout, BlendMode, CodeConnect, ComponentProperty, Constraints, Effect, GromaDoc, OverlaySettings, LayoutAlign, LayoutGrid, LayoutJustify, Paint, PaintStop, SceneNode, StrokeAlign, StrokeCap, StrokeJoin, StrokeWidthStop, StyleKind } from '../core/types';
 import { defaultAutoLayout, supportsAutoLayout } from '../core/autoLayout';
 import { nextLayoutGrid } from '../core/layoutGrid';
+import { exportGridTokens, importGridTokens } from '../core/gridTokens';
 import { defaultOverlaySettings, overlayBackgrounds, overlayDestinationIds, overlayPositions, prototypeActionLabels } from '../core/overlay';
 import { IMAGE_ADJUST_PRESETS, hasImageAdjust, imageAdjustOf, type ImageAdjust, type ImageAdjustKey } from '../core/imageAdjust';
 import { STYLE_KIND_LABEL, canCreateStyle, orderedStyles, splitStyleName, styleMatchesNode } from '../core/styles';
@@ -3531,6 +3532,7 @@ const SECTION_TINTS = [
 
 function SectionLabelSection({ node }: { node: SceneNode }) {
   const disabled = node.locked;
+  const assets = Object.values(useEditor().doc.assets ?? {});
   const current = (node.sectionLabelColor ?? SECTION_TINTS[0].hex).toLowerCase();
   return (
     <section className="ins-section">
@@ -3611,7 +3613,76 @@ function SectionLabelSection({ node }: { node: SceneNode }) {
           disabled={disabled}
           onCommit={(n) => editor.applyPatch(node.id, { sectionLabelSize: n === 12 ? undefined : n })}
         />
+        <label className="auto-layout-check section-label-check">
+          <input
+            type="checkbox"
+            checked={node.sectionLabelBold !== false}
+            disabled={disabled}
+            onChange={(event) => editor.applyPatch(node.id, { sectionLabelBold: event.target.checked ? undefined : false })}
+          />
+          <span>粗体</span>
+        </label>
+        <label className="auto-layout-check section-label-check">
+          <input
+            type="checkbox"
+            checked={node.sectionLabelHidden === true}
+            disabled={disabled}
+            onChange={(event) => editor.applyPatch(node.id, { sectionLabelHidden: event.target.checked || undefined })}
+          />
+          <span>隐藏标题</span>
+        </label>
       </div>
+      <label className="proto-target-row">
+        <span className="field-label">文字色</span>
+        <input
+          key={`${node.id}-label-${node.sectionLabelTextColor ?? 'auto'}`}
+          className="section-tint-hex section-label-text"
+          defaultValue={node.sectionLabelTextColor ?? ''}
+          placeholder="自动"
+          aria-label="区块标题文字色"
+          spellCheck={false}
+          disabled={disabled || node.sectionLabelHidden === true}
+          onBlur={(event) => {
+            const raw = event.currentTarget.value.trim();
+            if (!raw) {
+              editor.applyPatch(node.id, { sectionLabelTextColor: undefined });
+              return;
+            }
+            const hex = raw.startsWith('#') ? raw : `#${raw}`;
+            if (!/^#[0-9a-f]{6}$/i.test(hex)) {
+              event.currentTarget.value = node.sectionLabelTextColor ?? '';
+              return;
+            }
+            editor.applyPatch(node.id, { sectionLabelTextColor: hex.toUpperCase() });
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') event.currentTarget.blur();
+            if (event.key === 'Escape') {
+              event.currentTarget.value = node.sectionLabelTextColor ?? '';
+              event.currentTarget.blur();
+            }
+          }}
+        />
+      </label>
+      <label className="proto-target-row">
+        <span className="field-label">封面</span>
+        <select
+          className="proto-select"
+          value={node.sectionCoverAssetId ?? ''}
+          disabled={disabled || assets.length === 0 || node.sectionLabelHidden === true}
+          aria-label="区块封面缩略图"
+          onChange={(event) =>
+            editor.applyPatch(node.id, { sectionCoverAssetId: event.currentTarget.value || undefined })
+          }
+        >
+          <option value="">无</option>
+          {assets.map((asset) => (
+            <option key={asset.id} value={asset.id}>
+              {asset.name}
+            </option>
+          ))}
+        </select>
+      </label>
     </section>
   );
 }
@@ -3632,12 +3703,44 @@ function LayoutGridSection({ node }: { node: SceneNode }) {
     editor.applyPatch(node.id, { layoutGrids: grids.filter((grid) => grid.id !== id) });
   };
   const labels: Record<LayoutGrid['type'], string> = { columns: '列', rows: '行', grid: '网格' };
+  const toast = (detail: string) => window.dispatchEvent(new CustomEvent('groma:toast', { detail }));
+  const copyTokens = async () => {
+    if (grids.length === 0) return;
+    try {
+      await navigator.clipboard.writeText(exportGridTokens(grids));
+      toast('已复制网格令牌');
+    } catch {
+      toast('复制网格令牌失败');
+    }
+  };
+  const pasteTokens = async () => {
+    try {
+      const imported = importGridTokens(await navigator.clipboard.readText());
+      if (!imported) {
+        toast('剪贴板里不是网格令牌');
+        return;
+      }
+      const next = [...grids, ...imported].slice(0, 8);
+      editor.applyPatch(node.id, { layoutGrids: next });
+      toast(`已粘贴 ${next.length - grids.length} 条网格`);
+    } catch {
+      toast('粘贴网格令牌失败');
+    }
+  };
 
   return (
     <section className="ins-section">
       <div className="ins-title-row">
         <h3 className="ins-title">布局网格</h3>
-        <span className="style-count">{grids.length ? `${grids.length} 条` : '无'}</span>
+        <div className="layout-grid-token-row">
+          <span className="style-count">{grids.length ? `${grids.length} 条` : '无'}</span>
+          <button type="button" className="layout-grid-token" disabled={disabled || grids.length === 0} onClick={() => void copyTokens()}>
+            复制
+          </button>
+          <button type="button" className="layout-grid-token" disabled={disabled || grids.length >= 8} onClick={() => void pasteTokens()}>
+            粘贴
+          </button>
+        </div>
       </div>
       <div className="layout-grid-add">
         {(['columns', 'rows', 'grid'] as const).map((type) => (

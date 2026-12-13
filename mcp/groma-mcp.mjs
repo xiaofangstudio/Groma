@@ -15,6 +15,7 @@ import {
   deleteNode,
   duplicateFrame,
   findNode,
+  groupNodes,
   listNodes,
   listProjects,
   projectDir,
@@ -22,13 +23,15 @@ import {
   reorderNode,
   rootDir,
   summaryOf,
+  ungroupNode,
   updateNode,
   updateNodes,
   updatePageConfig,
   writeScene,
 } from './lib/store.mjs';
 
-const VERSION = '0.3.4';
+const VERSION = '0.4.0';
+const PROTOCOL_VERSION = 2;
 
 function ok(value) {
   return { content: [{ type: 'text', text: JSON.stringify(value, null, 2) }] };
@@ -155,20 +158,50 @@ server.registerTool(
   'groma_capabilities',
   {
     title: '读取 MCP 能力',
-    description: '返回版本、可读写节点类型、批量上限与当前未支持能力，供外部客户端先探能力再调用。只读。',
-    inputSchema: z.object({}),
+    description: '返回协议版本、可读写节点类型、工具清单与批量上限，供外部客户端先探能力再调用。只读。',
+    inputSchema: z.object({
+      protocolVersion: z.number().int().min(1).optional().describe('客户端支持的协议版本，缺省按当前版本处理'),
+    }),
     annotations: { readOnlyHint: true },
   },
-  wrap(() => ({
+  wrap(({ protocolVersion = PROTOCOL_VERSION } = {}) => ({
+    name: 'groma',
     version: VERSION,
-    tools: 19,
+    protocolVersion: PROTOCOL_VERSION,
+    minProtocolVersion: 1,
+    clientProtocolVersion: protocolVersion,
+    compatible: protocolVersion >= 1 && protocolVersion <= PROTOCOL_VERSION,
+    tools: 21,
+    toolNames: [
+      'groma_capabilities',
+      'groma_list_projects',
+      'groma_project_summary',
+      'groma_read_scene',
+      'groma_list_nodes',
+      'groma_read_node',
+      'groma_create_project',
+      'groma_add_page',
+      'groma_add_frame',
+      'groma_create_frame_grid',
+      'groma_add_node',
+      'groma_update_page',
+      'groma_update_node',
+      'groma_update_nodes',
+      'groma_update_effects',
+      'groma_group_nodes',
+      'groma_ungroup_node',
+      'groma_reorder_node',
+      'groma_duplicate_frame',
+      'groma_delete_node',
+      'groma_snapshot_info',
+    ],
     nodeTypes: {
       read: ['page', 'frame', 'section', 'rect', 'ellipse', 'text', 'group', 'boolean', 'path', 'image', 'slice'],
-      create: ['frame', 'section', 'rect', 'ellipse', 'text', 'slice'],
+      create: ['frame', 'section', 'rect', 'ellipse', 'text', 'group', 'slice'],
       update: ['name', 'x', 'y', 'w', 'h', 'rotation', 'cornerRadius', 'cornerRadii', 'opacity', 'visible', 'locked', 'clipContent', 'fillColor', 'fills', 'constraints', 'layout', 'layoutGrow', 'layoutBaseW', 'layoutBaseH', 'layoutAlignSelf', 'text', 'fontSize', 'fontWeight', 'letterSpacing', 'lineHeight', 'paragraphSpacing', 'listStyle', 'effects', 'prototype'],
     },
     limits: { listNodes: 1000, batchUpdate: 200, frameGrid: 500, effectsPerNode: 12, snapshots: 20 },
-    notSupported: ['group/ungroup write', 'boolean ops', 'path/image write', 'SVG/PNG/CSS export', 'component/variables'],
+    notSupported: ['boolean ops', 'path/image write', 'SVG/PNG/CSS export', 'component/variables'],
     writeGuard: '所有写工具默认 dryRun=true，dryRun=false 才落盘并写前快照',
   })),
 );
@@ -215,7 +248,7 @@ server.registerTool(
     inputSchema: z.object({
       id: z.string(),
       rootId: z.string().optional().describe('从哪个节点开始；缺省为第一页根节点'),
-      type: z.string().optional().describe('frame / section / rect / ellipse / text / group / slice'),
+      type: z.string().optional().describe('frame / section / rect / ellipse / text / group / boolean / path / image / slice'),
       query: z.string().optional().describe('名称或文本关键词，不区分大小写'),
       limit: z.number().int().min(1).max(1000).optional().default(200),
     }),
@@ -482,6 +515,46 @@ server.registerTool(
 );
 
 server.registerTool(
+  'groma_group_nodes',
+  {
+    title: '分组节点',
+    description:
+      '把同一父级下的两个以上顶层节点收进一个分组，保持世界坐标与图层顺序。默认 dryRun=true；false 时写盘并保留快照。',
+    inputSchema: z.object({
+      id: z.string(),
+      nodeIds: z.array(z.string()).min(2).max(200),
+      name: z.string().max(80).optional(),
+      dryRun: z.boolean().optional().default(true),
+    }),
+  },
+  wrap(({ id, nodeIds, name, dryRun }) => {
+    const scene = readScene(id);
+    const node = groupNodes(scene, nodeIds, name);
+    if (!dryRun) writeScene(id, scene);
+    return { id, node, dryRun, written: !dryRun };
+  }),
+);
+
+server.registerTool(
+  'groma_ungroup_node',
+  {
+    title: '解散分组',
+    description: '解散一个分组或布尔组，子层回到父级并保持世界坐标。默认 dryRun=true。',
+    inputSchema: z.object({
+      id: z.string(),
+      nodeId: z.string(),
+      dryRun: z.boolean().optional().default(true),
+    }),
+  },
+  wrap(({ id, nodeId, dryRun }) => {
+    const scene = readScene(id);
+    const result = ungroupNode(scene, nodeId);
+    if (!dryRun) writeScene(id, scene);
+    return { id, ...result, dryRun, written: !dryRun };
+  }),
+);
+
+server.registerTool(
   'groma_reorder_node',
   {
     title: '调整图层顺序',
@@ -631,6 +704,17 @@ async function selftest() {
     if (savedText.letterSpacing !== 2 || savedText.listStyle !== 'bullet') throw new Error('文本样式未落盘');
     const listed = listNodes(withText, { type: 'text', query: 'MCP' });
     if (!listed.nodes.some((n) => n.id === text.id)) throw new Error('节点列表过滤失败');
+    const chip = addNode(withText, { parentId: frame.id, type: 'rect', name: '自检矩形', x: 320, y: 24, w: 160, h: 80 });
+    const group = groupNodes(withText, [text.id, chip.id], '自检分组');
+    if (withText.nodes[text.id].parentId !== group.id || withText.nodes[chip.id].parentId !== group.id) {
+      throw new Error('分组没有接管子层');
+    }
+    if (!withText.nodes[group.parentId].children.includes(group.id)) throw new Error('分组没有挂到父级');
+    const ungrouped = ungroupNode(withText, group.id);
+    if (withText.nodes[group.id]) throw new Error('解散分组后仍残留节点');
+    if (withText.nodes[text.id].parentId !== frame.id || !ungrouped.childIds.includes(chip.id)) {
+      throw new Error('解散分组没有还原父级');
+    }
     const reorder = reorderNode(withText, text.id, 'back');
     if (reorder.index !== 0) throw new Error('图层重排未生效');
     const second = addPage(withText, { name: '自检第二页', frameName: '第二页画板', w: 800, h: 600 });

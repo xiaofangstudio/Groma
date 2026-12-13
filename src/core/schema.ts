@@ -454,10 +454,24 @@ function validateNode(node: SceneNode, key: string, assets: Record<string, Image
     issues.push(`节点 ${key} 的区块标题必须是 200 字符以内的字符串`);
   }
   if (
+    node.sectionLabelTextColor !== undefined &&
+    (typeof node.sectionLabelTextColor !== 'string' || !/^#([0-9a-f]{6})$/i.test(node.sectionLabelTextColor))
+  ) {
+    issues.push(`节点 ${key} 的区块标题文字色必须是 #rrggbb`);
+  }
+  for (const field of ['sectionLabelBold', 'sectionLabelHidden'] as const) {
+    if (node[field] !== undefined && typeof node[field] !== 'boolean') {
+      issues.push(`节点 ${key} 的 ${field} 必须是布尔值`);
+    }
+  }
+  if (
     node.sectionLabelSize !== undefined &&
     (!isFiniteNumber(node.sectionLabelSize) || node.sectionLabelSize < 8 || node.sectionLabelSize > 32)
   ) {
     issues.push(`节点 ${key} 的区块标题字号必须是 8–32`);
+  }
+  if (node.sectionCoverAssetId !== undefined && typeof node.sectionCoverAssetId !== 'string') {
+    issues.push(`节点 ${key} 的区块封面资产 id 必须是字符串`);
   }
   if (node.parentId !== null && typeof node.parentId !== 'string') {
     issues.push(`节点 ${key} 的 parentId 必须是字符串或 null`);

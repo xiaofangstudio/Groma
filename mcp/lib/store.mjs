@@ -115,7 +115,19 @@ export function createDefaultDoc(name) {
   };
   }
 
-const NODE_TYPES = new Set(['page', 'frame', 'section', 'rect', 'ellipse', 'text', 'group', 'slice']);
+const NODE_TYPES = new Set([
+  'page',
+  'frame',
+  'section',
+  'rect',
+  'ellipse',
+  'text',
+  'group',
+  'boolean',
+  'path',
+  'image',
+  'slice',
+]);
 const RESERVED_KEYS = new Set(['__proto__', 'prototype', 'constructor']);
 
 function requireNumber(value, label, min = -Infinity, max = Infinity) {
@@ -819,6 +831,113 @@ export function duplicateFrame(scene, nodeId) {
   parent.children.splice(sourceIndex + 1, 0, rootClone.id);
   Object.assign(scene.nodes, clones);
   return rootClone;
+}
+
+function absolutePosition(scene, nodeId) {
+  let x = 0;
+  let y = 0;
+  let current = scene.nodes[nodeId];
+  while (current && current.type !== 'page') {
+    x += current.x;
+    y += current.y;
+    current = current.parentId ? scene.nodes[current.parentId] : null;
+  }
+  return { x, y };
+}
+
+function topLevelSelection(scene, ids) {
+  const selected = new Set(ids);
+  return [...new Set(ids)].filter((id) => {
+    let parentId = scene.nodes[id]?.parentId;
+    while (parentId) {
+      if (selected.has(parentId)) return false;
+      parentId = scene.nodes[parentId]?.parentId ?? null;
+    }
+    return true;
+  });
+}
+
+export function groupNodes(scene, nodeIds, name = null) {
+  const ids = topLevelSelection(scene, nodeIds);
+  if (ids.length < 2) throw new Error('至少选择两个顶层节点才能分组');
+  const nodes = ids.map((id) => findNode(scene, id));
+  if (nodes.some((node) => node.type === 'page' || node.parentId === null)) throw new Error('页面根节点不能分组');
+  if (nodes.some((node) => node.locked)) throw new Error('锁定节点不能分组');
+  const parentId = nodes[0].parentId;
+  if (nodes.some((node) => node.parentId !== parentId)) throw new Error('暂只支持把同一父级下的节点分组');
+  const parent = findNode(scene, parentId);
+  const orderedIds = parent.children.filter((id) => ids.includes(id));
+  const ordered = orderedIds.map((id) => scene.nodes[id]);
+  const parentAbs = parent.type === 'page' ? { x: 0, y: 0 } : absolutePosition(scene, parent.id);
+
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const node of ordered) {
+    const abs = absolutePosition(scene, node.id);
+    minX = Math.min(minX, abs.x);
+    minY = Math.min(minY, abs.y);
+    maxX = Math.max(maxX, abs.x + node.w);
+    maxY = Math.max(maxY, abs.y + node.h);
+  }
+
+  const groupId = nextId(scene, 'group');
+  const group = {
+    id: groupId,
+    type: 'group',
+    name: name || `分组 ${parent.children.filter((id) => scene.nodes[id]?.type === 'group').length + 1}`,
+    parentId,
+    children: orderedIds,
+    x: Math.round(minX - parentAbs.x),
+    y: Math.round(minY - parentAbs.y),
+    w: Math.max(1, Math.round(maxX - minX)),
+    h: Math.max(1, Math.round(maxY - minY)),
+    rotation: 0,
+    opacity: 1,
+    visible: true,
+    locked: false,
+    clipContent: false,
+    fills: [],
+    cornerRadius: 0,
+  };
+
+  const selected = new Set(orderedIds);
+  const topIndex = Math.max(...parent.children.map((id, index) => (selected.has(id) ? index : -1)));
+  const children = parent.children.filter((id) => !selected.has(id));
+  const insertAt = parent.children.filter((id, index) => !selected.has(id) && index < topIndex).length;
+  children.splice(insertAt, 0, groupId);
+  parent.children = children;
+
+  for (const node of ordered) {
+    const abs = absolutePosition(scene, node.id);
+    node.parentId = groupId;
+    node.x = Math.round(abs.x - (parentAbs.x + group.x));
+    node.y = Math.round(abs.y - (parentAbs.y + group.y));
+  }
+  scene.nodes[groupId] = group;
+  return group;
+}
+
+export function ungroupNode(scene, nodeId) {
+  const group = findNode(scene, nodeId);
+  if (group.type !== 'group' && group.type !== 'boolean') throw new Error('只能解散分组或布尔组节点');
+  if (!group.parentId) throw new Error('分组没有父节点');
+  const parent = findNode(scene, group.parentId);
+  const index = parent.children.indexOf(group.id);
+  if (index < 0) throw new Error('父节点与分组索引不一致');
+  const groupAbs = absolutePosition(scene, group.id);
+  const parentAbs = parent.type === 'page' ? { x: 0, y: 0 } : absolutePosition(scene, parent.id);
+  const childIds = [...group.children];
+  parent.children.splice(index, 1, ...childIds);
+  for (const childId of childIds) {
+    const child = findNode(scene, childId);
+    child.parentId = parent.id;
+    child.x = Math.round(groupAbs.x + child.x - parentAbs.x);
+    child.y = Math.round(groupAbs.y + child.y - parentAbs.y);
+  }
+  delete scene.nodes[group.id];
+  return { parentId: parent.id, childIds };
 }
 
 export function deleteNode(scene, nodeId) {
