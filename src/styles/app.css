@@ -5183,6 +5183,13 @@ body.is-scrubbing-number {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+  cursor: copy;
+}
+
+.ins-row-value:focus-visible {
+  outline: none;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .page-bg-row {

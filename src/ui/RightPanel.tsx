@@ -3652,9 +3652,6 @@ function LayoutGridSection({ node }: { node: SceneNode }) {
           </button>
         ))}
       </div>
-      {grids.length === 0 ? (
-        <p className="ins-note">网格不进入导出。</p>
-      ) : null}
       {grids.map((grid) => (
         <div key={grid.id} className="layout-grid-card">
           <div className="layout-grid-head">
@@ -4678,7 +4675,6 @@ function AnnotationSection({ node }: { node: SceneNode }) {
         onChange={(event) => setDraft(event.currentTarget.value)}
         onBlur={() => editor.setAnnotation(node.id, draft)}
       />
-      <p className="ins-note">本地标注只保存在工程里，不进画布导出、图片导出与演示。</p>
     </section>
   );
 }
@@ -5460,9 +5456,7 @@ function FrameInspector({ node }: { node: SceneNode }) {
               })
             }
           />
-          <p className="ins-note">徽标只用于交接，不进入导出。</p>
           <LinkField node={node} disabled={node.locked} label="Issue 链接" placeholder="https://github.com/…/issues/1" />
-          <p className="ins-note">链接只保存在工程里。</p>
         </section>
       </TabPane>
 
@@ -5545,7 +5539,6 @@ function SliceInspector({ node }: { node: SceneNode }) {
           <h3 className="ins-title">导出区域</h3>
           <Row label="尺寸" value={`${Math.round(node.w)} × ${Math.round(node.h)}`} />
           <Row label="格式" value="PNG · JPG · SVG" />
-          <p className="ins-note">只导出切片矩形内的画面；虚线标记不进入导出。</p>
         </section>
 
         <div className="ins-hint">{node.locked ? '切片已锁定，属性编辑已停用' : 'K 切片工具 · 选中后从导出弹窗输出'}</div>
@@ -6925,10 +6918,30 @@ function ImageInspector({ node }: { node: SceneNode }) {
 }
 
 function Row({ label, value }: { label: string; value: string }) {
+  const copy = () => {
+    void navigator.clipboard?.writeText(value).then(
+      () => window.dispatchEvent(new CustomEvent('groma:toast', { detail: `已复制${label}` })),
+      () => undefined,
+    );
+  };
   return (
     <div className="ins-row">
       <span className="ins-row-label">{label}</span>
-      <span className="ins-row-value">{value}</span>
+      <span
+        className="ins-row-value"
+        role="button"
+        tabIndex={0}
+        title="点击复制"
+        onClick={copy}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            copy();
+          }
+        }}
+      >
+        {value}
+      </span>
     </div>
   );
 }
