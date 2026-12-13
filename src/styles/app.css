@@ -8386,6 +8386,51 @@ textarea:focus-visible,
   opacity: 0.35;
 }
 
+.pv-record {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 28px;
+  min-width: 28px;
+  padding: 0 8px;
+  color: var(--ink-muted);
+  background: transparent;
+  border: 0;
+  border-radius: 7px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pv-record:hover {
+  color: var(--ink);
+  background: var(--bg-hover);
+}
+
+.pv-record-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #E5484D;
+}
+
+.pv-record.is-live {
+  color: #C62A2F;
+  background: rgba(229, 72, 77, 0.12);
+}
+
+.pv-record.is-live .pv-record-dot {
+  animation: pv-record-pulse 1.2s ease-in-out infinite;
+}
+
+.pv-record-time {
+  font-size: 11px;
+  line-height: 1;
+}
+
+@keyframes pv-record-pulse {
+  50% { opacity: 0.35; }
+}
+
 .pv-top-spacer {
   flex: 1;
 }

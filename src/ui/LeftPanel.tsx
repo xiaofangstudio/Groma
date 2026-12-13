@@ -1198,7 +1198,7 @@ export function LeftPanel() {
             {libraryTab === 'local' ? (
               libraryItems.length === 0 ? (
                 <div className="page-search-hint">
-                  {libraryQuery.trim() ? '没有匹配的组件' : '还没有主组件，选中画板创建一个'}
+                  {libraryQuery.trim() ? '没有匹配的组件' : '还没有主组件'}
                 </div>
               ) : (
                 libraryItems.map((item) => (

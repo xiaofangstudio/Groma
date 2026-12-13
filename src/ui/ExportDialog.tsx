@@ -291,7 +291,7 @@ export function ExportDialog({ onClose, onDone }: Props) {
   async function run() {
     if (running.current) return;
     if (targets.length === 0) {
-      setError(scope === 'document' ? '全部页面里还没有可导出的画板、区块或切片。' : '当前页面没有画板、区块或切片，先画一个画板再导出。');
+      setError(scope === 'document' ? '全部页面没有可导出的内容。' : '当前页没有可导出的内容。');
       return;
     }
     if (!s.projectId) {

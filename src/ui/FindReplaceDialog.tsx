@@ -131,7 +131,7 @@ export function FindReplaceDialog({ onClose }: { onClose: () => void }) {
               </div>
             ))}
             {result.hits.length > 6 && <div className="find-hit-more">…还有 {result.hits.length - 6} 个图层</div>}
-            {find.trim() && result.hits.length === 0 && <div className="find-hit-more">没有匹配的文字。</div>}
+            {find.trim() && result.hits.length === 0 && <div className="find-hit-more">没有匹配的文字</div>}
           </div>
 
           {notice && <p className="ins-note">{notice}</p>}

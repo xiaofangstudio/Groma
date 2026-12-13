@@ -7816,7 +7816,6 @@ function DesignLintSection() {
           )}
         </ul>
       )}
-      <p className="ins-note">只报告能一键修的问题：挂样式或变量、改图层名即可清掉。</p>
       {idleNote}
     </section>
   );

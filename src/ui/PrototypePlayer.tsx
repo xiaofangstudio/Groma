@@ -126,6 +126,11 @@ export function PrototypePlayer() {
   const [menu, setMenu] = useState<Menu>('none');
   const [hintTick, setHintTick] = useState(0);
   const [fullscreen, setFullscreen] = useState(Boolean(document.fullscreenElement));
+  const [recording, setRecording] = useState(false);
+  const [recordSeconds, setRecordSeconds] = useState(0);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const recordStreamRef = useRef<MediaStream | null>(null);
+  const recordChunksRef = useRef<Blob[]>([]);
   const [follow, setFollow] = useState(false);
   const [view, setView] = useState({ w: 1280, h: 800 });
   const [inlineSize, setInlineSize] = useState({ w: 460, h: 520 });
@@ -452,6 +457,72 @@ export function PrototypePlayer() {
     if (document.fullscreenElement) void document.exitFullscreen();
     else void document.documentElement.requestFullscreen?.();
   };
+
+  const recordSupported =
+    typeof MediaRecorder !== 'undefined' && typeof navigator.mediaDevices?.getDisplayMedia === 'function';
+
+  const stopRecording = () => {
+    recorderRef.current?.stop();
+  };
+
+  const startRecording = async () => {
+    if (!recordSupported || recorderRef.current) return;
+    try {
+      const stream = await navigator.mediaDevices.getDisplayMedia({
+        video: { frameRate: 60 },
+        audio: false,
+      });
+      const candidates = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+      const mimeType = candidates.find((type) => MediaRecorder.isTypeSupported(type));
+      const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+      recordChunksRef.current = [];
+      recordStreamRef.current = stream;
+      recorderRef.current = recorder;
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0) recordChunksRef.current.push(event.data);
+      };
+      recorder.onstop = () => {
+        const blob = new Blob(recordChunksRef.current, { type: mimeType ?? 'video/webm' });
+        recordChunksRef.current = [];
+        const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `Groma 演示 ${stamp}.webm`;
+        link.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+        stream.getTracks().forEach((track) => track.stop());
+        recordStreamRef.current = null;
+        recorderRef.current = null;
+        setRecording(false);
+        setRecordSeconds(0);
+      };
+      stream.getVideoTracks()[0]?.addEventListener('ended', () => recorder.stop());
+      recorder.start(1000);
+      setRecording(true);
+      setRecordSeconds(0);
+    } catch {
+      recordStreamRef.current?.getTracks().forEach((track) => track.stop());
+      recordStreamRef.current = null;
+      recorderRef.current = null;
+      setRecording(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!recording) return;
+    const timer = window.setInterval(() => setRecordSeconds((value) => value + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, [recording]);
+
+  useEffect(
+    () => () => {
+      const recorder = recorderRef.current;
+      if (recorder && recorder.state !== 'inactive') recorder.stop();
+      recordStreamRef.current?.getTracks().forEach((track) => track.stop());
+    },
+    [],
+  );
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -1098,6 +1169,23 @@ export function PrototypePlayer() {
           >
             <IconExpand size={16} />
           </button>
+          {recordSupported ? (
+            <button
+              type="button"
+              className={`pv-record${recording ? ' is-live' : ''}`}
+              title={recording ? '停止录屏并保存 WebM' : '录制演示为 WebM'}
+              aria-label={recording ? '停止录屏' : '录制演示'}
+              aria-pressed={recording}
+              onClick={() => (recording ? stopRecording() : void startRecording())}
+            >
+              <span className="pv-record-dot" aria-hidden="true" />
+              <span className="pv-record-time">
+                {recording
+                  ? `${Math.floor(recordSeconds / 60).toString().padStart(2, '0')}:${(recordSeconds % 60).toString().padStart(2, '0')}`
+                  : '录制'}
+              </span>
+            </button>
+          ) : null}
         </header>
       ) : null}
       <div className="pv-body">

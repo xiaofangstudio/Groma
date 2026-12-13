@@ -192,7 +192,7 @@ export function ShortcutsDialog({ onClose }: Props) {
             </p>
           )}
           {filteredGroups.length === 0 ? (
-            <p className="shortcuts-empty">没有匹配的命令。换个词，或清空搜索看全部。</p>
+            <p className="shortcuts-empty">没有匹配的命令</p>
           ) : (
             filteredGroups.map((group) => (
               <section className="shortcuts-group" key={group.title}>

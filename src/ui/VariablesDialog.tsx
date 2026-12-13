@@ -173,7 +173,7 @@ export function VariablesDialog({ onClose }: { onClose: () => void }) {
               </button>
             </div>
             {collections.length === 0 ? (
-              <div className="variables-empty">还没有变量集合。先建一个“主题”，再把颜色或数值变量放进去。</div>
+              <div className="variables-empty">还没有变量集合</div>
             ) : (
               collections.map((item) => (
                 <button
@@ -267,7 +267,7 @@ export function VariablesDialog({ onClose }: { onClose: () => void }) {
                     <span />
                   </div>
                   {Object.values(collection.variables).length === 0 ? (
-                    <div className="variables-empty">这个集合还没有变量。下面新增一个颜色或数值变量。</div>
+                    <div className="variables-empty">这个集合还没有变量</div>
                   ) : (
                     Object.values(collection.variables).map((variable) => {
                       const value = variable.values[activeMode];
