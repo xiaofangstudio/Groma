@@ -1946,6 +1946,38 @@ function drawMaterialOverlay(
     (materialCtx) => materialTraceShape(materialCtx, node, x, y, w, h, scale),
     interactive,
   );
+  // 材质铺在描边之上会在玻璃与描边交界留一圈“描边被染色的环”，
+  // 矩形/椭圆这类规则形状在材质之后再压一次原始描边，交界就干净了。
+  redrawStrokesAfterMaterial(ctx, node, x, y, w, h, scale);
+  ctx.restore();
+}
+
+/** 材质覆盖后补画规则形状的描边（路径形状描边仍由原渲染负责）。 */
+function redrawStrokesAfterMaterial(
+  ctx: CanvasRenderingContext2D,
+  node: SceneNode,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  scale: number,
+) {
+  const strokes = (node.strokes ?? []).filter(
+    (stroke) => stroke.visible !== false && stroke.width > 0 && stroke.opacity > 0,
+  );
+  if (strokes.length === 0 || node.type === 'path' || node.type === 'boolean' || node.type === 'text') return;
+  ctx.save();
+  for (let index = strokes.length - 1; index >= 0; index -= 1) {
+    const stroke = strokes[index];
+    if (!paintStroke(ctx, stroke)) continue;
+    ctx.beginPath();
+    if (node.type === 'ellipse') {
+      traceEllipseArc(ctx, x + w / 2, y + h / 2, w / 2, h / 2, ellipseArcOf(node));
+    } else {
+      nodeRoundRect(ctx, node, x, y, w, h, scale);
+    }
+    ctx.stroke();
+  }
   ctx.restore();
 }
 
