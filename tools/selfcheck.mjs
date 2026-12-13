@@ -28,8 +28,9 @@ step('功能清单统计', () => {
     return false;
   }
   const text = readFileSync(file, 'utf8');
-  const count = (mark) => (text.match(new RegExp(`\\[${mark}\\]`, 'g')) ?? []).length;
-  const total = text.split(/\r?\n/).filter((line) => /^\[[x~ !]\]/.test(line.trim())).length;
+  const lines = text.split(/\r?\n/).map((line) => line.trimStart());
+  const count = (mark) => lines.filter((line) => line.startsWith(`[${mark}]`)).length;
+  const total = lines.filter((line) => /^\[[x~ !]\]/.test(line)).length;
   const done = count('x');
   console.log(`  已交付 ${done} / ${total} · 部分 ${count('~')} · 未做 ${count(' ')} · 体验问题 ${count('!')}`);
   return total > 0 && done <= total;
